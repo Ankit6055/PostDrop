@@ -14,5 +14,8 @@
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "wrangler": "4.169.1"
+  },
+  "dependencies": {
+    "better-auth": "1.7.29"
   }
 }

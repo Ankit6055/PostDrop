@@ -1,60 +1,180 @@
 import './style.css'
-import heroImg from './assets/hero.png'
-import typescriptLogo from './assets/typescript.svg'
-import viteLogo from './assets/vite.svg'
-import { setupCounter } from './counter.ts'
+import { authClient } from './lib/auth-client.ts'
 
-document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-<section id="center">
-  <div class="hero">
-    <img src="${heroImg}" class="base" width="170" height="179">
-    <img src="${typescriptLogo}" class="framework" alt="TypeScript logo"/>
-    <img src="${viteLogo}" class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/main.ts</code> and save to test <code>HMR</code></p>
-  </div>
-  <button id="counter" type="button" class="counter"></button>
-</section>
+type Mode = 'sign-in' | 'sign-up'
+type User = { name: string; email: string; createdAt: Date | string }
 
-<div class="ticks"></div>
+const app = document.querySelector<HTMLElement>('#app')!
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#documentation-icon"></use></svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank">
-          <img class="logo" src="${viteLogo}" alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://www.typescriptlang.org" target="_blank">
-          <img class="button-icon" src="${typescriptLogo}" alt="">
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#social-icon"></use></svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li><a href="https://github.com/vitejs/vite" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#github-icon"></use></svg>GitHub</a></li>
-      <li><a href="https://chat.vite.dev/" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#discord-icon"></use></svg>Discord</a></li>
-      <li><a href="https://x.com/vite_js" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#x-icon"></use></svg>X.com</a></li>
-      <li><a href="https://bsky.app/profile/vite.dev" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#bluesky-icon"></use></svg>Bluesky</a></li>
-    </ul>
-  </div>
-</section>
+const wordmark = `<p class="wordmark" aria-label="PostDrop">PostDrop</p>`
 
-<div class="ticks"></div>
-<section id="spacer"></section>
-`
+// Known Better Auth error codes, rewritten to say what happened and what to do.
+const errorMessages: Record<string, string> = {
+  INVALID_EMAIL_OR_PASSWORD: 'That email and password don’t match an account. Check them and try again.',
+  USER_ALREADY_EXISTS: 'An account with this email already exists. Sign in instead.',
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: 'An account with this email already exists. Sign in instead.',
+  PASSWORD_TOO_SHORT: 'Use a password with at least 8 characters.',
+  PASSWORD_TOO_LONG: 'Use a password with at most 128 characters.',
+  INVALID_EMAIL: 'Enter a valid email address, like name@example.com.',
+}
 
-setupCounter(document.querySelector<HTMLButtonElement>('#counter')!)
+function describeError(error: { code?: string; message?: string; status?: number }): string {
+  if (error.code && errorMessages[error.code]) return errorMessages[error.code]
+  if (error.status === 429) return 'Too many attempts. Wait a minute, then try again.'
+  return error.message || 'Something went wrong on our side. Try again in a moment.'
+}
+
+function renderAuth(mode: Mode, prefillEmail = '') {
+  const isSignUp = mode === 'sign-up'
+
+  app.innerHTML = `
+    <section class="shell">
+      ${wordmark}
+      <div class="envelope">
+        <h1>${isSignUp ? 'Create your account' : 'Sign in'}</h1>
+        <form class="form" novalidate>
+          ${
+            isSignUp
+              ? `<label class="field">
+                   <span>Name</span>
+                   <input name="name" type="text" autocomplete="name" required />
+                 </label>`
+              : ''
+          }
+          <label class="field">
+            <span>Email</span>
+            <input name="email" type="email" autocomplete="email" inputmode="email" required />
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input
+              name="password"
+              type="password"
+              autocomplete="${isSignUp ? 'new-password' : 'current-password'}"
+              minlength="8"
+              required
+            />
+            ${isSignUp ? '<small>At least 8 characters.</small>' : ''}
+          </label>
+          <p class="error" role="alert" hidden></p>
+          <button class="primary" type="submit">${isSignUp ? 'Create account' : 'Sign in'}</button>
+        </form>
+      </div>
+      <p class="switch">
+        ${isSignUp ? 'Already have an account?' : 'New to PostDrop?'}
+        <button class="link" type="button">${isSignUp ? 'Sign in' : 'Create an account'}</button>
+      </p>
+    </section>
+  `
+
+  const form = app.querySelector<HTMLFormElement>('form')!
+  const errorEl = form.querySelector<HTMLParagraphElement>('.error')!
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+  const emailInput = form.querySelector<HTMLInputElement>('input[name="email"]')!
+
+  emailInput.value = prefillEmail
+  ;(isSignUp ? form.querySelector<HTMLInputElement>('input[name="name"]')! : emailInput).focus()
+
+  app.querySelector<HTMLButtonElement>('.switch .link')!.addEventListener('click', () => {
+    renderAuth(isSignUp ? 'sign-in' : 'sign-up', emailInput.value)
+  })
+
+  const showError = (message: string) => {
+    errorEl.textContent = message
+    errorEl.hidden = false
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    errorEl.hidden = true
+
+    const data = new FormData(form)
+    const name = String(data.get('name') ?? '').trim()
+    const email = String(data.get('email') ?? '').trim()
+    const password = String(data.get('password') ?? '')
+
+    if (isSignUp && !name) return showError('Enter your name.')
+    if (!email) return showError('Enter your email address.')
+    if (!password) return showError('Enter your password.')
+    if (isSignUp && password.length < 8) return showError(errorMessages.PASSWORD_TOO_SHORT)
+
+    submit.disabled = true
+    submit.textContent = isSignUp ? 'Creating account…' : 'Signing in…'
+
+    const { error } = isSignUp
+      ? await authClient.signUp.email({ name, email, password })
+      : await authClient.signIn.email({ email, password })
+
+    if (error) {
+      submit.disabled = false
+      submit.textContent = isSignUp ? 'Create account' : 'Sign in'
+      showError(describeError(error))
+      return
+    }
+
+    await route()
+  })
+}
+
+function renderAccount(user: User) {
+  app.innerHTML = `
+    <section class="shell">
+      ${wordmark}
+      <div class="envelope">
+        <h1 class="greeting"></h1>
+        <dl class="details">
+          <div><dt>Email</dt><dd data-field="email"></dd></div>
+          <div><dt>Member since</dt><dd data-field="since"></dd></div>
+        </dl>
+        <p class="error" role="alert" hidden></p>
+        <button class="secondary" type="button">Sign out</button>
+      </div>
+    </section>
+  `
+
+  app.querySelector('.greeting')!.textContent = `Hi, ${user.name}`
+  app.querySelector('[data-field="email"]')!.textContent = user.email
+  app.querySelector('[data-field="since"]')!.textContent = new Date(user.createdAt).toLocaleDateString(
+    undefined,
+    { year: 'numeric', month: 'long', day: 'numeric' },
+  )
+
+  const button = app.querySelector<HTMLButtonElement>('.secondary')!
+  const errorEl = app.querySelector<HTMLParagraphElement>('.error')!
+  button.addEventListener('click', async () => {
+    button.disabled = true
+    button.textContent = 'Signing out…'
+    const { error } = await authClient.signOut()
+    if (error) {
+      button.disabled = false
+      button.textContent = 'Sign out'
+      errorEl.textContent = describeError(error)
+      errorEl.hidden = false
+      return
+    }
+    renderAuth('sign-in')
+  })
+}
+
+function renderUnavailable() {
+  app.innerHTML = `
+    <section class="shell">
+      ${wordmark}
+      <div class="envelope">
+        <h1>Can’t reach PostDrop</h1>
+        <p class="lede">Check your connection, then try again.</p>
+        <button class="primary" type="button">Try again</button>
+      </div>
+    </section>
+  `
+  app.querySelector<HTMLButtonElement>('.primary')!.addEventListener('click', route)
+}
+
+async function route() {
+  const { data, error } = await authClient.getSession()
+  if (error) return renderUnavailable()
+  if (data?.user) return renderAccount(data.user)
+  renderAuth('sign-in')
+}
+
+route()
