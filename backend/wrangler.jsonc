@@ -1,8 +1,30 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "backend",
+  "name": "postdrop-api",
+  // Not exposed publicly: the frontend Worker (postdrop-web) forwards /api/* here
+  // through a service binding, so the browser only ever talks to one origin.
+  "workers_dev": false,
+  "preview_urls": false,
+  "account_id": "bdab9167c7f97add23d40b501600e3f0",
   "main": "src/index.ts",
-  "compatibility_date": "2026-11-30"
+  "compatibility_date": "2026-11-30",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "postdrop",
+      "database_id": "21f5ba6c-20f9-48d1-956f-fda0748f1744",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  // Production values; .dev.vars overrides them for `wrangler dev`.
+  // BETTER_AUTH_SECRET is a secret: `npx wrangler secret put BETTER_AUTH_SECRET`.
+  "vars": {
+    "BETTER_AUTH_URL": "https://postdrop-web.ankit-kumarrrrr6055.workers.dev",
+    "TRUSTED_ORIGINS": "https://postdrop-web.ankit-kumarrrrr6055.workers.dev"
+  },
+  "observability": {
+    "enabled": true
+  }
   // "compatibility_flags": [
   //   "nodejs_compat"
   // ],

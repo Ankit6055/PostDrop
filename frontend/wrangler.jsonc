@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "postdrop-web",
+  "account_id": "bdab9167c7f97add23d40b501600e3f0",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-30",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    // Only /api/* reaches the Worker script; everything else is served as static files.
+    "run_worker_first": ["/api/*"]
+  },
+  "services": [
+    {
+      "binding": "API",
+      "service": "postdrop-api"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
