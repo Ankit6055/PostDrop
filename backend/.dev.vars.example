@@ -1,0 +1,11 @@
+# Copy to .dev.vars for `wrangler dev`.
+# In production set these with `npx wrangler secret put <NAME>` (or "vars" in wrangler.jsonc for non-secrets).
+
+# At least 32 chars. Generate with: openssl rand -base64 32
+BETTER_AUTH_SECRET=
+
+# Origin the browser uses. Locally the Vite dev server proxies /api to wrangler dev.
+BETTER_AUTH_URL=http://localhost:5173
+
+# Comma-separated frontend origins allowed for CORS + Better Auth CSRF checks.
+TRUSTED_ORIGINS=http://localhost:5173
