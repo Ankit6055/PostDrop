@@ -1,14 +1,15 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
-import { createMiddleware } from 'hono/factory'
-import { HTTPException } from 'hono/http-exception'
+import { user } from './db/schema'
+import { eq } from 'drizzle-orm'
+import { createDb } from './db'
 import { getAuth, parseOrigins, type AuthSession } from './lib/auth'
 
-type AppEnv = {
+export type AppEnv = {
   Bindings: CloudflareBindings
   Variables: {
-    user: AuthSession['user'] | null
-    session: AuthSession['session'] | null
+    user: AuthSession['user']
+    session: AuthSession['session']
   }
 }
 
@@ -31,28 +32,32 @@ app.use('/api/*', (c, next) =>
 // Registered before the session middleware so auth requests skip the extra lookup.
 app.on(['GET', 'POST'], '/api/auth/*', (c) => getAuth(c.env).handler(c.req.raw))
 
-// Resolve the session (if any) for every request and expose it on the context.
-app.use('*', async (c, next) => {
-  const result = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers })
-  c.set('user', result?.user ?? null)
-  c.set('session', result?.session ?? null)
-  await next()
-})
-
-// Use on routes that require a signed-in user.
-const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
-  if (!c.get('user')) {
-    throw new HTTPException(401, { message: 'Unauthorized' })
+// Deny by default. Only explicitly public handlers belong above this boundary.
+app.use('/api/*', async (c, next) => {
+  c.header('Cache-Control', 'private, no-store')
+  if (c.req.method !== 'GET' &&
+      !parseOrigins(c.env.TRUSTED_ORIGINS).includes(c.req.header('Origin') ?? '')) {
+    return c.json({ error: 'Invalid origin' }, 403)
   }
+  const result = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers })
+  if (!result) return c.json({ error: 'Sign in again' }, 401)
+  c.set('user', result.user)
+  c.set('session', result.session)
   await next()
 })
 
-app.get('/', (c) => {
-  return c.text('Hello Hono!')
-})
+app.get('/api/me', (c) => c.json({ user: c.var.user }))
 
-app.get('/api/me', requireAuth, (c) => {
-  return c.json({ user: c.get('user'), session: c.get('session') })
+app.get('/api/users/:id', (c) => c.req.param('id') === c.var.user.id
+  ? c.json({ user: c.var.user }) : c.json({ error: 'Not found' }, 404))
+
+app.patch('/api/users/:id', async (c) => {
+  if (c.req.param('id') !== c.var.user.id) return c.json({ error: 'Not found' }, 404)
+  const name = (await c.req.json().catch(() => null))?.name
+  if (typeof name !== 'string' || !name.trim() || name.length > 100)
+    return c.json({ error: 'Enter a name of up to 100 characters' }, 400)
+  await createDb(c.env.DB).update(user).set({ name: name.trim() }).where(eq(user.id, c.var.user.id))
+  return c.json({ name: name.trim() })
 })
 
 export default app

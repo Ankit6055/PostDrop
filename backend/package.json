@@ -9,7 +9,8 @@
     "auth:generate": "auth generate --config src/lib/auth-cli.ts --output src/db/auth-schema.ts --yes",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
-    "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "test": "node --test test/session.mjs"
   },
   "dependencies": {
     "better-auth": "^1.7.29",

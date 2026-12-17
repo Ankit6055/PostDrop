@@ -112,6 +112,7 @@ function renderAuth(mode: Mode, prefillEmail = '') {
       return
     }
 
+    localStorage.setItem('postdrop-session', crypto.randomUUID())
     await route()
   })
 }
@@ -152,6 +153,7 @@ function renderAccount(user: User) {
       errorEl.hidden = false
       return
     }
+    localStorage.setItem('postdrop-session', crypto.randomUUID())
     renderAuth('sign-in')
   })
 }
@@ -171,10 +173,18 @@ function renderUnavailable() {
 }
 
 async function route() {
-  const { data, error } = await authClient.getSession()
+  const { data, error } = await authClient.getSession().catch(() => ({ data: null, error: true }))
   if (error) return renderUnavailable()
   if (data?.user) return renderAccount(data.user)
   renderAuth('sign-in')
 }
 
 route()
+
+// A restored snapshot may predate a sign-out in a different tab.
+window.addEventListener('pageshow', event => {
+  if (event.persisted) location.reload()
+})
+window.addEventListener('storage', event => {
+  if (event.key === 'postdrop-session') location.reload()
+})

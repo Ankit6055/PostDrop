@@ -50,3 +50,18 @@ One-time setup (already done for this account):
 
 Logs: Cloudflare dashboard → Workers & Pages → `postdrop-api` / `postdrop-web` → Logs,
 or `npx wrangler tail postdrop-api`.
+
+## V1 verification log
+
+Work starts from the Better Auth branch at 0540d3e. Keep the existing migration,
+database and auth secret. No account linking or Google app login is enabled.
+
+### 1. Sessions
+Run the two local servers above, then run `pnpm test` in backend. Tests create
+disposable accounts in **local** D1. Check sign-up, reload and sign-out in the UI.
+The API denies unauthenticated application routes, scopes profile edits to the
+session owner and checks mutation origins. The session token stays out of /api/me.
+
+Local result — backend typecheck and Better Auth integration passed on Wrangler
+with local D1, including two users, cookie reuse and replay after sign-out.
+Hosted sessions were not exercised.
