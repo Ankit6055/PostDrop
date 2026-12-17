@@ -1,5 +1,11 @@
 export * from './auth-schema'
-import { sqliteTable, text, integer, index } from 'drizzle-orm/sqlite-core'
+import {
+  sqliteTable,
+  text,
+  integer,
+  index,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core'
 import { user } from './auth-schema'
 const owned = () => ({
   id: text().primaryKey(),
@@ -34,3 +40,22 @@ export const posts = sqliteTable(
   },
   (t) => [index('post_owner').on(t.owner, t.updated)],
 )
+const identity = () => ({
+  ...owned(),
+  provider: text().notNull(),
+  mode: text().notNull(),
+  external: text().notNull(),
+  label: text().notNull(),
+  secret: text().notNull(),
+  expires: integer().notNull(),
+})
+export const connections = sqliteTable(
+  'connected_accounts',
+  { ...identity(), problem: text() },
+  (t) => [uniqueIndex('single_account').on(t.owner, t.mode, t.provider)],
+)
+export const grants = sqliteTable('oauth_grants', {
+  ...identity(),
+  session: text().notNull(),
+  stage: text().notNull(),
+})

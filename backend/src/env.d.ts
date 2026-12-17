@@ -5,3 +5,12 @@ interface CloudflareBindings {
   R2_ACCESS_KEY_ID?: string
   R2_SECRET_ACCESS_KEY?: string
 }
+interface CloudflareBindings {
+  MODE?: string
+  TOKEN_KEY?: string
+  IG_CLIENT_ID?: string
+  IG_CLIENT_SECRET?: string
+  IG_VERSION?: string
+  YT_CLIENT_ID?: string
+  YT_CLIENT_SECRET?: string
+}

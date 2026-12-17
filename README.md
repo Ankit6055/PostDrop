@@ -82,3 +82,19 @@ and same-file selection. The browser hashes chunks before transfer. Local
 Wrangler uses authenticated PUTs to its R2 emulator. Validation checks size,
 container and track metadata, not a full decode. Benchmark 2–3 GB with elapsed
 time, memory, retries and final integrity before claiming large-file support.
+
+### 3. Publishing connections
+Local typecheck, build and tests cover two demo identities, confirmation
+ownership, replay, replacement, disconnect and secret omission. Start with
+MODE=demo. In an isolated live environment, set the values in .dev.vars.example
+and register `{BETTER_AUTH_URL}/api/connect/{instagram|youtube}/callback`
+for each provider. Use Instagram Login with basic and content publish access
+and Google offline upload plus read-only access for channel and processing
+checks. Tokens are encrypted with a separate AES-GCM key. Keep that key stable.
+Disconnect removes local grants. Remove access at the provider to revoke upstream.
+Instagram requires reconnect on expiry. Google refreshes on use.
+
+Unverified gates — confirm exact professional handle and owned channel with
+app testers, reject personal Instagram accounts and denied scopes, revoke and
+reconnect. Confirm Meta App Review/Advanced Access and Google consent screen,
+verification and YouTube API audit requirements before public access.

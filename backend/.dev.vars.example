@@ -13,3 +13,7 @@ TRUSTED_ORIGINS=http://localhost:5173
 # Only for local Wrangler. Omit for real private R2.
 LOCAL_UPLOAD=true
 # R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY sign direct part PUTs.
+
+MODE=demo
+# For isolated live testing set MODE=live and provide TOKEN_KEY (openssl rand -base64 32),
+# IG_CLIENT_ID, IG_CLIENT_SECRET, IG_VERSION (e.g. v25.0), YT_CLIENT_ID, YT_CLIENT_SECRET.

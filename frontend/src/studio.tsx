@@ -1,3 +1,4 @@
+import { Connections, type Accounts } from './accounts'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect } from 'react'
 import { api, upload } from './api'
@@ -24,6 +25,8 @@ export type Draft = typeof empty
 export type Post = { id: string; name: string; draft: Draft; updated: number }
 
 function Studio({ name }: { name: string }) {
+  const [accounts, update] = useState<Accounts>()
+  const refresh = async () => update(await api('/accounts'))
   const [posts, setPosts] = useState<Post[]>([])
   const [id, setId] = useState(() => crypto.randomUUID() as string)
   const [d, set] = useState(empty)
@@ -34,6 +37,7 @@ function Studio({ name }: { name: string }) {
     [progress, report] = useState(-1)
   const load = async () => setPosts(await api('/posts'))
   useEffect(() => {
+    refresh().catch((e) => say(e.message))
     load().catch((e) => say(e.message))
   }, [])
   async function run(fn: () => Promise<void>) {
@@ -115,6 +119,7 @@ function Studio({ name }: { name: string }) {
           {name} · Account
         </button>
       </header>
+      {accounts && <Connections data={accounts} refresh={refresh} />}
       <div className="bar">
         <h1>Composer</h1>
         <button disabled={busy} onClick={() => run(() => open())}>

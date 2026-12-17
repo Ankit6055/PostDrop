@@ -1,0 +1,312 @@
+import { z } from 'zod'
+import type { Hono } from 'hono'
+import type { AppEnv } from './index'
+import type { connections } from './db/schema'
+import { check, input } from './shared'
+
+type Env = CloudflareBindings
+type Account = typeof connections.$inferSelect
+export const provider = z.enum(['instagram', 'youtube'])
+export const mode = (env: Env) => (env.MODE === 'live' ? 'live' : 'demo')
+const reconnect = 'Reconnect this account and grant all requested permissions.'
+const google = 'https://oauth2.googleapis.com/token'
+const scopes = {
+  instagram: ['instagram_business_basic', 'instagram_business_content_publish'],
+  youtube: ['youtube.upload', 'youtube.readonly'].map(
+    (s) => 'https://www.googleapis.com/auth/' + s,
+  ),
+}
+export const graph = (e: Env) => 'https://graph.instagram.com/' + e.IG_VERSION
+const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+async function key(e: Env) {
+  check(
+    e.TOKEN_KEY && bytes(e.TOKEN_KEY).length === 32,
+    'Configure token encryption',
+    503,
+  )
+  return crypto.subtle.importKey('raw', bytes(e.TOKEN_KEY), 'AES-GCM', false, [
+    'encrypt',
+    'decrypt',
+  ])
+}
+const encoder = new TextEncoder()
+export async function seal(e: Env, context: string, value: unknown) {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: encoder.encode(context) },
+    await key(e),
+    encoder.encode(JSON.stringify(value)),
+  )
+  return btoa(String.fromCharCode(...iv, ...new Uint8Array(encrypted)))
+}
+export async function unseal(e: Env, context: string, value: string) {
+  const data = bytes(value)
+  return JSON.parse(
+    new TextDecoder().decode(
+      await crypto.subtle.decrypt(
+        {
+          name: 'AES-GCM',
+          iv: data.slice(0, 12),
+          additionalData: encoder.encode(context),
+        },
+        await key(e),
+        data.slice(12),
+      ),
+    ),
+  )
+}
+function config(e: Env, p: string) {
+  const ig = p === 'instagram'
+  const client_id = ig ? e.IG_CLIENT_ID : e.YT_CLIENT_ID,
+    client_secret = ig ? e.IG_CLIENT_SECRET : e.YT_CLIENT_SECRET
+  check(
+    client_id && client_secret && e.TOKEN_KEY && (!ig || e.IG_VERSION),
+    'Configure publishing OAuth for ' + p,
+    503,
+  )
+  return {
+    client_id,
+    client_secret,
+    redirect_uri: e.BETTER_AUTH_URL + '/api/connect/' + p + '/callback',
+  }
+}
+async function json(url: string, init: RequestInit) {
+  const r = await fetch(url, { ...init, redirect: 'error' })
+  check(r.ok, reconnect)
+  return await r.json<any>()
+}
+export function professional(type: string) {
+  check(
+    ['BUSINESS', 'MEDIA_CREATOR', 'CREATOR'].includes(type),
+    'Choose an Instagram Creator or Business account.',
+  )
+}
+async function exchange(e: Env, p: 'instagram' | 'youtube', code: string) {
+  const cfg = config(e, p)
+  const ig = p === 'instagram'
+  const params = new URLSearchParams({
+    ...cfg,
+    code,
+    grant_type: 'authorization_code',
+  })
+  const result = await json(
+    ig ? 'https://api.instagram.com/oauth/access_token' : google,
+    { method: 'POST', body: params },
+  )
+  const granted = String(result.permissions || result.scope || '').split(
+    /[ ,]+/,
+  )
+  check(
+    scopes[p].every((s) => granted.includes(s)),
+    reconnect,
+  )
+  const token = ig
+    ? await json(
+        'https://graph.instagram.com/access_token?' +
+          new URLSearchParams({
+            grant_type: 'ig_exchange_token',
+            client_secret: cfg.client_secret,
+            access_token: result.access_token,
+          }),
+        {},
+      )
+    : result
+  check(
+    token.access_token && token.expires_in && (ig || token.refresh_token),
+    reconnect,
+  )
+  const headers = { Authorization: 'Bearer ' + token.access_token }
+  let external: string, label: string
+  if (ig) {
+    const profile = await json(
+      graph(e) + '/me?fields=id,user_id,username,account_type',
+      { headers },
+    )
+    professional(profile.account_type)
+    external = profile.user_id || profile.id
+    check(profile.username && external, reconnect)
+    label = '@' + profile.username
+  } else {
+    const list = await json(
+      'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',
+      { headers },
+    )
+    check(
+      list.items?.length === 1,
+      'Choose a Google identity with one YouTube channel.',
+    )
+    const channel = list.items[0]
+    external = channel.id
+    label = channel.snippet.title + ' ' + (channel.snippet.customUrl || '')
+  }
+  return {
+    external: String(external),
+    label,
+    secret: await seal(e, p + external, {
+      access: token.access_token,
+      refresh: token.refresh_token,
+    }),
+    expires: Date.now() + token.expires_in * 1000,
+  }
+}
+export async function connection(e: Env, owner: string, p: string) {
+  const a = await e.DB.prepare(
+    'SELECT * FROM connected_accounts WHERE owner=? AND provider=? AND mode=?',
+  )
+    .bind(owner, p, mode(e))
+    .first<Account>()
+  check(a && !a.problem, reconnect, 409)
+  return a
+}
+export async function access(e: Env, a: Account): Promise<string> {
+  check(a.mode === 'live' && mode(e) === 'live', reconnect)
+  const ctx = a.provider + a.external
+  const token = await unseal(e, ctx, a.secret)
+  if (a.expires > Date.now() + 120000) return token.access
+  check(a.provider === 'youtube' && token.refresh, reconnect)
+  const { client_id, client_secret } = config(e, 'youtube')
+  const next = await json(google, {
+    method: 'POST',
+    body: new URLSearchParams({
+      client_id,
+      client_secret,
+      grant_type: 'refresh_token',
+      refresh_token: token.refresh,
+    }),
+  })
+  check(next.access_token, reconnect)
+  token.access = next.access_token
+  await e.DB.prepare(
+    'UPDATE connected_accounts SET secret=?,expires=? WHERE id=?',
+  )
+    .bind(await seal(e, ctx, token), Date.now() + next.expires_in * 1000, a.id)
+    .run()
+  return token.access
+}
+export function accountRoutes(app: Hono<AppEnv>) {
+  app.get('/api/accounts', async (c) => {
+    const args = [c.var.user.id, mode(c.env)]
+    const accounts = (
+      await c.env.DB.prepare(
+        'SELECT provider,external,label,problem,expires FROM connected_accounts WHERE owner=? AND mode=?',
+      )
+        .bind(...args)
+        .all()
+    ).results
+    const pending = (
+      await c.env.DB.prepare(
+        "SELECT id,provider,external,label FROM oauth_grants WHERE owner=? AND mode=? AND session=? AND stage='preview' AND updated>? ORDER BY updated DESC",
+      )
+        .bind(...args, c.var.session.id, Date.now() - 600000)
+        .all()
+    ).results
+    return c.json({ mode: args[1], accounts, pending })
+  })
+  app.post('/api/connect/:provider', async (c) => {
+    const p = provider.parse(c.req.param('provider')),
+      e = c.env,
+      id = crypto.randomUUID(),
+      demo = mode(e) === 'demo'
+    let url = ''
+    if (!demo) {
+      const { client_id, redirect_uri } = config(e, p)
+      const ig = p === 'instagram'
+      url =
+        (ig
+          ? 'https://www.instagram.com/oauth/authorize?'
+          : 'https://accounts.google.com/o/oauth2/v2/auth?') +
+        new URLSearchParams({
+          client_id,
+          redirect_uri,
+          state: id,
+          response_type: 'code',
+          scope: scopes[p].join(ig ? ',' : ' '),
+          ...(ig
+            ? { force_authentication: '1', enable_fb_login: '0' }
+            : { access_type: 'offline', prompt: 'consent select_account' }),
+        })
+    }
+    await e.DB.prepare(
+      "INSERT INTO oauth_grants(id,owner,session,provider,updated,stage,mode,external,label,secret,expires) VALUES(?,?,?,?,?,?,?,?,?,'',?)",
+    )
+      .bind(
+        id,
+        c.var.user.id,
+        c.var.session.id,
+        p,
+        Date.now(),
+        demo ? 'preview' : 'state',
+        mode(e),
+        demo ? 'demo-' + p : '',
+        demo ? (p === 'youtube' ? 'Sample channel' : '@sample.creator') : '',
+        Date.now() + 86400000,
+      )
+      .run()
+    return c.json({ url })
+  })
+  app.get('/api/connect/:provider/callback', async (c) => {
+    const e = c.env,
+      p = provider.parse(c.req.param('provider')),
+      id = c.req.query('state'),
+      code = c.req.query('code')
+    c.header('Referrer-Policy', 'no-referrer')
+    check(id && mode(e) === 'live', 'Restart the connection')
+    const used = await e.DB.prepare(
+      "UPDATE oauth_grants SET stage='exchanging' WHERE id=? AND owner=? AND session=? AND provider=? AND mode='live' AND stage='state' AND updated>?",
+    )
+      .bind(id, c.var.user.id, c.var.session.id, p, Date.now() - 600000)
+      .run()
+    check(
+      used.meta.changes,
+      'Connection expired. Restart from Connected accounts.',
+    )
+    try {
+      check(code, reconnect)
+      const a = await exchange(e, p, code)
+      await e.DB.prepare(
+        "UPDATE oauth_grants SET external=?,label=?,secret=?,expires=?,stage='preview' WHERE id=?",
+      )
+        .bind(a.external, a.label, a.secret, a.expires, id)
+        .run()
+      return c.redirect('/#connections')
+    } catch {
+      return c.redirect('/?connection=failed#connections')
+    }
+  })
+  app.post('/api/confirm', async (c) => {
+    const { id } = await input(c, z.object({ id: z.uuid() }))
+    const args = [id, c.var.user.id, c.var.session.id, mode(c.env)]
+    const db = c.env.DB
+    const [r] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO connected_accounts(id,owner,provider,mode,external,label,secret,expires,updated)
+ SELECT id,owner,provider,mode,external,label,secret,expires,updated FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=? AND stage='preview' AND updated>?
+ ON CONFLICT(owner,mode,provider) DO UPDATE SET id=excluded.id,external=excluded.external,label=excluded.label,secret=excluded.secret,expires=excluded.expires,updated=excluded.updated,problem=NULL`,
+        )
+        .bind(...args, Date.now() - 600000),
+      db
+        .prepare(
+          'DELETE FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=?',
+        )
+        .bind(...args),
+    ])
+    check(r.meta.changes, 'Connection expired. Reconnect.', 409)
+    return c.json({ ok: true })
+  })
+  app.delete('/api/connect/:provider', async (c) => {
+    const args = [
+      c.var.user.id,
+      mode(c.env),
+      provider.parse(c.req.param('provider')),
+    ]
+    await c.env.DB.batch(
+      ['connected_accounts', 'oauth_grants'].map((t) =>
+        c.env.DB.prepare(
+          'DELETE FROM ' + t + ' WHERE owner=? AND mode=? AND provider=?',
+        ).bind(...args),
+      ),
+    )
+    return c.json({ ok: true })
+  })
+}

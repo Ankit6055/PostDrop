@@ -79,4 +79,6 @@ app.patch('/api/users/:id', async (c) => {
 })
 
 mediaRoutes(app)
+import { accountRoutes } from './accounts'
+accountRoutes(app)
 export default app

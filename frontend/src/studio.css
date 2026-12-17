@@ -177,3 +177,11 @@
     padding: 12px 0;
   }
 }
+.studio details {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.studio summary {
+  cursor: pointer;
+  font-weight: 600;
+}
