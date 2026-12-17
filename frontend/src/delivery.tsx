@@ -3,6 +3,7 @@ import { type Account, type Platform } from './accounts'
 import type { Draft } from './studio'
 import { api } from './api'
 export type Job = {
+  title: string
   id: string
   post: string
   provider: Platform
@@ -50,6 +51,18 @@ export function Delivery({
       : missing
         ? 'Complete YouTube title, visibility and audience.'
         : '')
+  const [simulateFailure, fail] = useState(false)
+  const retry = job?.status === 'failed'
+  function resume() {
+    if (job && confirm('Resume the original saved job for ' + job.label + '?'))
+      submit(async () => {
+        await api(
+          '/jobs/' + job.id,
+          { action: 'resume', version: job.version },
+          'PATCH',
+        )
+      }, true)
+  }
   const waiting = job?.status === 'scheduled'
   const [time, setTime] = useState('')
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -101,12 +114,13 @@ export function Delivery({
         external: account.external,
         snapshot,
         confirm: true,
+        simulateFailure,
         due: later ? due : undefined,
       }
       if (job)
         await api(
           '/jobs/' + job.id,
-          { ...body, action: 'edit', version: job.version },
+          { ...body, action: retry ? 'retry' : 'edit', version: job.version },
           'PATCH',
         )
       else await api('/jobs', body)
@@ -133,27 +147,46 @@ export function Delivery({
           <button onClick={cancel}>Cancel schedule</button>
         </>
       )}
-      {(!job || waiting) && (
+      {job?.status === 'attention' && job.reason?.startsWith('Reconnect') && (
+        <button onClick={resume}>Resume after reconnecting</button>
+      )}
+      {(!job || waiting || retry) && (
         <>
+          {demo && !job && (
+            <label className="destination">
+              <input
+                type="checkbox"
+                checked={simulateFailure}
+                onChange={(e) => fail(e.target.checked)}
+              />
+              Simulate a failure on {p}
+            </label>
+          )}
           {reason && <small>{reason}</small>}
           <button disabled={!!reason} onClick={() => publish(false)}>
-            {demo ? 'Simulate now' : 'Publish now'}
+            {retry ? 'Retry ' + p : demo ? 'Simulate now' : 'Publish now'}
           </button>
-          <label>
-            Start publishing · {zone}
-            <input
-              type="datetime-local"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-            />
-          </label>
-          {time && !(due > Date.now()) && <small>Choose a future time.</small>}
-          <button
-            disabled={!!reason || !(due > Date.now())}
-            onClick={() => publish(true)}
-          >
-            {waiting ? 'Update schedule' : 'Schedule'}
-          </button>
+          {!retry && (
+            <>
+              <label>
+                Start publishing · {zone}
+                <input
+                  type="datetime-local"
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                />
+              </label>
+              {time && !(due > Date.now()) && (
+                <small>Choose a future time.</small>
+              )}
+              <button
+                disabled={!!reason || !(due > Date.now())}
+                onClick={() => publish(true)}
+              >
+                {waiting ? 'Update schedule' : 'Schedule'}
+              </button>
+            </>
+          )}
         </>
       )}
     </section>

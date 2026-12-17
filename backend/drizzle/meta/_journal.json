@@ -36,6 +36,13 @@
       "when": 1797509556920,
       "tag": "0004_mean_silverclaw",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797509657658,
+      "tag": "0005_wealthy_purifiers",
+      "breakpoints": true
     }
   ]
 }

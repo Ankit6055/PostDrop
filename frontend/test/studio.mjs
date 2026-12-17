@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+const buffer = execFileSync('ffmpeg', [
+  '-loglevel',
+  'error',
+  '-f',
+  'lavfi',
+  '-i',
+  'color=c=blue:s=180x320:r=30',
+  '-t',
+  '4',
+  '-c:v',
+  'libx264',
+  '-movflags',
+  'frag_keyframe+empty_moov',
+  '-f',
+  'mp4',
+  'pipe:1',
+])
+import { chromium } from 'playwright'
+const b = await chromium.launch({ channel: 'chrome' })
+const p = await b.newPage({ viewport: { width: 1200, height: 930 } })
+p.setDefaultTimeout(6000)
+const errors = []
+p.on('pageerror', (e) => errors.push(e.message))
+const click = async (name) =>
+  p.getByRole('button', { name, exact: true }).click()
+try {
+  await p.goto('http://localhost:5173')
+  await click('Create an account')
+  await p.getByLabel('Name').fill('Test Studio')
+  await p.getByLabel('Email').fill(crypto.randomUUID() + '@example.org')
+  await p.locator('[name=password]').fill(crypto.randomUUID())
+  await click('Create account')
+  await p.getByText('Composer', { exact: true }).waitFor()
+  await p.getByText(/Demo — no live publishing/).waitFor()
+  const file = {
+    name: 'reel.mp4',
+    mimeType: 'video/mp4',
+    buffer: Buffer.concat([buffer, Buffer.alloc(16 * 1024 * 1024)]),
+  }
+  const parts = []
+  await p.route('**/api/uploads/*/local/*', async (route) => {
+    const part = Number(route.request().url().split('/').at(-1))
+    parts.push(part)
+    if (part === 2 && parts.length === 2) return route.abort()
+    return route.continue()
+  })
+  await p.locator('input[type=file]').first().setInputFiles(file)
+  await p.getByText(/Upload interrupted/).waitFor({ timeout: 15000 })
+  await p.reload()
+  await p.locator('input[type=file]').first().setInputFiles(file)
+  await p
+    .locator('video[src^="/api/media/"]')
+    .first()
+    .waitFor({ timeout: 15000 })
+  assert.deepEqual(parts, [1, 2, 2])
+  await p.getByLabel('Title').fill('My test draft')
+  await p.getByLabel('Visibility').selectOption('private')
+  await p.getByLabel('Made for kids?').selectOption('general')
+  await click('Save draft')
+  await p.getByText('Draft saved.').waitFor()
+  await p.reload()
+  await p.getByText('My test draft').first().click()
+  await p.waitForFunction(() => document.querySelector('video')?.readyState > 0)
+  await p.setViewportSize({ width: 375, height: 800 })
+  assert.equal(
+    await p.evaluate(() => document.body.scrollWidth - innerWidth),
+    0,
+  )
+  for (const name of ['instagram', 'youtube']) {
+    if (!(await p.locator('#connections').evaluate((el) => el.open)))
+      await p.locator('#connections summary').click()
+    await click('Connect ' + name)
+    await click('Confirm connection')
+  }
+  await p.getByText(/2\/2 .*Demo/).waitFor()
+  p.on('dialog', async (dialog) => {
+    if (dialog.message().startsWith('Simulate ')) await dialog.accept()
+    else await dialog.dismiss()
+  })
+  await p.getByLabel('Simulate a failure on instagram').check()
+  for (const name of ['Instagram', 'YouTube']) {
+    await p
+      .locator('.delivery')
+      .filter({ hasText: name })
+      .getByRole('button', { name: 'Simulate now' })
+      .click()
+    await p.getByText('Destination submitted.').waitFor()
+  }
+  await p.locator('.record .failed').waitFor({ timeout: 12000 })
+  await p.locator('.record .published').waitFor({ timeout: 12000 })
+  assert.equal(
+    await p.evaluate(() => document.body.scrollWidth - innerWidth),
+    0,
+  )
+  await click('Retry instagram')
+  await p.locator('.record .published').nth(1).waitFor({ timeout: 12000 })
+  if (process.env.SCREENSHOT)
+    await p.screenshot({ path: process.env.SCREENSHOT, fullPage: true })
+  await click('Test Studio · Account')
+  await click('Sign out')
+  await p.getByRole('heading', { name: 'Sign in' }).waitFor()
+  assert.deepEqual(errors, [])
+  console.log(
+    'Chrome demo passed, including interrupted multipart resume and retry',
+  )
+} catch (e) {
+  console.log(await p.locator('body').innerText())
+  throw e
+} finally {
+  await b.close()
+}

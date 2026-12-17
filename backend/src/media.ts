@@ -312,9 +312,24 @@ export function mediaRoutes(app: Hono<AppEnv>) {
           'Finish uploading first',
         )
     const result = await c.env.DB.prepare(
-      'INSERT INTO posts(id,updated,owner,draft,original,alternate) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,draft=excluded.draft,original=excluded.original,alternate=excluded.alternate WHERE owner=excluded.owner',
+      `INSERT INTO posts(id,updated,owner,draft,original,alternate)
+ SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM media_assets WHERE id=? AND owner=? AND status='ready')
+ AND (? IS NULL OR EXISTS(SELECT 1 FROM media_assets WHERE id=? AND owner=? AND status='ready'))
+ ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,draft=excluded.draft,original=excluded.original,alternate=excluded.alternate WHERE owner=excluded.owner`,
     )
-      .bind(id, Date.now(), owner, JSON.stringify(d), d.original, d.alternate)
+      .bind(
+        id,
+        Date.now(),
+        owner,
+        JSON.stringify(d),
+        d.original,
+        d.alternate,
+        d.original,
+        owner,
+        d.alternate,
+        d.alternate,
+        owner,
+      )
       .run()
     check(result.meta.changes, 'Draft not found', 404)
     return c.json({ id })

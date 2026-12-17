@@ -23,21 +23,27 @@ export async function tick(e: Env, id: string, version: number) {
     .first<Job>()
   if (!j) return false
   const cp = JSON.parse(j.checkpoint)
+  let previous = j.checkpoint
   const save = async () => {
     const r = await e.DB.prepare(
-      'UPDATE publish_jobs SET checkpoint=?,updated=? WHERE id=? AND version=? AND status=?',
+      'UPDATE publish_jobs SET checkpoint=?,updated=? WHERE id=? AND version=? AND status=? AND checkpoint=?',
     )
-      .bind(JSON.stringify(cp), Date.now(), id, version, j.status)
+      .bind(JSON.stringify(cp), Date.now(), id, version, j.status, previous)
       .run()
     check(r.meta.changes, 'Job changed', 409)
+    previous = JSON.stringify(cp)
   }
   let result
   try {
     const acct = await connection(e, j.owner, j.provider)
     if (acct.external !== j.external) result = revoked
     else if (j.mode === 'demo') {
-      result =
-        j.tries === 0
+      result = cp.simulateFailure
+        ? {
+            status: 'failed',
+            reason: 'Simulated rejection. Retry this destination.',
+          }
+        : j.tries === 0
           ? { status: 'processing' }
           : { status: 'published', remote: 'sample-' + j.id }
     } else if (e.ALLOW_PUBLISH !== 'true')
@@ -59,10 +65,17 @@ export async function tick(e: Env, id: string, version: number) {
   }
   if (j.tries >= 480 && ['processing', 'uploading'].includes(result.status))
     result = uncertain
-  await e.DB.prepare(
-    'UPDATE publish_jobs SET status=?,reason=?,link=?,remote=coalesce(?,remote),tries=tries+1,updated=? WHERE id=? AND version=? AND status=?',
-  )
-    .bind(
+  if (result === revoked) {
+    await e.DB.prepare(
+      "UPDATE connected_accounts SET problem='reconnect' WHERE owner=? AND provider=? AND external=? AND mode=? AND updated<=?",
+    )
+      .bind(j.owner, j.provider, j.external, j.mode, j.started)
+      .run()
+  }
+  await e.DB.batch([
+    e.DB.prepare(
+      'UPDATE publish_jobs SET status=?,reason=?,link=?,remote=coalesce(?,remote),tries=tries+1,updated=? WHERE id=? AND version=? AND status=?',
+    ).bind(
       result.status,
       result.reason ?? null,
       result.link ?? null,
@@ -71,8 +84,11 @@ export async function tick(e: Env, id: string, version: number) {
       j.id,
       version,
       j.status,
-    )
-    .run()
+    ),
+    e.DB.prepare(
+      `INSERT INTO publish_attempts(job,version,at,status,reason) SELECT id,version,updated,status,reason FROM publish_jobs WHERE id=? AND version=? AND changes()=1`,
+    ).bind(j.id, version),
+  ])
   return ['processing', 'uploading'].includes(result.status)
 }
 export async function validate(
@@ -121,11 +137,21 @@ export async function validate(
   return { a, raw, account }
 }
 export function jobRoutes(app: Hono<AppEnv>) {
+  app.get('/api/jobs/:id/attempts', async (c) => {
+    const r = await c.env.DB.prepare(
+      'SELECT a.version,a.at,a.status,a.reason FROM publish_attempts a JOIN publish_jobs j ON j.id=a.job WHERE j.owner=? AND j.mode=? AND j.id=? ORDER BY a.id DESC LIMIT 100',
+    )
+      .bind(c.var.user.id, mode(c.env), c.req.param('id'))
+      .all()
+    return c.json(r.results)
+  })
   app.get('/api/jobs', async (c) =>
     c.json(
       (
         await c.env.DB.prepare(
-          'SELECT id,post,provider,external,label,status,version,due,reason,remote,link,updated FROM publish_jobs WHERE owner=? AND mode=? ORDER BY updated DESC',
+          `SELECT j.id,j.post,j.provider,j.external,j.label,j.status,j.version,j.due,j.reason,j.remote,j.link,j.updated,
+ CASE WHEN j.provider='youtube' THEN json_extract(j.metadata,'$.title') ELSE a.name END AS title
+ FROM publish_jobs j JOIN media_assets a ON a.id=j.asset WHERE j.owner=? AND j.mode=? ORDER BY j.updated DESC`,
         )
           .bind(c.var.user.id, mode(c.env))
           .all()
@@ -139,6 +165,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
       external,
       snapshot,
       due,
+      simulateFailure,
     } = await input(
       c,
       z.object({
@@ -146,6 +173,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
         provider,
         external: z.string(),
         confirm: z.literal(true),
+        simulateFailure: z.boolean().optional(),
         snapshot: draft,
         due: z.int().positive().max(8640000000000000).optional(),
       }),
@@ -162,8 +190,8 @@ export function jobRoutes(app: Hono<AppEnv>) {
       now = Date.now()
     check(!due || due > now, 'Choose a future start time')
     const r = await e.DB.prepare(
-      `INSERT INTO publish_jobs(id,owner,post,provider,mode,asset,external,label,metadata,status,due,updated)
- VALUES(?,?,?,?,?,?,?,?,?,'scheduled',?,?) ON CONFLICT(post,provider,mode) DO NOTHING`,
+      `INSERT INTO publish_jobs(id,owner,post,provider,mode,asset,external,label,metadata,status,due,updated,checkpoint)
+ VALUES(?,?,?,?,?,?,?,?,?,'scheduled',?,?,?) ON CONFLICT(post,provider,mode) DO NOTHING`,
     )
       .bind(
         id,
@@ -177,6 +205,9 @@ export function jobRoutes(app: Hono<AppEnv>) {
         raw,
         due ?? now,
         now,
+        mode(e) === 'demo' && simulateFailure
+          ? '{"simulateFailure":true}'
+          : '{}',
       )
       .run()
     if (r.meta.changes) c.executionCtx.waitUntil(start(e, id, 1, due ?? now))
@@ -193,7 +224,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
       c,
       z.object({
         version: z.int().positive(),
-        action: z.enum(['cancel', 'edit']),
+        action: z.enum(['cancel', 'edit', 'retry', 'resume']),
         due: z.int().positive().max(8640000000000000).optional(),
         snapshot: draft.optional(),
       }),
@@ -207,11 +238,32 @@ export function jobRoutes(app: Hono<AppEnv>) {
       .bind(id, owner, mode(e))
       .first<Job>()
     check(job, 'Job not found', 404)
-    const cancel = action === 'cancel'
+    const cancel = action === 'cancel',
+      resume = action === 'resume',
+      retry = action === 'retry'
+    const expected = resume ? 'attention' : retry ? 'failed' : 'scheduled'
+    check(
+      job.status === expected && job.version === version,
+      'Job changed. Refresh.',
+      409,
+    )
+    if (resume) {
+      check(
+        job.reason === revoked.reason,
+        'Check the provider manually. Automatic retry is unsafe.',
+        409,
+      )
+      const acct = await connection(e, owner, job.provider)
+      check(
+        acct.external === job.external,
+        'Reconnect the original account.',
+        409,
+      )
+    }
     let raw = job.metadata,
       media = job.asset
     const time = due ?? Date.now()
-    if (!cancel) {
+    if (!cancel && !resume) {
       check(!due || due > Date.now(), 'Choose a future start time')
       const next = await validate(
         e,
@@ -229,8 +281,8 @@ export function jobRoutes(app: Hono<AppEnv>) {
       media = next.a.id
     }
     const r = await e.DB.prepare(
-      `UPDATE publish_jobs SET status=?,asset=?,metadata=?,due=?,version=version+1,updated=?,dispatched=NULL
- WHERE id=? AND owner=? AND version=? AND status='scheduled'`,
+      `UPDATE publish_jobs SET status=?,asset=?,metadata=?,due=?,version=version+1,updated=?,dispatched=NULL,checkpoint=?,started=NULL,reason=NULL,tries=0
+ WHERE id=? AND owner=? AND version=? AND status=?`,
     )
       .bind(
         cancel ? 'canceled' : 'scheduled',
@@ -238,9 +290,11 @@ export function jobRoutes(app: Hono<AppEnv>) {
         raw,
         cancel ? job.due : time,
         Date.now(),
+        retry ? '{}' : job.checkpoint,
         id,
         owner,
         version,
+        expected,
       )
       .run()
     check(

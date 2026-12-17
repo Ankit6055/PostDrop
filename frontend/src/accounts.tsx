@@ -21,6 +21,9 @@ export function Connections({
   data: Accounts
   refresh: () => Promise<void>
 }) {
+  const [expanded, expand] = useState(
+    !!data.pending.length || location.hash === '#connections',
+  )
   const [busy, set] = useState(false),
     [error, say] = useState(
       location.search.includes('connection=failed')
@@ -43,7 +46,8 @@ export function Connections({
   return (
     <details
       id="connections"
-      open={!!data.pending.length || location.hash === '#connections'}
+      open={expanded}
+      onToggle={(e) => expand(e.currentTarget.open)}
     >
       <summary>
         Connected accounts · {data.accounts.length}/2{' '}

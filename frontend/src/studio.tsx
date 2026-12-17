@@ -1,3 +1,4 @@
+import { Dashboard } from './dashboard'
 import { Delivery, type Job } from './delivery'
 import { platforms } from './accounts'
 import { Connections, type Accounts } from './accounts'
@@ -40,6 +41,13 @@ function Studio({ name }: { name: string }) {
   const [posts, setPosts] = useState<Post[]>([])
   const [id, setId] = useState(() => crypto.randomUUID() as string)
   const [d, set] = useState(empty)
+  const [preview, showPreview] = useState('')
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview)
+    },
+    [preview],
+  )
   const [video, setVideo] = useState<Video | null>(null),
     [extra, setExtra] = useState<Video | null>(null)
   const [busy, lock] = useState(false),
@@ -60,6 +68,7 @@ function Studio({ name }: { name: string }) {
     } finally {
       lock(false)
       report(-1)
+      showPreview('')
     }
   }
   function edit(next: Partial<Draft>) {
@@ -103,6 +112,7 @@ function Studio({ name }: { name: string }) {
             e.target.value = ''
             if (f)
               run(async () => {
+                if (!alt) showPreview(URL.createObjectURL(f))
                 report(0)
                 const v = await upload(f, report)
                 if (alt) setExtra(v)
@@ -120,6 +130,7 @@ function Studio({ name }: { name: string }) {
     <div className="studio">
       <header>
         <strong className="wordmark">PostDrop</strong>
+        <a href="#dashboard">Dashboard</a>
         <button
           onClick={() => {
             location.hash = 'account'
@@ -138,7 +149,9 @@ function Studio({ name }: { name: string }) {
       </div>
       <fieldset className="composer" disabled={busy}>
         <div className="preview">
-          {video ? (
+          {preview ? (
+            <video controls playsInline src={preview} />
+          ) : video ? (
             <>
               <video controls playsInline src={'/api/media/' + video.id} />
               <b>{video.name}</b>
@@ -272,7 +285,10 @@ function Studio({ name }: { name: string }) {
           {accounts &&
             video &&
             platforms
-              .filter((p) => d[p])
+              .filter(
+                (p) =>
+                  d[p] || jobs.some((j) => j.post === id && j.provider === p),
+              )
               .map((p) => (
                 <Delivery
                   key={id + p}
@@ -292,11 +308,7 @@ function Studio({ name }: { name: string }) {
                       if (!skipSave) await save()
                       await fn()
                       await reload()
-                      say(
-                        skipSave
-                          ? 'Schedule canceled.'
-                          : 'Destination submitted.',
-                      )
+                      say(skipSave ? 'Job updated.' : 'Destination submitted.')
                     })
                   }
                 />
@@ -304,6 +316,12 @@ function Studio({ name }: { name: string }) {
         </div>
       </fieldset>
       {message && <p role="status">{message}</p>}
+      <Dashboard
+        jobs={jobs}
+        posts={posts}
+        busy={busy}
+        open={(key) => run(() => open(key))}
+      />
       <h2>Drafts</h2>
       {posts.length === 0 && (
         <p>Save your first video above to reopen it here.</p>

@@ -81,7 +81,11 @@ export function professional(type: string) {
     'Choose an Instagram Creator or Business account.',
   )
 }
-async function exchange(e: Env, p: 'instagram' | 'youtube', code: string) {
+export async function exchange(
+  e: Env,
+  p: 'instagram' | 'youtube',
+  code: string,
+) {
   const cfg = config(e, p)
   const ig = p === 'instagram'
   const params = new URLSearchParams({

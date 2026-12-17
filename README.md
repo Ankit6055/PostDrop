@@ -1,15 +1,17 @@
 # PostDrop
 
+**V1 is a local demo. Live release is blocked.** The verification log below tracks each phase.
+
 | Folder      | What                                   | Cloudflare Worker |
 |-------------|----------------------------------------|-------------------|
 | `frontend/` | Vite app (static assets) + `/api` proxy | `postdrop-web` (public) |
 | `backend/`  | Hono API + Better Auth + D1 (Drizzle)  | `postdrop-api` (private, reached via service binding) |
 
-Live: https://postdrop-web.ankit-kumarrrrr6055.workers.dev
+Previously configured web origin (V1 has not been deployed) — https://postdrop-web.ankit-kumarrrrr6055.workers.dev
 
 The browser only ever talks to `postdrop-web`. Requests to `/api/*` are forwarded to
 `postdrop-api` through a [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/),
-so frontend and API share one origin: auth cookies are first-party and no CORS is needed.
+so frontend and API share one origin: auth cookies are first-party and API calls need no CORS. Direct R2 PUTs require separate bucket CORS.
 Frontend code should call the API with relative URLs (`fetch('/api/me')`).
 
 ## Local development
@@ -17,7 +19,7 @@ Frontend code should call the API with relative URLs (`fetch('/api/me')`).
 ```sh
 # terminal 1 — API on :8787
 cd backend
-cp .dev.vars.example .dev.vars        # set BETTER_AUTH_SECRET (openssl rand -base64 32)
+cp -n .dev.vars.example .dev.vars        # set BETTER_AUTH_SECRET (openssl rand -base64 32)
 pnpm install
 pnpm db:migrate:local
 pnpm dev
@@ -28,7 +30,27 @@ pnpm install
 pnpm dev
 ```
 
-## Deploying
+## Verify the demo
+
+Use Node 24, pnpm, ffmpeg and Chrome. Start both servers with `MODE=demo`,
+`LOCAL_UPLOAD=true`, a local auth secret and the localhost origins from
+`backend/.dev.vars.example`. Never overwrite an existing secret. No social
+credentials are needed. Open http://localhost:5173 and create a local user.
+Connect each sample identity, upload an MP4, set YouTube visibility and audience,
+then save. Simulate a failure for Instagram and submit both destinations.
+Retry Instagram and compare the other destination's history before and after.
+
+```sh
+(cd backend && pnpm typecheck && pnpm test)
+(cd frontend && pnpm build && pnpm test)
+```
+
+These tests create disposable local records and media. Backend tests use
+127.0.0.1:8787. Frontend tests drive Chrome via Vite on localhost:5173.
+Demo identities and jobs have a separate mode in D1. A demo job never calls a
+provider. Use an isolated database and bucket for any future live test.
+
+## Deploying after release approval
 
 Deploy the backend first (the frontend's service binding points at it):
 
@@ -41,7 +63,7 @@ cd ../frontend
 pnpm deploy              # vite build + wrangler deploy
 ```
 
-One-time setup (already done for this account):
+Existing configuration to preserve and verify before any deployment
 
 - D1 database `postdrop` — id in `backend/wrangler.jsonc`.
 - Secret: `cd backend && npx wrangler secret put BETTER_AUTH_SECRET`.
@@ -104,7 +126,7 @@ Local build, typecheck and seven tests passed including duplicate submissions,
 per-destination validation and mocked lost responses. Jobs freeze the confirmed
 metadata, asset and provider identity. Instagram records publish intent before
 sending. YouTube encrypts its resumable session and probes before sending more.
-Unknown outcomes require manual investigation. No real upload was performed.
+Unknown outcomes require manual investigation. No social upload was performed.
 
 Live publishing requires MODE=live and ALLOW_PUBLISH=true on an authorized
 test environment. Keep the switch off until specifically authorized. Confirm
@@ -122,3 +144,45 @@ Verify hosted cron delivery and real timing separately. Every five minutes
 the recovery handler scans unacknowledged schedules. Each instance is keyed by
 job and version. Time means when publishing starts. Saving a draft alone never
 changes a confirmed schedule. Use Update schedule to replace its snapshot.
+
+### 6. Dashboard and recovery
+
+The final local run passed 18 backend checks, backend typecheck, frontend
+build, a desktop and 375px Chrome flow, fresh D1 migrations 0000–0005 and
+Wrangler dry runs for both Workers. The browser interrupted part 2, reloaded,
+reselected the same video and sent parts 1, 2, 2. It reopened the draft,
+confirmed both demo identities, simulated failure, retried and signed out.
+The API test compared the successful job before and after the sibling retry.
+
+The dashboard shows each destination independently. A failed job can use a
+replacement export from the composer. A disconnected job resumes its original
+snapshot and checkpoint after the original identity returns. A different
+channel requires a separate draft. Unknown outcomes have no retry button.
+Attempts contain status, time, version, job ID and fixed messages only.
+
+Cleanup runs with the five-minute recovery sweep. It expires pending OAuth
+grants after ten minutes and reserves up to ten unreferenced assets older
+than 72 hours per run. It keeps every draft reference and every job reference
+except published and canceled ones. Removed files leave a database record
+for history. Configure a bucket lifecycle rule for incomplete multipart
+uploads that never reached D1, with a window longer than the resume period.
+The reservation query passed a SQLite fixture. Hosted cron and actual
+deletion in R2 have not been exercised.
+
+#### Release evidence and outstanding checks
+
+| Area | Passed locally | Still required |
+| --- | --- | --- |
+| Identity | Better Auth email/password with local D1, mock professional and channel identities | No real Instagram or YouTube account type has passed. Verify Creator/Business tester and owned YouTube channel, revocation and consent. |
+| Video | Generated 180×320 H.264 MP4 clips of 2 and 4 seconds and a padded two-part file just over 16 MiB | Private R2 PUT and GET, CORS, expiry, realistic 2–3 GB benchmark, MOV and HEVC exports |
+| Delivery | Local Workflows, fixture OAuth and HTTP responses, offline URL signatures, mock replay and independent retry | Explicit permission for a designated Instagram test and a private YouTube test, real links, Shorts placement, revoked grants, lost responses and two scheduled times with browsers closed |
+| Hosting | Both Workers bundled in dry runs | Authorized staging bindings, hosted session and owner checks, missed dispatch, cleanup, quotas and workflow timing |
+| Approvals | No public-launch approvals verified | Confirm applicable Meta review and Advanced Access, Google consent and OAuth verification, and YouTube upload audit restrictions |
+
+The 4 GiB request ceiling is a validation bound, not a measured capability.
+Keep public launch blocked until both providers pass. Review the
+[R2 multipart guidance](https://developers.cloudflare.com/r2/objects/upload-objects/),
+[R2 signing guide](https://developers.cloudflare.com/r2/api/s3/presigned-urls/),
+[Meta publishing collection](https://www.postman.com/meta/instagram/overview)
+and [YouTube insert requirements](https://developers.google.com/youtube/v3/docs/videos/insert)
+when preparing a live test.

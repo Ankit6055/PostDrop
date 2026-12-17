@@ -90,3 +90,17 @@ export const jobs = sqliteTable(
     index('due_jobs').on(t.status, t.due),
   ],
 )
+export const attempts = sqliteTable(
+  'publish_attempts',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    job: text()
+      .notNull()
+      .references(() => jobs.id),
+    version: integer().notNull(),
+    at: integer().notNull(),
+    status: text().notNull(),
+    reason: text(),
+  },
+  (t) => [index('job_attempts').on(t.job, t.at)],
+)

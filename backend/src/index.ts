@@ -1,9 +1,15 @@
+import { cleanup } from './cleanup'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { user } from './db/schema'
 import { eq } from 'drizzle-orm'
 import { createDb } from './db'
 import { getAuth, parseOrigins, type AuthSession } from './lib/auth'
+import { HTTPException } from 'hono/http-exception'
+import { mediaRoutes } from './media'
+import { accountRoutes } from './accounts'
+import { jobRoutes } from './jobs'
+import { recover } from './dispatch'
 
 export type AppEnv = {
   Bindings: CloudflareBindings
@@ -13,8 +19,6 @@ export type AppEnv = {
   }
 }
 
-import { HTTPException } from 'hono/http-exception'
-import { mediaRoutes } from './media'
 const app = new Hono<AppEnv>()
 app.onError((e, c) =>
   e instanceof HTTPException
@@ -79,14 +83,13 @@ app.patch('/api/users/:id', async (c) => {
 })
 
 mediaRoutes(app)
-import { accountRoutes } from './accounts'
 accountRoutes(app)
-import { jobRoutes } from './jobs'
 jobRoutes(app)
-import { recover } from './dispatch'
 export { PublishWorkflow } from './workflow'
 export default {
   fetch: app.fetch,
-  scheduled: async (_event: ScheduledController, e: CloudflareBindings) =>
-    recover(e),
+  scheduled: async (_event: ScheduledController, e: CloudflareBindings) => {
+    await recover(e)
+    await cleanup(e)
+  },
 }
