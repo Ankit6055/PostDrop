@@ -1,8 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { signed } from '../src/media.ts'
+import { proxyUpload, signed } from '../src/media.ts'
 import { exchange, unseal } from '../src/accounts.ts'
 import { advance } from '../src/providers.ts'
+
+test('hosted demo uses the private binding only without signing keys, never in live mode', () => {
+  const demo = { MODE: 'demo', BETTER_AUTH_URL: 'https://example.org' }
+  assert.equal(proxyUpload(demo), true)
+  assert.equal(proxyUpload({ ...demo, R2_ACCESS_KEY_ID: 'configured' }), false)
+  assert.equal(proxyUpload({ ...demo, MODE: 'live', LOCAL_UPLOAD: 'true' }), false)
+})
 const env = {
   R2_ACCOUNT_ID: 'test',
   R2_ACCESS_KEY_ID: 'fixture',

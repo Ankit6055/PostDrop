@@ -1,13 +1,27 @@
 # PostDrop
 
-**V1 is a local demo. Live release is blocked.** The verification log below tracks each phase.
+**V1 is deployed in demo mode. Social publishing is disabled.** The verification log below tracks each phase.
 
 | Folder      | What                                   | Cloudflare Worker |
 |-------------|----------------------------------------|-------------------|
 | `frontend/` | Vite app (static assets) + `/api` proxy | `postdrop-web` (public) |
 | `backend/`  | Hono API + Better Auth + D1 (Drizzle)  | `postdrop-api` (private, reached via service binding) |
 
-Previously configured web origin (V1 has not been deployed) — https://postdrop-web.ankit-kumarrrrr6055.workers.dev
+[Open the Cloudflare demo](https://postdrop-web.ankit-kumarrrrr6055.workers.dev)
+
+The hosted demo uses real sessions, D1, private R2 and Cloudflare Workflows.
+Instagram and YouTube use sample accounts and simulated responses. With
+`MODE=demo` and no R2 signing keys, the authenticated API streams parts into
+the private bucket. This path caps each file at 64 MiB and reserves up to
+1 GiB across the demo, including incomplete uploads and saved drafts.
+Use generated clips for testing. Saved drafts retain their media.
+
+On 2026-12-17 the hosted Chrome check passed signup, session reload, a
+two-part upload interrupted after the first 16 MiB, resume, draft playback,
+both simulated destinations, retry of the failed destination, sign-out and
+sign-in. D1 showed one demo job at version 1 and the retried job at version 2.
+Anonymous profile, post and job requests returned 401. All 19 local backend
+tests and the local Chrome demo also passed.
 
 The browser only ever talks to `postdrop-web`. Requests to `/api/*` are forwarded to
 `postdrop-api` through a [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/),
@@ -50,17 +64,17 @@ These tests create disposable local records and media. Backend tests use
 Demo identities and jobs have a separate mode in D1. A demo job never calls a
 provider. Use an isolated database and bucket for any future live test.
 
-## Deploying after release approval
+## Deploying the demo
 
 Deploy the backend first (the frontend's service binding points at it):
 
 ```sh
 cd backend
 pnpm db:migrate:remote   # only when there are new files in backend/drizzle/
-pnpm deploy
+pnpm run deploy
 
 cd ../frontend
-pnpm deploy              # vite build + wrangler deploy
+pnpm run deploy              # vite build + wrangler deploy
 ```
 
 Existing configuration to preserve and verify before any deployment
@@ -86,7 +100,7 @@ session owner and checks mutation origins. The session token stays out of /api/m
 
 Local result — backend typecheck and Better Auth integration passed on Wrangler
 with local D1, including two users, cookie reuse and replay after sign-out.
-Hosted sessions were not exercised.
+The hosted session check is recorded above.
 
 ### 2. Drafts and private uploads
 Install ffmpeg for generated fixtures. With LOCAL_UPLOAD=true and the two
@@ -96,7 +110,7 @@ and owner isolation. Chrome passed signup → upload 4s MP4 → save → reload 
 reopen/playable metadata → sign out, including a 375px overflow check.
 Typecheck and frontend build passed.
 
-Live R2 remains unverified. Bind private postdrop-private, configure the three
+Direct signed uploads remain unverified. For isolated live tests, configure the three
 R2 values in backend/.dev.vars.example as secrets, omit LOCAL_UPLOAD, allow
 PUT from the exact web origin and expose ETag in bucket CORS. Check that part
 PUTs go directly to R2, expire after 15 minutes, and resume after a reload
@@ -174,9 +188,9 @@ deletion in R2 have not been exercised.
 | Area | Passed locally | Still required |
 | --- | --- | --- |
 | Identity | Better Auth email/password with local D1, mock professional and channel identities | No real Instagram or YouTube account type has passed. Verify Creator/Business tester and owned YouTube channel, revocation and consent. |
-| Video | Generated 180×320 H.264 MP4 clips of 2 and 4 seconds and a padded two-part file just over 16 MiB | Private R2 PUT and GET, CORS, expiry, realistic 2–3 GB benchmark, MOV and HEVC exports |
+| Video | Generated 180×320 H.264 MP4 clips of 2 and 4 seconds and a padded two-part file just over 16 MiB | Direct signed R2 PUT and GET, CORS, expiry, realistic 2–3 GB benchmark, MOV and HEVC exports |
 | Delivery | Local Workflows, fixture OAuth and HTTP responses, offline URL signatures, mock replay and independent retry | Explicit permission for a designated Instagram test and a private YouTube test, real links, Shorts placement, revoked grants, lost responses and two scheduled times with browsers closed |
-| Hosting | Both Workers bundled in dry runs | Authorized staging bindings, hosted session and owner checks, missed dispatch, cleanup, quotas and workflow timing |
+| Hosting | Both Workers deployed and hosted demo verified above | Hosted cross-user isolation, missed dispatch, cleanup, quotas and workflow timing |
 | Approvals | No public-launch approvals verified | Confirm applicable Meta review and Advanced Access, Google consent and OAuth verification, and YouTube upload audit restrictions |
 
 The 4 GiB request ceiling is a validation bound, not a measured capability.

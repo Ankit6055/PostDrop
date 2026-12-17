@@ -127,9 +127,13 @@ export async function asset(
 function view(a: Asset) {
   return { id: a.id, name: a.name, size: a.size, ...JSON.parse(a.info!) }
 }
-const local = (env: CloudflareBindings) =>
-  env.LOCAL_UPLOAD === 'true' &&
-  env.BETTER_AUTH_URL.startsWith('http://localhost:')
+// A hosted demo can use the private bucket binding without S3 credentials.
+// Live uploads always require signed URLs.
+export const proxyUpload = (env: CloudflareBindings) =>
+  env.MODE === 'demo' &&
+  (env.BETTER_AUTH_URL.startsWith('http://localhost:')
+    ? env.LOCAL_UPLOAD === 'true'
+    : !env.R2_ACCESS_KEY_ID)
 export function mediaRoutes(app: Hono<AppEnv>) {
   app.post('/api/uploads', async (c) => {
     const body = await input(
@@ -145,6 +149,8 @@ export function mediaRoutes(app: Hono<AppEnv>) {
     )
     const owner = c.var.user.id,
       db = c.env.DB
+    const hostedDemo = proxyUpload(c.env) && c.env.BETTER_AUTH_URL.startsWith('https://')
+    check(!hostedDemo || body.size <= 64 * 1024 ** 2, 'Choose a video up to 64 MiB for this demo.')
     let a = await db
       .prepare(
         "SELECT * FROM media_assets WHERE owner=? AND fingerprint=? AND size=? AND status='uploading' ORDER BY updated DESC LIMIT 1",
@@ -156,9 +162,12 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       const upload = await c.env.MEDIA.createMultipartUpload(id, {
         httpMetadata: { contentType: 'video/mp4' },
       })
-      await db
+      // Reserve the declared bytes atomically across concurrent demo uploads.
+      const inserted = await db
         .prepare(
-          "INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status) VALUES(?,?,?,?,?,?,?,'uploading')",
+          `INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status)
+           SELECT ?,?,?,?,?,?,?,'uploading'
+           WHERE ? = 0 OR (SELECT COALESCE(SUM(size),0) FROM media_assets WHERE status!='removed') + ? <= 1073741824`,
         )
         .bind(
           id,
@@ -168,8 +177,14 @@ export function mediaRoutes(app: Hono<AppEnv>) {
           body.size,
           upload.uploadId,
           body.fingerprint,
+          Number(hostedDemo),
+          body.size,
         )
         .run()
+      if (!inserted.meta.changes) {
+        await upload.abort()
+        check(false, 'Demo storage is full. Try again later.', 503)
+      }
       a = await asset(c.env, owner, id)
     }
     return c.json({ id: a.id, chunk, parts: JSON.parse(a.parts) })
@@ -183,13 +198,13 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       'Invalid part',
     )
     return c.json({
-      url: local(c.env)
+      url: proxyUpload(c.env)
         ? '/api/uploads/' + a.id + '/local/' + part
         : await signed(c.env, a, part),
     })
   })
   app.put('/api/uploads/:id/local/:part', async (c) => {
-    check(local(c.env), 'Unavailable', 404)
+    check(proxyUpload(c.env), 'Unavailable', 404)
     const a = await asset(c.env, c.var.user.id, c.req.param('id')),
       part = Number(c.req.param('part'))
     check(
@@ -197,6 +212,8 @@ export function mediaRoutes(app: Hono<AppEnv>) {
         Number.isInteger(part) &&
         part > 0 &&
         part <= Math.ceil(a.size / chunk) &&
+        Number(c.req.header('Content-Length')) ===
+          Math.min(chunk, a.size - (part - 1) * chunk) &&
         c.req.raw.body,
       'Invalid part',
     )
