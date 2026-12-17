@@ -1,3 +1,13 @@
+import { Brand, PlatformIcon } from './brand'
+import {
+  CloudUpload,
+  FileVideo,
+  LayoutGrid,
+  Plus,
+  Save,
+  UserRound,
+  X,
+} from 'lucide-react'
 import { Dashboard } from './dashboard'
 import { Delivery, type Job } from './delivery'
 import { platforms } from './accounts'
@@ -53,6 +63,11 @@ function Studio({ name }: { name: string }) {
   const [busy, lock] = useState(false),
     [message, say] = useState(''),
     [progress, report] = useState(-1)
+  useEffect(() => {
+    if (!message) return
+    const timeout = setTimeout(() => say(''), 8000)
+    return () => clearTimeout(timeout)
+  }, [message])
   const load = async () => setPosts(await api('/posts'))
   useEffect(() => {
     refresh().catch((e) => say(e.message))
@@ -94,10 +109,25 @@ function Studio({ name }: { name: string }) {
     await load()
     say('Draft saved.')
   }
+  const [dragging, drag] = useState(false)
+  function selectFile(f: File | undefined, alt = false) {
+    if (!f || busy) return
+    run(async () => {
+      if (!alt) showPreview(URL.createObjectURL(f))
+      report(0)
+      const v = await upload(f, report)
+      if (alt) setExtra(v)
+      else {
+        setVideo(v)
+        setExtra(null)
+      }
+    })
+  }
   function picker(alt = false) {
     const current = alt ? extra : video
     return (
       <label className="picker">
+        <CloudUpload />
         {current
           ? 'Replace video'
           : alt
@@ -108,19 +138,8 @@ function Studio({ name }: { name: string }) {
           accept="video/mp4,video/quicktime,.mov"
           disabled={busy}
           onChange={(e) => {
-            const f = e.target.files?.[0]
+            selectFile(e.target.files?.[0], alt)
             e.target.value = ''
-            if (f)
-              run(async () => {
-                if (!alt) showPreview(URL.createObjectURL(f))
-                report(0)
-                const v = await upload(f, report)
-                if (alt) setExtra(v)
-                else {
-                  setVideo(v)
-                  setExtra(null)
-                }
-              })
           }}
         />
       </label>
@@ -129,162 +148,209 @@ function Studio({ name }: { name: string }) {
   return (
     <div className="studio">
       <header>
-        <strong className="wordmark">PostDrop</strong>
-        <a href="#dashboard">Dashboard</a>
+        <Brand />
+        <nav>
+          <a href="#dashboard">
+            <LayoutGrid />
+            Dashboard
+          </a>
+          <a href="#drafts">
+            <FileVideo />
+            Drafts
+          </a>
+        </nav>
+
         <button
+          className="profile"
+          aria-label={name + ' · Account'}
           onClick={() => {
             location.hash = 'account'
             location.reload()
           }}
         >
-          {name} · Account
+          <UserRound />
+          <span>{name}</span>
         </button>
       </header>
-      {accounts && <Connections data={accounts} refresh={refresh} />}
-      <div className="bar">
+
+      <div className="bar intro">
         <h1>Composer</h1>
-        <button disabled={busy} onClick={() => run(() => open())}>
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={() => run(() => open())}
+        >
+          <Plus />
           New draft
         </button>
       </div>
       <fieldset className="composer" disabled={busy}>
-        <div className="preview">
-          {preview ? (
-            <video controls playsInline src={preview} />
-          ) : video ? (
-            <>
-              <video controls playsInline src={'/api/media/' + video.id} />
-              <b>{video.name}</b>
-              <small>
-                {video.width} × {video.height} · {video.duration.toFixed(1)}s
-              </small>
-            </>
-          ) : (
-            <>
-              <svg width="70" height="90" viewBox="0 0 70 90" aria-hidden>
-                <rect
-                  x="8"
-                  y="3"
-                  width="54"
-                  height="84"
-                  rx="10"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                />
-                <path d="M28 33L46 45L28 57Z" fill="currentColor" />
-              </svg>
-              <h2>Original video</h2>
-              <small>MP4 or MOV</small>
-            </>
-          )}
-          {picker()}
-          {progress >= 0 ? (
-            <>
-              <progress value={progress} max={100} />
-              {progress === 100 ? 'Checking video…' : progress + '%'}
-            </>
-          ) : (
-            <small>Select the same file to resume an upload.</small>
-          )}
-        </div>
-        <div className="editor">
-          <label className="destination">
-            <input
-              type="checkbox"
-              checked={d.instagram}
-              onChange={(e) => edit({ instagram: e.target.checked })}
-            />{' '}
-            Instagram Reel
-          </label>
-          {d.instagram && (
-            <>
-              <label>
-                Caption
-                <textarea
-                  maxLength={2200}
-                  rows={3}
-                  value={d.caption}
-                  onChange={(e) => edit({ caption: e.target.value })}
-                />
-              </label>
-              <strong role="alert">{(extra || video)?.instagram}</strong>
-              {video && (
-                <div>
-                  {picker(true)}{' '}
-                  {extra && (
-                    <>
-                      <video controls src={'/api/media/' + extra.id} />
-                      <button onClick={() => setExtra(null)}>
-                        Remove {extra.name}
-                      </button>
-                    </>
-                  )}
+        <aside>
+          <div
+            className={
+              'preview' +
+              (dragging ? ' dragging' : '') +
+              (video || preview ? ' loaded' : '')
+            }
+            onDragOver={(e) => {
+              e.preventDefault()
+              if (!busy) drag(true)
+            }}
+            onDragLeave={(e) => {
+              if (
+                !(e.relatedTarget instanceof Node) ||
+                !e.currentTarget.contains(e.relatedTarget)
+              )
+                drag(false)
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              drag(false)
+              selectFile(e.dataTransfer.files[0])
+            }}
+          >
+            {preview ? (
+              <video controls playsInline src={preview} />
+            ) : video ? (
+              <>
+                <video controls playsInline src={'/api/media/' + video.id} />
+                <b>{video.name}</b>
+                <small>
+                  {video.width} × {video.height} · {video.duration.toFixed(1)}s
+                </small>
+              </>
+            ) : (
+              <>
+                <div aria-hidden className="mini-fan">
+                  <span className="still photo0" />
+                  <span className="still photo2" />
+                  <span className="still photo1" />
                 </div>
-              )}
-            </>
-          )}
-          <label className="destination">
-            <input
-              type="checkbox"
-              checked={d.youtube}
-              onChange={(e) => edit({ youtube: e.target.checked })}
-            />{' '}
-            YouTube Short
-          </label>
-          {d.youtube && (
-            <>
-              <strong role="alert">{video?.youtube}</strong>
-              <label>
-                Title
-                <input
-                  maxLength={100}
-                  value={d.title}
-                  onChange={(e) => edit({ title: e.target.value })}
-                />
-              </label>
-              <label>
-                Description
-                <textarea
-                  rows={3}
-                  maxLength={5000}
-                  value={d.description}
-                  onChange={(e) => edit({ description: e.target.value })}
-                />
-              </label>
-              <div className="choices">
+                <h2>{dragging ? 'Drop to upload' : 'Add your video'}</h2>
+                <p>Drop an MP4 or MOV here</p>
+              </>
+            )}
+            {picker()}
+            {progress >= 0 ? (
+              <>
+                <progress value={progress} max={100} />
+                {progress === 100 ? 'Checking video…' : progress + '%'}
+              </>
+            ) : (
+              <small>Select the same file to resume an upload.</small>
+            )}
+          </div>
+          {accounts && <Connections data={accounts} refresh={refresh} />}
+        </aside>
+        <div className="editor">
+          <section className="channel">
+            <label className="destination">
+              <input
+                type="checkbox"
+                checked={d.instagram}
+                onChange={(e) => edit({ instagram: e.target.checked })}
+              />{' '}
+              <PlatformIcon name="instagram" />
+              Instagram Reel
+            </label>
+            {d.instagram && (
+              <>
                 <label>
-                  Visibility
-                  <select
-                    value={d.privacy}
-                    onChange={(e) => edit({ privacy: e.target.value })}
-                  >
-                    <option value="">Choose visibility</option>
-                    {['private', 'unlisted', 'public'].map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
+                  Caption
+                  <textarea
+                    placeholder="Write your Reel caption…"
+                    maxLength={2200}
+                    rows={2}
+                    value={d.caption}
+                    onChange={(e) => edit({ caption: e.target.value })}
+                  />
+                </label>
+                <strong role="alert">{(extra || video)?.instagram}</strong>
+                {video && (
+                  <div>
+                    {picker(true)}{' '}
+                    {extra && (
+                      <>
+                        <video controls src={'/api/media/' + extra.id} />
+                        <button onClick={() => setExtra(null)}>
+                          Remove {extra.name}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+          <section className="channel">
+            <label className="destination">
+              <input
+                type="checkbox"
+                checked={d.youtube}
+                onChange={(e) => edit({ youtube: e.target.checked })}
+              />{' '}
+              <PlatformIcon name="youtube" />
+              YouTube Short
+            </label>
+            {d.youtube && (
+              <>
+                <strong role="alert">{video?.youtube}</strong>
+                <label>
+                  Title
+                  <input
+                    placeholder="Give your Short a title"
+                    maxLength={100}
+                    value={d.title}
+                    onChange={(e) => edit({ title: e.target.value })}
+                  />
                 </label>
                 <label>
-                  Made for kids?
-                  <select
-                    value={d.audience}
-                    onChange={(e) => edit({ audience: e.target.value })}
-                  >
-                    <option value="">Choose audience</option>
-                    <option value="kids">Yes</option>
-                    <option value="general">No</option>
-                  </select>
+                  Description
+                  <textarea
+                    rows={2}
+                    placeholder="Tell viewers more about this video…"
+                    maxLength={5000}
+                    value={d.description}
+                    onChange={(e) => edit({ description: e.target.value })}
+                  />
                 </label>
-              </div>
-            </>
-          )}
+                <div className="choices">
+                  <label>
+                    Visibility
+                    <select
+                      value={d.privacy}
+                      onChange={(e) => edit({ privacy: e.target.value })}
+                    >
+                      <option value="">Choose visibility</option>
+                      {['private', 'unlisted', 'public'].map((v) => (
+                        <option key={v}>{v}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Made for kids?
+                    <select
+                      value={d.audience}
+                      onChange={(e) => edit({ audience: e.target.value })}
+                    >
+                      <option value="">Choose audience</option>
+                      <option value="kids">Yes</option>
+                      <option value="general">No</option>
+                    </select>
+                  </label>
+                </div>
+              </>
+            )}
+          </section>
           <button className="save" onClick={() => run(save)}>
+            <Save />
             Save draft
           </button>
-          {accounts &&
-            video &&
-            platforms
+        </div>
+        {accounts && video && (
+          <div className="deliveries">
+            <h2>Publishing</h2>
+            {platforms
               .filter(
                 (p) =>
                   d[p] || jobs.some((j) => j.post === id && j.provider === p),
@@ -313,16 +379,27 @@ function Studio({ name }: { name: string }) {
                   }
                 />
               ))}
-        </div>
+          </div>
+        )}
       </fieldset>
-      {message && <p role="status">{message}</p>}
+      {message && (
+        <div role="status">
+          {message}
+          <button aria-label="Dismiss message" onClick={() => say('')}>
+            <X />
+          </button>
+        </div>
+      )}
       <Dashboard
         jobs={jobs}
         posts={posts}
         busy={busy}
         open={(key) => run(() => open(key))}
       />
-      <h2>Drafts</h2>
+      <h2 id="drafts">
+        <FileVideo />
+        Drafts
+      </h2>
       {posts.length === 0 && (
         <p>Save your first video above to reopen it here.</p>
       )}
@@ -333,7 +410,10 @@ function Studio({ name }: { name: string }) {
           disabled={busy}
           onClick={() => run(() => open(p.id))}
         >
-          {p.draft.title || p.name}
+          <FileVideo />
+          <span>{p.draft.title || p.name}</span>
+          {p.draft.instagram && <PlatformIcon name="instagram" />}
+          {p.draft.youtube && <PlatformIcon name="youtube" />}
           <small>{new Date(p.updated).toLocaleString()}</small>
         </button>
       ))}

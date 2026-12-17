@@ -27,10 +27,31 @@ const click = async (name) =>
   p.getByRole('button', { name, exact: true }).click()
 try {
   await p.goto('http://localhost:5173')
-  await click('Create an account')
+  await p.getByRole('heading', { name: /One upload/ }).waitFor()
+  await click('Watch demo')
+  await p.getByRole('dialog').getByText('alpine-lakes.mp4').waitFor()
+  await click('Pause')
+  await click('Next')
+  await p
+    .getByRole('dialog')
+    .getByText('My favorite sunrise hike in Italy')
+    .waitFor()
+  await p.keyboard.press('Escape')
+  await click('Pacific sunset')
+  await p.getByText('pacific-sunset.mp4').waitFor()
+  await p.reload()
+  await p.setViewportSize({ width: 375, height: 800 })
+  await click('Menu')
+  await p.getByRole('link', { name: 'FAQ' }).click()
+  await p.locator('#faq summary').first().click()
+  await p.getByText(/The demo uses sample/).waitFor()
+  await p.setViewportSize({ width: 1200, height: 930 })
+  await click('Get started')
   await p.getByLabel('Name').fill('Test Studio')
-  await p.getByLabel('Email').fill(crypto.randomUUID() + '@example.org')
-  await p.locator('[name=password]').fill(crypto.randomUUID())
+  const email = crypto.randomUUID() + '@example.org',
+    password = crypto.randomUUID()
+  await p.getByLabel('Email').fill(email)
+  await p.locator('[name=password]').fill(password)
   await click('Create account')
   await p.getByText('Composer', { exact: true }).waitFor()
   await p.getByText(/Demo — no live publishing/).waitFor()
@@ -74,11 +95,23 @@ try {
     await click('Connect ' + name)
     await click('Confirm connection')
   }
-  await p.getByText(/2\/2 .*Demo/).waitFor()
-  p.on('dialog', async (dialog) => {
-    if (dialog.message().startsWith('Simulate ')) await dialog.accept()
-    else await dialog.dismiss()
-  })
+  await p.locator('#connections summary').filter({ hasText: '2/2' }).waitFor()
+  const ig = p.locator('.delivery').filter({ hasText: 'Instagram Reel' })
+  const tomorrow = new Date(Date.now() + 86400000)
+  await ig
+    .locator('input[type=datetime-local]')
+    .fill(
+      new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 16),
+    )
+  await ig.getByRole('button', { name: 'Schedule', exact: true }).click()
+  await p
+    .getByRole('dialog')
+    .getByText(/Publishing starts/)
+    .waitFor()
+  await click('Go back')
+  assert.equal(await p.locator('.record').count(), 0)
   await p.getByLabel('Simulate a failure on instagram').check()
   for (const name of ['Instagram', 'YouTube']) {
     await p
@@ -86,6 +119,16 @@ try {
       .filter({ hasText: name })
       .getByRole('button', { name: 'Simulate now' })
       .click()
+    await p
+      .getByRole('dialog')
+      .getByText(/No live publishing/)
+      .waitFor()
+    if (name === 'YouTube')
+      await p
+        .getByRole('dialog')
+        .getByText(/Visibility · private/)
+        .waitFor()
+    await click('Confirm')
     await p.getByText('Destination submitted.').waitFor()
   }
   await p.locator('.record .failed').waitFor({ timeout: 12000 })
@@ -95,12 +138,18 @@ try {
     0,
   )
   await click('Retry instagram')
+  await click('Confirm')
   await p.locator('.record .published').nth(1).waitFor({ timeout: 12000 })
   if (process.env.SCREENSHOT)
     await p.screenshot({ path: process.env.SCREENSHOT, fullPage: true })
   await click('Test Studio · Account')
   await click('Sign out')
   await p.getByRole('heading', { name: 'Sign in' }).waitFor()
+  await p.getByLabel('Email').fill(email)
+  await p.locator('[name=password]').fill(password)
+  await click('Sign in')
+  await p.getByText('Composer', { exact: true }).waitFor()
+  await p.locator('.record .published').nth(1).waitFor()
   assert.deepEqual(errors, [])
   console.log(
     'Chrome demo passed, including interrupted multipart resume and retry',

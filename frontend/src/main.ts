@@ -1,4 +1,6 @@
+import '@fontsource-variable/dm-sans'
 import './style.css'
+import { mountLanding } from './landing'
 import { authClient } from './lib/auth-client.ts'
 
 import { mountStudio } from './studio'
@@ -7,25 +9,37 @@ type User = { name: string; email: string; createdAt: Date | string }
 
 const app = document.querySelector<HTMLElement>('#app')!
 
-const wordmark = `<p class="wordmark" aria-label="PostDrop">PostDrop</p>`
+const wordmark = `<a class="brand" href="/"><img src="/favicon.svg" alt="" width="36" height="36">PostDrop</a>`
 
 // Known Better Auth error codes, rewritten to say what happened and what to do.
 const errorMessages: Record<string, string> = {
-  INVALID_EMAIL_OR_PASSWORD: 'That email and password don’t match an account. Check them and try again.',
-  USER_ALREADY_EXISTS: 'An account with this email already exists. Sign in instead.',
-  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: 'An account with this email already exists. Sign in instead.',
+  INVALID_EMAIL_OR_PASSWORD:
+    'That email and password don’t match an account. Check them and try again.',
+  USER_ALREADY_EXISTS:
+    'An account with this email already exists. Sign in instead.',
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
+    'An account with this email already exists. Sign in instead.',
   PASSWORD_TOO_SHORT: 'Use a password with at least 8 characters.',
   PASSWORD_TOO_LONG: 'Use a password with at most 128 characters.',
   INVALID_EMAIL: 'Enter a valid email address, like name@example.com.',
 }
 
-function describeError(error: { code?: string; message?: string; status?: number }): string {
+function describeError(error: {
+  code?: string
+  message?: string
+  status?: number
+}): string {
   if (error.code && errorMessages[error.code]) return errorMessages[error.code]
-  if (error.status === 429) return 'Too many attempts. Wait a minute, then try again.'
-  return error.message || 'Something went wrong on our side. Try again in a moment.'
+  if (error.status === 429)
+    return 'Too many attempts. Wait a minute, then try again.'
+  return (
+    error.message || 'Something went wrong on our side. Try again in a moment.'
+  )
 }
 
 function renderAuth(mode: Mode, prefillEmail = '') {
+  if (location.pathname !== '/' + mode)
+    history.replaceState(null, '', '/' + mode)
   const isSignUp = mode === 'sign-up'
 
   app.innerHTML = `
@@ -33,7 +47,8 @@ function renderAuth(mode: Mode, prefillEmail = '') {
       ${wordmark}
       <div class="envelope">
         <h1>${isSignUp ? 'Create your account' : 'Sign in'}</h1>
-        <form class="form" novalidate>
+        <p class="lede">${isSignUp ? 'Start planning your Reels and Shorts.' : 'Pick up where you left off in your studio.'}</p>
+        <form class="form"  novalidate>
           ${
             isSignUp
               ? `<label class="field">
@@ -71,14 +86,21 @@ function renderAuth(mode: Mode, prefillEmail = '') {
   const form = app.querySelector<HTMLFormElement>('form')!
   const errorEl = form.querySelector<HTMLParagraphElement>('.error')!
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
-  const emailInput = form.querySelector<HTMLInputElement>('input[name="email"]')!
+  const emailInput = form.querySelector<HTMLInputElement>(
+    'input[name="email"]',
+  )!
 
   emailInput.value = prefillEmail
-  ;(isSignUp ? form.querySelector<HTMLInputElement>('input[name="name"]')! : emailInput).focus()
+  ;(isSignUp
+    ? form.querySelector<HTMLInputElement>('input[name="name"]')!
+    : emailInput
+  ).focus()
 
-  app.querySelector<HTMLButtonElement>('.switch .link')!.addEventListener('click', () => {
-    renderAuth(isSignUp ? 'sign-in' : 'sign-up', emailInput.value)
-  })
+  app
+    .querySelector<HTMLButtonElement>('.switch .link')!
+    .addEventListener('click', () => {
+      renderAuth(isSignUp ? 'sign-in' : 'sign-up', emailInput.value)
+    })
 
   const showError = (message: string) => {
     errorEl.textContent = message
@@ -97,7 +119,8 @@ function renderAuth(mode: Mode, prefillEmail = '') {
     if (isSignUp && !name) return showError('Enter your name.')
     if (!email) return showError('Enter your email address.')
     if (!password) return showError('Enter your password.')
-    if (isSignUp && password.length < 8) return showError(errorMessages.PASSWORD_TOO_SHORT)
+    if (isSignUp && password.length < 8)
+      return showError(errorMessages.PASSWORD_TOO_SHORT)
 
     submit.disabled = true
     submit.textContent = isSignUp ? 'Creating account…' : 'Signing in…'
@@ -114,6 +137,7 @@ function renderAuth(mode: Mode, prefillEmail = '') {
     }
 
     localStorage.setItem('postdrop-session', crypto.randomUUID())
+    history.replaceState(null, '', '/')
     await route()
   })
 }
@@ -136,10 +160,13 @@ function renderAccount(user: User) {
 
   app.querySelector('.greeting')!.textContent = `Hi, ${user.name}`
   app.querySelector('[data-field="email"]')!.textContent = user.email
-  app.querySelector('[data-field="since"]')!.textContent = new Date(user.createdAt).toLocaleDateString(
-    undefined,
-    { year: 'numeric', month: 'long', day: 'numeric' },
-  )
+  app.querySelector('[data-field="since"]')!.textContent = new Date(
+    user.createdAt,
+  ).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  })
 
   const button = app.querySelector<HTMLButtonElement>('.secondary')!
   const errorEl = app.querySelector<HTMLParagraphElement>('.error')!
@@ -170,25 +197,33 @@ function renderUnavailable() {
       </div>
     </section>
   `
-  app.querySelector<HTMLButtonElement>('.primary')!.addEventListener('click', route)
+  app
+    .querySelector<HTMLButtonElement>('.primary')!
+    .addEventListener('click', route)
 }
 
 async function route() {
-  const { data, error } = await authClient.getSession().catch(() => ({ data: null, error: true }))
-  if (error) return renderUnavailable()
+  const { data, error } = await authClient
+    .getSession()
+    .catch(() => ({ data: null, error: true }))
+  if (error)
+    return location.pathname === '/' ? mountLanding(app) : renderUnavailable()
   if (data?.user) {
     if (location.hash === '#account') return renderAccount(data.user)
-    return mountStudio(app,data.user.name)
+    if (location.pathname !== '/') history.replaceState(null, '', '/')
+    return mountStudio(app, data.user.name)
   }
-  renderAuth('sign-in')
+  if (location.pathname === '/sign-in' || location.pathname === '/sign-up')
+    return renderAuth(location.pathname.slice(1) as Mode)
+  mountLanding(app)
 }
 
 route()
 
 // A restored snapshot may predate a sign-out in a different tab.
-window.addEventListener('pageshow', event => {
+window.addEventListener('pageshow', (event) => {
   if (event.persisted) location.reload()
 })
-window.addEventListener('storage', event => {
+window.addEventListener('storage', (event) => {
   if (event.key === 'postdrop-session') location.reload()
 })

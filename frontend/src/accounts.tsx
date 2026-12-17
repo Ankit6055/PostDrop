@@ -1,3 +1,5 @@
+import { PlatformIcon } from './brand'
+import { ChevronDown, Link2 } from 'lucide-react'
 import { useState } from 'react'
 import { api } from './api'
 export type Platform = 'instagram' | 'youtube'
@@ -50,14 +52,19 @@ export function Connections({
       onToggle={(e) => expand(e.currentTarget.open)}
     >
       <summary>
-        Connected accounts · {data.accounts.length}/2{' '}
-        {data.mode === 'demo' ? ' · Demo — no live publishing' : ''}
+        <Link2 />
+        <span>
+          Connected accounts · {data.accounts.length}/2{' '}
+          {data.mode === 'demo' && <small>Demo — no live publishing</small>}
+        </span>
+        <ChevronDown />
       </summary>
       {platforms.map((p) => {
         const a = data.accounts.find((a) => a.provider === p)
         return (
           <div key={p} className="bar">
             <span>
+              <PlatformIcon name={p} />
               {p === 'instagram' ? 'Instagram' : 'YouTube'}{' '}
               {a && (
                 <b>

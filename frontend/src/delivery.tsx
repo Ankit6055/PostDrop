@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { PlatformIcon } from './brand'
+import { CalendarClock, Send } from 'lucide-react'
+import { useState, useRef } from 'react'
 import { type Account, type Platform } from './accounts'
 import type { Draft } from './studio'
 import { api } from './api'
@@ -47,14 +49,22 @@ export function Delivery({
   const reason =
     problem ||
     (!account
-      ? 'Connect ' + p + ' above.'
+      ? 'Connect ' + (p === 'instagram' ? 'Instagram' : 'YouTube')
       : missing
         ? 'Complete YouTube title, visibility and audience.'
         : '')
   const [simulateFailure, fail] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [action, setAction] = useState<
+    'now' | 'schedule' | 'cancel' | 'resume'
+  >('now')
+  function review(next: typeof action) {
+    setAction(next)
+    dialog.current?.showModal()
+  }
   const retry = job?.status === 'failed'
   function resume() {
-    if (job && confirm('Resume the original saved job for ' + job.label + '?'))
+    if (job)
       submit(async () => {
         await api(
           '/jobs/' + job.id,
@@ -68,7 +78,7 @@ export function Delivery({
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const due = new Date(time).getTime()
   function cancel() {
-    if (job && confirm('Cancel the waiting ' + p + ' job?'))
+    if (job)
       submit(async () => {
         await api(
           '/jobs/' + job.id,
@@ -79,34 +89,6 @@ export function Delivery({
   }
   function publish(later: boolean) {
     if (!account) return
-    const detail =
-      p === 'youtube'
-        ? snapshot.title +
-          ' · ' +
-          snapshot.privacy +
-          ' · ' +
-          (snapshot.audience === 'kids'
-            ? 'Made for kids'
-            : 'Not made for kids') +
-          '\n' +
-          snapshot.description
-        : snapshot.caption
-    const when = later ? new Date(due).toLocaleString() + ' ' + zone : 'now'
-    if (
-      !confirm(
-        (demo ? 'Simulate ' : 'Start publishing ') +
-          p +
-          ' to ' +
-          account.label +
-          ' (' +
-          account.external +
-          ') ' +
-          when +
-          '?\n' +
-          detail,
-      )
-    )
-      return
     submit(async () => {
       const body = {
         post,
@@ -126,10 +108,92 @@ export function Delivery({
       else await api('/jobs', body)
     })
   }
+  const later = action === 'schedule'
+  const label =
+    action === 'cancel'
+      ? 'Cancel schedule'
+      : action === 'resume'
+        ? 'Resume saved post'
+        : later
+          ? waiting
+            ? 'Update schedule'
+            : 'Schedule post'
+          : retry
+            ? 'Retry post'
+            : demo
+              ? 'Simulate now'
+              : 'Publish now'
+  const platform = p === 'youtube' ? 'YouTube Short' : 'Instagram Reel'
   return (
     <section className="delivery">
+      <dialog className="review" ref={dialog} aria-label={label}>
+        <div className="bar">
+          <b>
+            <PlatformIcon name={p} />
+            {platform}
+          </b>
+          {demo && <small>Demo · No live publishing</small>}
+        </div>
+        <h2>{label}?</h2>
+        <p>
+          {job?.label || account?.label} ({job?.external || account?.external})
+        </p>
+        {action === 'cancel' ? (
+          <p>The draft and your other destinations will stay unchanged.</p>
+        ) : action === 'resume' ? (
+          <p>Continue the original saved post with the reconnected account.</p>
+        ) : (
+          <>
+            <p>
+              Publishing starts{' '}
+              {later ? new Date(due).toLocaleString() + ' · ' + zone : 'now'}.
+            </p>
+            {p === 'youtube' && (
+              <p>
+                Visibility · {snapshot.privacy}
+                <br />
+                Made for kids · {snapshot.audience === 'kids' ? 'Yes' : 'No'}
+              </p>
+            )}
+            <div className="review-text">
+              {p === 'youtube' ? (
+                <>
+                  <b>{snapshot.title}</b>
+                  <br />
+                  {snapshot.description}
+                </>
+              ) : (
+                snapshot.caption || 'No caption'
+              )}
+            </div>
+          </>
+        )}
+        <div className="bar">
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => dialog.current?.close()}
+          >
+            Go back
+          </button>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              dialog.current?.close()
+              if (action === 'cancel') cancel()
+              else if (action === 'resume') resume()
+              else publish(later)
+            }}
+          >
+            Confirm
+          </button>
+        </div>
+      </dialog>
       <b>
-        {p === 'youtube' ? 'YouTube' : 'Instagram'} ·{' '}
+        <PlatformIcon name={p} />
+        {platform}
+        {job || account ? ' · ' : ''}
         {job?.label || account?.label}
       </b>
       {job && (
@@ -144,11 +208,13 @@ export function Delivery({
             Starts {new Date(job.due).toLocaleString()} {zone}. Draft edits
             apply only when you update this job.
           </small>
-          <button onClick={cancel}>Cancel schedule</button>
+          <button onClick={() => review('cancel')}>Cancel schedule</button>
         </>
       )}
       {job?.status === 'attention' && job.reason?.startsWith('Reconnect') && (
-        <button onClick={resume}>Resume after reconnecting</button>
+        <button onClick={() => review('resume')}>
+          Resume after reconnecting
+        </button>
       )}
       {(!job || waiting || retry) && (
         <>
@@ -162,8 +228,32 @@ export function Delivery({
               Simulate a failure on {p}
             </label>
           )}
-          {reason && <small>{reason}</small>}
-          <button disabled={!!reason} onClick={() => publish(false)}>
+          {reason &&
+            (!account && !problem ? (
+              <button
+                onClick={() => {
+                  const panel =
+                    document.querySelector<HTMLDetailsElement>('#connections')
+                  if (panel) {
+                    panel.open = true
+                    panel.scrollIntoView({ block: 'center' })
+                    panel
+                      .querySelector('summary')
+                      ?.focus({ preventScroll: true })
+                  }
+                }}
+              >
+                {reason}
+              </button>
+            ) : (
+              <small>{reason}</small>
+            ))}
+          <button
+            className="now"
+            disabled={!!reason}
+            onClick={() => review('now')}
+          >
+            <Send />
             {retry ? 'Retry ' + p : demo ? 'Simulate now' : 'Publish now'}
           </button>
           {!retry && (
@@ -181,8 +271,9 @@ export function Delivery({
               )}
               <button
                 disabled={!!reason || !(due > Date.now())}
-                onClick={() => publish(true)}
+                onClick={() => review('schedule')}
               >
+                <CalendarClock />
                 {waiting ? 'Update schedule' : 'Schedule'}
               </button>
             </>

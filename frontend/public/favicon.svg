@@ -1,11 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <defs>
-    <pattern id="air" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="3" height="8" fill="#C8102E"/>
-      <rect x="4" width="3" height="8" fill="#1F4FA3"/>
-    </pattern>
-  </defs>
-  <rect x="1" y="5" width="30" height="22" fill="url(#air)"/>
-  <rect x="4" y="8" width="24" height="16" fill="#fff"/>
-  <path d="M4 8l12 9 12-9" fill="none" stroke="#1A2233" stroke-width="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+ <path fill="#ff9568" d="M1 8.5Q1 4 5.5 6L28 17Q34 20 28 23L5.5 34Q1 36 1 31.5Z"/>
+ <path fill="#eb5a37" d="M11 5Q11 .5 15.5 3L37 16.6Q42 20 37 23.4L15.5 37Q11 39.5 11 35Z"/>
+ <path fill="#fff" d="M19 14Q19 12 21 13.4L29 18.6Q31 20 29 21.4L21 26.6Q19 28 19 26Z"/>
 </svg>

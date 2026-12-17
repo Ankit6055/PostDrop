@@ -1,3 +1,9 @@
+import { PlatformIcon } from './brand'
+import {
+  CalendarClock,
+  History as HistoryIcon,
+  ChevronDown,
+} from 'lucide-react'
 import { useState } from 'react'
 import { api } from './api'
 import { status, type Job } from './delivery'
@@ -17,7 +23,9 @@ function History({ job }: { job: Job }) {
             .catch((e) => say(e.message))
       }}
     >
-      <summary>Attempts</summary>
+      <summary>
+        Attempts <ChevronDown />
+      </summary>
       {error}
       {items.length === 0 && <small>No recorded attempts.</small>}
       {items.map((a, i) => (
@@ -49,7 +57,10 @@ export function Dashboard({
     <section id="dashboard">
       {lists.map((rows, i) => (
         <section key={i}>
-          <h2>{i ? 'History' : 'Upcoming and in progress'}</h2>
+          <h2>
+            {i ? <HistoryIcon /> : <CalendarClock />}
+            {i ? 'History' : 'Upcoming and in progress'}
+          </h2>
           {!rows.length && (
             <p>
               {i
@@ -61,10 +72,12 @@ export function Dashboard({
             const post = posts.find((p) => p.id === j.post)
             return (
               <article key={j.id} className="record">
+                <PlatformIcon name={j.provider} />
                 <div>
                   <b>{j.title || post?.name || 'Video'}</b>
                   <br />
-                  {j.provider} · {j.label}
+                  {j.provider === 'instagram' ? 'Instagram' : 'YouTube'} ·{' '}
+                  {j.label}
                   <br />
                   <small>
                     {i ? 'Updated' : 'Start'}{' '}
@@ -73,7 +86,7 @@ export function Dashboard({
                   </small>
                 </div>
                 <div>
-                  <strong className={j.status}>{status(j)}</strong>{' '}
+                  <strong className={'status ' + j.status}>{status(j)}</strong>{' '}
                   {j.link && (
                     <a href={j.link} target="_blank" rel="noreferrer">
                       View post
