@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
-  CalendarClock,
+  ChevronRight,
   Check,
   Clapperboard,
   CircleCheck,
@@ -14,7 +14,7 @@ import {
   Play,
   Plus,
   RefreshCw,
-  SlidersHorizontal,
+  FileVideo,
   X,
 } from 'lucide-react'
 import { Brand, PlatformIcon } from './brand'
@@ -63,21 +63,114 @@ function TimeCard({ ig = false, time }: { ig?: boolean; time: string }) {
 }
 const steps = [
   {
-    icon: CloudUpload,
+    label: 'Upload',
+    summary:
+      'Preview your MP4 or MOV and save it as a draft for both platforms.',
     title: 'Upload your video once',
     text: 'Choose an MP4 or MOV and preview it in your browser. Save a draft and come back when you’re ready.',
   },
   {
-    icon: SlidersHorizontal,
+    label: 'Customize',
+    summary:
+      'Write a caption for your Reel and a separate title and description for your Short.',
     title: 'Make each post its own',
     text: 'Write a Reel caption. Give your Short a title and description, then choose its visibility and audience.',
   },
   {
-    icon: CalendarClock,
+    label: 'Schedule',
+    summary:
+      'Post now or schedule each platform separately. Track both from your dashboard.',
     title: 'Choose two start times',
     text: 'Publish now or set a different time for each platform. Follow both posts from your dashboard.',
   },
 ]
+function ClipPreview({
+  step,
+  clip,
+  select,
+  openTour,
+}: {
+  step: number
+  clip: number
+  select: (index: number) => void
+  openTour: () => void
+}) {
+  const current = clips[clip]
+  const destinations = [
+    {
+      name: 'instagram',
+      field: 'Reel caption',
+      text: current.caption,
+      platform: 'Instagram Reels',
+      time: current.ig,
+    },
+    {
+      name: 'youtube',
+      field: 'Short title',
+      text: current.title,
+      platform: 'YouTube Shorts',
+      time: current.yt,
+    },
+  ] as const
+  return (
+    <div className="clip-preview">
+      <div className="clip-fan" role="group" aria-label="Choose a sample video">
+        {clips.map((sample, i) => {
+          const offset = (i - clip + clips.length) % clips.length
+          const action =
+            i === clip ? 'Watch demo with ' + sample.place : sample.place
+          return (
+            <button
+              key={sample.place}
+              className={'still photo' + i}
+              data-position={['front', 'right', 'left'][offset]}
+              aria-label={action}
+              title={action}
+              onClick={i === clip ? openTour : () => select(i)}
+            >
+              <span aria-hidden="true">
+                <Play fill="currentColor" />
+                {sample.length}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="clip-detail" aria-live="polite" aria-atomic="true">
+        <div key={step + '-' + clip}>
+          {step === 0 ? (
+            <>
+              <div className="clip-name">
+                <FileVideo />
+                <b>{current.place.toLowerCase().replaceAll(' ', '-')}.mp4</b>
+                <CircleCheck fill="var(--success)" stroke="white" />
+              </div>
+              <div className="clip-track" />
+              <div className="clip-ready">
+                <PlatformIcon name="instagram" />
+                <PlatformIcon name="youtube" />
+                Ready for both platforms
+              </div>
+            </>
+          ) : (
+            <div className="clip-destinations">
+              {destinations.map(({ name, field, text, platform, time }) => (
+                <div key={name}>
+                  <PlatformIcon name={name} />
+                  <div>
+                    <small>{step === 1 ? field : platform}</small>
+                    <b>{step === 1 ? text : 'Today, ' + time}</b>
+                  </div>
+                  {step === 2 && <Clock3 />}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
 function Example({ index, clip = 1 }: { index: number; clip?: number }) {
   const c = clips[clip]
   return (
@@ -289,39 +382,44 @@ function Landing() {
         </section>
       </div>
       <section className="walk" id="how">
-        <div className="wrap">
-          <h2>How scheduling works</h2>
-          <div className="walk-grid">
-            <div className="step-list">
-              {steps.map(({ icon: Icon, title, text }, i) => (
+        <div className="wrap walk-grid">
+          <div className="walk-copy">
+            <h2>How scheduling works</h2>
+            <div
+              className="step-list"
+              role="group"
+              aria-label="Scheduling steps"
+            >
+              {steps.map(({ title, label, summary }, i) => (
                 <button
-                  key={i}
+                  key={label}
                   onClick={() => setStep(i)}
                   aria-pressed={step === i}
                 >
-                  <Icon />
-                  <span>
+                  <span className="step-number">{i + 1}</span>
+                  <span className="step-copy">
                     <b>{title}</b>
-                    {text}
+                    <span>{summary}</span>
                   </span>
+                  <span className="step-label">{label}</span>
+                  <ChevronRight />
                 </button>
               ))}
             </div>
-            <div className="stage">
-              <Example index={step} clip={clip} />
-              <div className="samples">
-                {clips.map((c, i) => (
-                  <button
-                    key={i}
-                    onClick={() => select(i)}
-                    aria-pressed={i === clip}
-                  >
-                    {c.place}
-                  </button>
-                ))}
-              </div>
+            <div className="step-summary" aria-live="polite">
+              {steps.map(({ label, summary }, i) => (
+                <p key={label} aria-hidden={i !== step}>
+                  {summary}
+                </p>
+              ))}
             </div>
           </div>
+          <ClipPreview
+            step={step}
+            clip={clip}
+            select={select}
+            openTour={() => show(clip)}
+          />
         </div>
       </section>
       <section id="features" className="wrap benefits">
