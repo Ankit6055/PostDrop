@@ -13,7 +13,14 @@ export type AppEnv = {
   }
 }
 
+import { HTTPException } from 'hono/http-exception'
+import { mediaRoutes } from './media'
 const app = new Hono<AppEnv>()
+app.onError((e, c) =>
+  e instanceof HTTPException
+    ? c.json({ error: e.message }, e.status)
+    : c.json({ error: 'Request interrupted. Please retry.' }, 500),
+)
 
 // CORS must be registered before the auth routes. Credentials require an
 // explicit origin list (no "*").
@@ -35,11 +42,15 @@ app.on(['GET', 'POST'], '/api/auth/*', (c) => getAuth(c.env).handler(c.req.raw))
 // Deny by default. Only explicitly public handlers belong above this boundary.
 app.use('/api/*', async (c, next) => {
   c.header('Cache-Control', 'private, no-store')
-  if (c.req.method !== 'GET' &&
-      !parseOrigins(c.env.TRUSTED_ORIGINS).includes(c.req.header('Origin') ?? '')) {
+  if (
+    c.req.method !== 'GET' &&
+    !parseOrigins(c.env.TRUSTED_ORIGINS).includes(c.req.header('Origin') ?? '')
+  ) {
     return c.json({ error: 'Invalid origin' }, 403)
   }
-  const result = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers })
+  const result = await getAuth(c.env).api.getSession({
+    headers: c.req.raw.headers,
+  })
   if (!result) return c.json({ error: 'Sign in again' }, 401)
   c.set('user', result.user)
   c.set('session', result.session)
@@ -48,16 +59,24 @@ app.use('/api/*', async (c, next) => {
 
 app.get('/api/me', (c) => c.json({ user: c.var.user }))
 
-app.get('/api/users/:id', (c) => c.req.param('id') === c.var.user.id
-  ? c.json({ user: c.var.user }) : c.json({ error: 'Not found' }, 404))
+app.get('/api/users/:id', (c) =>
+  c.req.param('id') === c.var.user.id
+    ? c.json({ user: c.var.user })
+    : c.json({ error: 'Not found' }, 404),
+)
 
 app.patch('/api/users/:id', async (c) => {
-  if (c.req.param('id') !== c.var.user.id) return c.json({ error: 'Not found' }, 404)
+  if (c.req.param('id') !== c.var.user.id)
+    return c.json({ error: 'Not found' }, 404)
   const name = (await c.req.json().catch(() => null))?.name
   if (typeof name !== 'string' || !name.trim() || name.length > 100)
     return c.json({ error: 'Enter a name of up to 100 characters' }, 400)
-  await createDb(c.env.DB).update(user).set({ name: name.trim() }).where(eq(user.id, c.var.user.id))
+  await createDb(c.env.DB)
+    .update(user)
+    .set({ name: name.trim() })
+    .where(eq(user.id, c.var.user.id))
   return c.json({ name: name.trim() })
 })
 
+mediaRoutes(app)
 export default app

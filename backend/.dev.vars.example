@@ -9,3 +9,7 @@ BETTER_AUTH_URL=http://localhost:5173
 
 # Comma-separated frontend origins allowed for CORS + Better Auth CSRF checks.
 TRUSTED_ORIGINS=http://localhost:5173
+
+# Only for local Wrangler. Omit for real private R2.
+LOCAL_UPLOAD=true
+# R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY sign direct part PUTs.

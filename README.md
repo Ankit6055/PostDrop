@@ -65,3 +65,20 @@ session owner and checks mutation origins. The session token stays out of /api/m
 Local result — backend typecheck and Better Auth integration passed on Wrangler
 with local D1, including two users, cookie reuse and replay after sign-out.
 Hosted sessions were not exercised.
+
+### 2. Drafts and private uploads
+Install ffmpeg for generated fixtures. With LOCAL_UPLOAD=true and the two
+local servers running, backend `pnpm test` passed with a padded 16 MiB+
+two-part fixture, resume, invalid bytes, destination checks, alternate export
+and owner isolation. Chrome passed signup → upload 4s MP4 → save → reload →
+reopen/playable metadata → sign out, including a 375px overflow check.
+Typecheck and frontend build passed.
+
+Live R2 remains unverified. Bind private postdrop-private, configure the three
+R2 values in backend/.dev.vars.example as secrets, omit LOCAL_UPLOAD, allow
+PUT from the exact web origin and expose ETag in bucket CORS. Check that part
+PUTs go directly to R2, expire after 15 minutes, and resume after a reload
+and same-file selection. The browser hashes chunks before transfer. Local
+Wrangler uses authenticated PUTs to its R2 emulator. Validation checks size,
+container and track metadata, not a full decode. Benchmark 2–3 GB with elapsed
+time, memory, retries and final integrity before claiming large-file support.

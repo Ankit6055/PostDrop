@@ -1,6 +1,7 @@
 import './style.css'
 import { authClient } from './lib/auth-client.ts'
 
+import { mountStudio } from './studio'
 type Mode = 'sign-in' | 'sign-up'
 type User = { name: string; email: string; createdAt: Date | string }
 
@@ -122,7 +123,7 @@ function renderAccount(user: User) {
     <section class="shell">
       ${wordmark}
       <div class="envelope">
-        <h1 class="greeting"></h1>
+        <a href="/">Back to studio</a><h1 class="greeting"></h1>
         <dl class="details">
           <div><dt>Email</dt><dd data-field="email"></dd></div>
           <div><dt>Member since</dt><dd data-field="since"></dd></div>
@@ -175,7 +176,10 @@ function renderUnavailable() {
 async function route() {
   const { data, error } = await authClient.getSession().catch(() => ({ data: null, error: true }))
   if (error) return renderUnavailable()
-  if (data?.user) return renderAccount(data.user)
+  if (data?.user) {
+    if (location.hash === '#account') return renderAccount(data.user)
+    return mountStudio(app,data.user.name)
+  }
   renderAuth('sign-in')
 }
 

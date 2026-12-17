@@ -1,0 +1,280 @@
+import { createRoot } from 'react-dom/client'
+import { useState, useEffect } from 'react'
+import { api, upload } from './api'
+import './studio.css'
+export type Video = {
+  id: string
+  name: string
+  width: number
+  height: number
+  duration: number
+  instagram: string
+  youtube: string
+}
+const empty = {
+  instagram: true,
+  youtube: true,
+  caption: '',
+  title: '',
+  description: '',
+  privacy: '',
+  audience: '',
+}
+export type Draft = typeof empty
+export type Post = { id: string; name: string; draft: Draft; updated: number }
+
+function Studio({ name }: { name: string }) {
+  const [posts, setPosts] = useState<Post[]>([])
+  const [id, setId] = useState(() => crypto.randomUUID() as string)
+  const [d, set] = useState(empty)
+  const [video, setVideo] = useState<Video | null>(null),
+    [extra, setExtra] = useState<Video | null>(null)
+  const [busy, lock] = useState(false),
+    [message, say] = useState(''),
+    [progress, report] = useState(-1)
+  const load = async () => setPosts(await api('/posts'))
+  useEffect(() => {
+    load().catch((e) => say(e.message))
+  }, [])
+  async function run(fn: () => Promise<void>) {
+    lock(true)
+    say('')
+    try {
+      await fn()
+    } catch (e) {
+      say((e as Error).message)
+    } finally {
+      lock(false)
+      report(-1)
+    }
+  }
+  function edit(next: Partial<Draft>) {
+    set({ ...d, ...next })
+    say('')
+  }
+  async function open(key?: string) {
+    const p = key ? await api('/posts/' + key) : null
+    setId(key || crypto.randomUUID())
+    set(p?.draft || empty)
+    setVideo(p?.video || null)
+    setExtra(p?.extra || null)
+    window.scrollTo(0, 0)
+  }
+  async function save() {
+    if (!video || (!d.instagram && !d.youtube))
+      throw Error('Choose a video and at least one destination.')
+    await api(
+      '/posts/' + id,
+      { ...d, original: video.id, alternate: extra?.id ?? null },
+      'PUT',
+    )
+    await load()
+    say('Draft saved.')
+  }
+  function picker(alt = false) {
+    const current = alt ? extra : video
+    return (
+      <label className="picker">
+        {current
+          ? 'Replace video'
+          : alt
+            ? 'Attach Instagram export'
+            : 'Select video'}
+        <input
+          type="file"
+          accept="video/mp4,video/quicktime,.mov"
+          disabled={busy}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (f)
+              run(async () => {
+                report(0)
+                const v = await upload(f, report)
+                if (alt) setExtra(v)
+                else {
+                  setVideo(v)
+                  setExtra(null)
+                }
+              })
+          }}
+        />
+      </label>
+    )
+  }
+  return (
+    <div className="studio">
+      <header>
+        <strong className="wordmark">PostDrop</strong>
+        <button
+          onClick={() => {
+            location.hash = 'account'
+            location.reload()
+          }}
+        >
+          {name} · Account
+        </button>
+      </header>
+      <div className="bar">
+        <h1>Composer</h1>
+        <button disabled={busy} onClick={() => run(() => open())}>
+          New draft
+        </button>
+      </div>
+      <fieldset className="composer" disabled={busy}>
+        <div className="preview">
+          {video ? (
+            <>
+              <video controls playsInline src={'/api/media/' + video.id} />
+              <b>{video.name}</b>
+              <small>
+                {video.width} × {video.height} · {video.duration.toFixed(1)}s
+              </small>
+            </>
+          ) : (
+            <>
+              <svg width="70" height="90" viewBox="0 0 70 90" aria-hidden>
+                <rect
+                  x="8"
+                  y="3"
+                  width="54"
+                  height="84"
+                  rx="10"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                />
+                <path d="M28 33L46 45L28 57Z" fill="currentColor" />
+              </svg>
+              <h2>Original video</h2>
+              <small>MP4 or MOV</small>
+            </>
+          )}
+          {picker()}
+          {progress >= 0 ? (
+            <>
+              <progress value={progress} max={100} />
+              {progress === 100 ? 'Checking video…' : progress + '%'}
+            </>
+          ) : (
+            <small>Select the same file to resume an upload.</small>
+          )}
+        </div>
+        <div className="editor">
+          <label className="destination">
+            <input
+              type="checkbox"
+              checked={d.instagram}
+              onChange={(e) => edit({ instagram: e.target.checked })}
+            />{' '}
+            Instagram Reel
+          </label>
+          {d.instagram && (
+            <>
+              <label>
+                Caption
+                <textarea
+                  maxLength={2200}
+                  rows={3}
+                  value={d.caption}
+                  onChange={(e) => edit({ caption: e.target.value })}
+                />
+              </label>
+              <strong role="alert">{(extra || video)?.instagram}</strong>
+              {video && (
+                <div>
+                  {picker(true)}{' '}
+                  {extra && (
+                    <>
+                      <video controls src={'/api/media/' + extra.id} />
+                      <button onClick={() => setExtra(null)}>
+                        Remove {extra.name}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+          <label className="destination">
+            <input
+              type="checkbox"
+              checked={d.youtube}
+              onChange={(e) => edit({ youtube: e.target.checked })}
+            />{' '}
+            YouTube Short
+          </label>
+          {d.youtube && (
+            <>
+              <strong role="alert">{video?.youtube}</strong>
+              <label>
+                Title
+                <input
+                  maxLength={100}
+                  value={d.title}
+                  onChange={(e) => edit({ title: e.target.value })}
+                />
+              </label>
+              <label>
+                Description
+                <textarea
+                  rows={3}
+                  maxLength={5000}
+                  value={d.description}
+                  onChange={(e) => edit({ description: e.target.value })}
+                />
+              </label>
+              <div className="choices">
+                <label>
+                  Visibility
+                  <select
+                    value={d.privacy}
+                    onChange={(e) => edit({ privacy: e.target.value })}
+                  >
+                    <option value="">Choose visibility</option>
+                    {['private', 'unlisted', 'public'].map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Made for kids?
+                  <select
+                    value={d.audience}
+                    onChange={(e) => edit({ audience: e.target.value })}
+                  >
+                    <option value="">Choose audience</option>
+                    <option value="kids">Yes</option>
+                    <option value="general">No</option>
+                  </select>
+                </label>
+              </div>
+            </>
+          )}
+          <button className="save" onClick={() => run(save)}>
+            Save draft
+          </button>
+        </div>
+      </fieldset>
+      {message && <p role="status">{message}</p>}
+      <h2>Drafts</h2>
+      {posts.length === 0 && (
+        <p>Save your first video above to reopen it here.</p>
+      )}
+      {posts.map((p) => (
+        <button
+          className="row"
+          key={p.id}
+          disabled={busy}
+          onClick={() => run(() => open(p.id))}
+        >
+          {p.draft.title || p.name}
+          <small>{new Date(p.updated).toLocaleString()}</small>
+        </button>
+      ))}
+    </div>
+  )
+}
+export function mountStudio(el: HTMLElement, name: string) {
+  createRoot(el).render(<Studio name={name} />)
+}

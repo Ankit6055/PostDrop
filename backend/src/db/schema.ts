@@ -1,1 +1,36 @@
 export * from './auth-schema'
+import { sqliteTable, text, integer, index } from 'drizzle-orm/sqlite-core'
+import { user } from './auth-schema'
+const owned = () => ({
+  id: text().primaryKey(),
+  owner: text()
+    .notNull()
+    .references(() => user.id),
+  updated: integer().notNull(),
+})
+export const assets = sqliteTable(
+  'media_assets',
+  {
+    ...owned(),
+    name: text().notNull(),
+    size: integer().notNull(),
+    upload: text().notNull(),
+    fingerprint: text().notNull(),
+    status: text().notNull(),
+    parts: text().notNull().default('{}'),
+    info: text(),
+  },
+  (t) => [index('asset_owner').on(t.owner, t.fingerprint)],
+)
+export const posts = sqliteTable(
+  'posts',
+  {
+    ...owned(),
+    draft: text().notNull(),
+    original: text()
+      .notNull()
+      .references(() => assets.id),
+    alternate: text().references(() => assets.id),
+  },
+  (t) => [index('post_owner').on(t.owner, t.updated)],
+)

@@ -11,7 +11,12 @@ export const parseOrigins = (value: string | undefined) =>
 
 // Bindings (like D1) are only available on the Worker's `env`, so the auth
 // instance is built from it rather than at module scope.
-export function createAuth(env: CloudflareBindings) {
+export function createAuth(
+  env: Pick<
+    CloudflareBindings,
+    'DB' | 'BETTER_AUTH_URL' | 'BETTER_AUTH_SECRET' | 'TRUSTED_ORIGINS'
+  >,
+) {
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,

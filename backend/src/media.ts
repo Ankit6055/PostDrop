@@ -1,0 +1,322 @@
+import { AwsClient } from 'aws4fetch'
+import { CustomSource, Input, MP4, QTFF } from 'mediabunny'
+import { z } from 'zod'
+import type { Hono } from 'hono'
+import type { AppEnv } from './index'
+import { check, input } from './shared'
+import type { assets } from './db/schema'
+
+export const chunk = 16 * 1024 * 1024
+export type Asset = typeof assets.$inferSelect
+export const draft = z
+  .object({
+    original: z.uuid(),
+    alternate: z.uuid().nullable(),
+    instagram: z.boolean(),
+    youtube: z.boolean(),
+    caption: z.string().max(2200),
+    title: z.string().max(100),
+    description: z.string().max(5000),
+    privacy: z.enum(['', 'private', 'public', 'unlisted']),
+    audience: z.enum(['', 'kids', 'general']),
+  })
+  .refine((d) => d.instagram || d.youtube)
+export type Draft = z.infer<typeof draft>
+export async function signed(env: CloudflareBindings, a: Asset, part?: number) {
+  const {
+    R2_ACCOUNT_ID: account,
+    R2_ACCESS_KEY_ID: accessKeyId,
+    R2_SECRET_ACCESS_KEY: secretAccessKey,
+  } = env
+  check(
+    account && accessKeyId && secretAccessKey,
+    'Configure private R2 signing',
+    503,
+  )
+  const client = new AwsClient({
+    accessKeyId,
+    secretAccessKey,
+    region: 'auto',
+    service: 's3',
+  })
+  const url = new URL(
+    'https://' + account + '.r2.cloudflarestorage.com/postdrop-private/' + a.id,
+  )
+  url.searchParams.set('X-Amz-Expires', part ? '900' : '3600')
+  if (part) {
+    url.searchParams.set('partNumber', String(part))
+    url.searchParams.set('uploadId', a.upload)
+  }
+  return (
+    await client.sign(url, {
+      method: part ? 'PUT' : 'GET',
+      aws: { signQuery: true },
+    })
+  ).url
+}
+async function inspect(env: CloudflareBindings, a: Asset) {
+  const source = new CustomSource({
+    getSize: () => a.size,
+    prefetchProfile: 'fileSystem',
+    read: async (start, end) => {
+      check(end - start <= 16 * 1024 * 1024, 'Metadata too large')
+      const data = await env.MEDIA.get(a.id, {
+        range: { offset: start, length: end - start },
+      })
+      check(data, 'Media missing')
+      return new Uint8Array(await data.arrayBuffer())
+    },
+  })
+  const file = new Input({ source, formats: [MP4, QTFF] })
+  try {
+    const v = await file.getPrimaryVideoTrack(),
+      audio = await file.getPrimaryAudioTrack()
+    if (!v) throw Error()
+    const width = await v.getDisplayWidth(),
+      height = await v.getDisplayHeight(),
+      duration = await file.computeDuration()
+    const codec = await v.getCodec()
+    if (
+      !width ||
+      !height ||
+      !Number.isFinite(duration) ||
+      duration <= 0 ||
+      !codec
+    )
+      throw Error()
+    const fps = (await v.computePacketStats(100)).averagePacketRate
+    return {
+      width,
+      height,
+      duration,
+      codec,
+      fps,
+      instagram:
+        a.size > 1e9
+          ? 'Attach an Instagram export under 1 GB.'
+          : duration < 3 || duration > 900
+            ? 'Use a Reel from 3 seconds to 15 minutes.'
+            : width > 1920 ||
+                !['avc', 'hevc'].includes(codec) ||
+                (audio && (await audio.getCodec()) !== 'aac') ||
+                !(fps >= 22.95 && fps <= 60.1)
+              ? 'Use H.264 or HEVC, AAC audio, 23–60 fps and up to 1920 pixels wide.'
+              : '',
+      youtube:
+        duration > 180 || width > height
+          ? 'Use a square or vertical Short up to 3 minutes.'
+          : '',
+    }
+  } finally {
+    file.dispose()
+  }
+}
+export async function asset(
+  env: CloudflareBindings,
+  owner: string,
+  id: string,
+) {
+  const a = await env.DB.prepare(
+    'SELECT * FROM media_assets WHERE owner=? AND id=?',
+  )
+    .bind(owner, id)
+    .first<Asset>()
+  check(a, 'Video not found', 404)
+  return a
+}
+function view(a: Asset) {
+  return { id: a.id, name: a.name, size: a.size, ...JSON.parse(a.info!) }
+}
+const local = (env: CloudflareBindings) =>
+  env.LOCAL_UPLOAD === 'true' &&
+  env.BETTER_AUTH_URL.startsWith('http://localhost:')
+export function mediaRoutes(app: Hono<AppEnv>) {
+  app.post('/api/uploads', async (c) => {
+    const body = await input(
+      c,
+      z.object({
+        name: z.string().min(1).max(255),
+        size: z
+          .int()
+          .positive()
+          .max(4 * 1024 ** 3),
+        fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+      }),
+    )
+    const owner = c.var.user.id,
+      db = c.env.DB
+    let a = await db
+      .prepare(
+        "SELECT * FROM media_assets WHERE owner=? AND fingerprint=? AND size=? AND status='uploading' ORDER BY updated DESC LIMIT 1",
+      )
+      .bind(owner, body.fingerprint, body.size)
+      .first<Asset>()
+    if (!a) {
+      const id = crypto.randomUUID()
+      const upload = await c.env.MEDIA.createMultipartUpload(id, {
+        httpMetadata: { contentType: 'video/mp4' },
+      })
+      await db
+        .prepare(
+          "INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status) VALUES(?,?,?,?,?,?,?,'uploading')",
+        )
+        .bind(
+          id,
+          owner,
+          Date.now(),
+          body.name,
+          body.size,
+          upload.uploadId,
+          body.fingerprint,
+        )
+        .run()
+      a = await asset(c.env, owner, id)
+    }
+    return c.json({ id: a.id, chunk, parts: JSON.parse(a.parts) })
+  })
+  const partSchema = z.object({ part: z.int().positive() })
+  app.post('/api/uploads/:id/sign', async (c) => {
+    const a = await asset(c.env, c.var.user.id, c.req.param('id'))
+    const { part } = await input(c, partSchema)
+    check(
+      a.status === 'uploading' && part <= Math.ceil(a.size / chunk),
+      'Invalid part',
+    )
+    return c.json({
+      url: local(c.env)
+        ? '/api/uploads/' + a.id + '/local/' + part
+        : await signed(c.env, a, part),
+    })
+  })
+  app.put('/api/uploads/:id/local/:part', async (c) => {
+    check(local(c.env), 'Unavailable', 404)
+    const a = await asset(c.env, c.var.user.id, c.req.param('id')),
+      part = Number(c.req.param('part'))
+    check(
+      a.status === 'uploading' &&
+        Number.isInteger(part) &&
+        part > 0 &&
+        part <= Math.ceil(a.size / chunk) &&
+        c.req.raw.body,
+      'Invalid part',
+    )
+    const result = await c.env.MEDIA.resumeMultipartUpload(
+      a.id,
+      a.upload,
+    ).uploadPart(part, c.req.raw.body)
+    c.header('ETag', result.etag)
+    return c.body(null, 200)
+  })
+  app.post('/api/uploads/:id/ack', async (c) => {
+    const a = await asset(c.env, c.var.user.id, c.req.param('id'))
+    const { part, etag } = await input(
+      c,
+      partSchema.extend({ etag: z.string().min(1).max(1024) }),
+    )
+    check(
+      a.status === 'uploading' && part <= Math.ceil(a.size / chunk),
+      'Invalid part',
+    )
+    await c.env.DB.prepare(
+      "UPDATE media_assets SET updated=?,parts=json_set(parts,?,?) WHERE id=? AND owner=? AND status='uploading'",
+    )
+      .bind(Date.now(), '$."' + part + '"', etag, a.id, a.owner)
+      .run()
+    return c.json({ ok: true })
+  })
+  app.post('/api/uploads/:id/finish', async (c) => {
+    const a = await asset(c.env, c.var.user.id, c.req.param('id'))
+    if (a.status === 'ready') return c.json(view(a))
+    check(a.status === 'uploading', 'Select another export')
+    const parts = JSON.parse(a.parts)
+    const list = Array.from({ length: Math.ceil(a.size / chunk) }, (_, i) => ({
+      partNumber: i + 1,
+      etag: parts[i + 1],
+    }))
+    check(
+      list.every((p) => p.etag),
+      'Resume the upload first',
+    )
+    const obj =
+      (await c.env.MEDIA.head(a.id)) ??
+      (await c.env.MEDIA.resumeMultipartUpload(a.id, a.upload).complete(list))
+    const info =
+      obj.size === a.size ? await inspect(c.env, a).catch(() => null) : null
+    a.info = JSON.stringify(info)
+    await c.env.DB.prepare(
+      "UPDATE media_assets SET updated=?,status=?,info=? WHERE owner=? AND id=? AND status='uploading'",
+    )
+      .bind(Date.now(), info ? 'ready' : 'invalid', a.info, a.owner, a.id)
+      .run()
+    check(info, 'Cannot verify this video. Select a valid MP4 or MOV export.')
+    return c.json(view(a))
+  })
+  app.get('/api/media/:id', async (c) => {
+    const a = await asset(c.env, c.var.user.id, c.req.param('id'))
+    check(a.status === 'ready', 'Media unavailable', 404)
+    const obj = await c.env.MEDIA.get(a.id, { range: c.req.raw.headers })
+    check(obj, 'Media missing', 404)
+    const r = obj.range
+    c.header('Accept-Ranges', 'bytes')
+    c.header('Content-Type', 'video/mp4')
+    c.header('X-Content-Type-Options', 'nosniff')
+    if (
+      r &&
+      'offset' in r &&
+      r.offset !== undefined &&
+      r.length !== undefined
+    ) {
+      c.header(
+        'Content-Range',
+        `bytes ${r.offset}-${r.offset + r.length - 1}/${obj.size}`,
+      )
+      c.header('Content-Length', String(r.length))
+      return c.body(obj.body, 206)
+    }
+    return c.body(obj.body)
+  })
+  app.get('/api/posts', async (c) => {
+    const rows = await c.env.DB.prepare(
+      'SELECT p.id,p.updated,p.draft,a.name FROM posts p JOIN media_assets a ON p.original=a.id WHERE p.owner=? ORDER BY p.updated DESC',
+    )
+      .bind(c.var.user.id)
+      .all()
+    return c.json(
+      rows.results.map((r) => ({ ...r, draft: JSON.parse(String(r.draft)) })),
+    )
+  })
+  app.get('/api/posts/:id', async (c) => {
+    const owner = c.var.user.id
+    const row = await c.env.DB.prepare(
+      'SELECT draft FROM posts WHERE owner=? AND id=?',
+    )
+      .bind(owner, c.req.param('id'))
+      .first<{ draft: string }>()
+    check(row, 'Draft not found', 404)
+    const d = JSON.parse(row.draft)
+    return c.json({
+      draft: d,
+      video: view(await asset(c.env, owner, d.original)),
+      extra: d.alternate ? view(await asset(c.env, owner, d.alternate)) : null,
+    })
+  })
+  app.put('/api/posts/:id', async (c) => {
+    const owner = c.var.user.id,
+      id = c.req.param('id'),
+      d = await input(c, draft)
+    check(z.uuid().safeParse(id).success, 'Invalid draft ID')
+    for (const key of [d.original, d.alternate])
+      if (key)
+        check(
+          (await asset(c.env, owner, key)).status === 'ready',
+          'Finish uploading first',
+        )
+    const result = await c.env.DB.prepare(
+      'INSERT INTO posts(id,updated,owner,draft,original,alternate) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,draft=excluded.draft,original=excluded.original,alternate=excluded.alternate WHERE owner=excluded.owner',
+    )
+      .bind(id, Date.now(), owner, JSON.stringify(d), d.original, d.alternate)
+      .run()
+    check(result.meta.changes, 'Draft not found', 404)
+    return c.json({ id })
+  })
+}
