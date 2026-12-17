@@ -217,16 +217,29 @@
     font-size: clamp(15px, 1.8vw, 20px);
   }
   .artwork {
+    --camera-width: min(56%, 580px);
     position: relative;
     width: 100%;
-    height: 48vw;
-    margin-top: 22px;
+    margin-block: 22px clamp(26px, 7vw, 52px);
   }
   .camera {
-    width: 56%;
-    left: 26%;
-    top: 0;
-    bottom: auto;
+    position: relative;
+    inset: auto;
+  }
+  .camera,
+  .artwork::after {
+    display: block;
+    width: var(--camera-width);
+    margin-inline: auto;
+  }
+  /* The source photo ends partway down the tripod. Keep its feet
+     at the same scale and overlap the seam at fractional pixel sizes. */
+  .artwork::after {
+    content: '';
+    position: relative;
+    aspect-ratio: 1254 / 156;
+    margin-top: -1px;
+    background: url('/tripod.svg') center / 100% 100% no-repeat;
   }
   .film {
     width: 110%;
@@ -270,12 +283,8 @@
     padding-top: 52px;
   }
   .artwork {
-    height: 65vw;
+    --camera-width: 72%;
     margin-top: 36px;
-  }
-  .camera {
-    width: 76%;
-    left: 15%;
   }
   .film {
     width: 148%;
@@ -306,11 +315,7 @@
     font-size: 1.3rem;
   }
   .artwork {
-    height: 81vw;
-  }
-  .camera {
-    width: 94%;
-    left: 6%;
+    --camera-width: 86%;
   }
   .film {
     width: 182%;

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 156" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="metal">
+      <stop stop-color="#820d00"/>
+      <stop offset=".27" stop-color="#ae1800"/>
+      <stop offset=".34" stop-color="#ff4812"/>
+      <stop offset=".57" stop-color="#ff531b"/>
+      <stop offset=".67" stop-color="#ffdfc8"/>
+      <stop offset=".78" stop-color="#ff6020"/>
+      <stop offset="1" stop-color="#f43708"/>
+    </linearGradient>
+    <linearGradient id="right">
+      <stop stop-color="#760700"/>
+      <stop offset=".31" stop-color="#850800"/>
+      <stop offset=".44" stop-color="#ce2101"/>
+      <stop offset=".49" stop-color="#fff3e2"/>
+      <stop offset=".54" stop-color="#ff6c29"/>
+      <stop offset="1" stop-color="#ff5416"/>
+    </linearGradient>
+    <pattern id="screen" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(23)">
+      <circle cx="2" cy="2" r="1.8" fill="#6c0b00" opacity=".54"/>
+      <circle cx="5" cy="5" r="1" fill="#fff5df" opacity=".68"/>
+    </pattern>
+    <pattern id="groove" width="8" height="8" patternUnits="userSpaceOnUse">
+      <path stroke="#590900" stroke-width="3" d="M2 0v8"/>
+      <path stroke="#ff8d54" stroke-width="1.5" d="M5 0v8"/>
+    </pattern>
+    <g id="foot">
+      <path fill="#730d00" d="M0 2Q50 -5 100 2L96 36Q94 44 84 45Q50 51 16 45Q6 44 4 36Z"/>
+      <path fill="url(#metal)" d="M0 2Q50 10 100 2L97 31Q49 43 3 31Z"/>
+      <path fill="url(#groove)" opacity=".85" d="M1 8Q50 17 99 8L97 30Q50 42 3 30Z"/>
+      <path fill="none" stroke="#fa6026" stroke-width="3" d="M5 34Q49 45 95 34"/>
+    </g>
+    <g id="collar">
+      <path fill="#880e00" d="M-2 0h104v9Q51 18 -2 9Z"/>
+      <path fill="url(#metal)" d="M-2 1Q51 9 102 1V6Q51 14 -2 6Z"/>
+    </g>
+    <g id="leg">
+      <path id="tube" d="M0 0H100V62Q52 77 0 62Z"/>
+      <use href="#tube" fill="url(#screen)" opacity=".65"/>
+      <use href="#collar"/>
+      <use href="#foot" transform="translate(-3 50) scale(1.06 1)"/>
+    </g>
+  </defs>
+  <g transform="translate(444 0) skewX(-25) scale(-1.09 1)">
+    <use href="#leg" fill="url(#metal)"/>
+  </g>
+  <g transform="translate(755 0) skewX(26) scale(1.4 1)">
+    <use href="#leg" fill="url(#right)"/>
+  </g>
+  <path fill="url(#metal)" d="M536 0h129v105H536Z"/>
+  <path fill="url(#screen)" opacity=".65" d="M536 0h129v105H536Z"/>
+  <use href="#collar" transform="translate(536 0) scale(1.29 1)"/>
+  <use href="#foot" transform="translate(530 92) scale(1.41 1.17)"/>
+</svg>

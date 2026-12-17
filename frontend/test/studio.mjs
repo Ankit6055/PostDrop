@@ -28,6 +28,33 @@ const click = async (name) =>
 try {
   await p.goto('http://localhost:5173')
   await p.getByRole('heading', { name: /One upload/ }).waitFor()
+  await p.locator('.camera').evaluate((image) => image.decode())
+  for (const width of [320, 375, 430, 560, 561, 760, 761, 940, 1024]) {
+    await p.setViewportSize({ width, height: width > 940 ? 1200 : 800 })
+    const fits = await p.evaluate(async () => {
+      const box = (selector) =>
+        document.querySelector(selector).getBoundingClientRect()
+      const base = getComputedStyle(document.querySelector('.artwork'), '::after')
+      const feet = new Image()
+      feet.src = base.backgroundImage.match(/^url\("(.+)"\)$/)[1]
+      await feet.decode()
+      const camera = box('.camera')
+      const artwork = box('.artwork')
+      return (
+        camera.left >= 0 &&
+        camera.right <= innerWidth &&
+        camera.top >= box('.pitch').bottom &&
+        camera.bottom < artwork.bottom &&
+        artwork.bottom < box('.cover').bottom &&
+        document.body.scrollWidth === innerWidth
+      )
+    })
+    assert.ok(
+      fits,
+      'Camera and tripod must fit inside the hero at ' + width + 'px',
+    )
+  }
+  await p.setViewportSize({ width: 1200, height: 930 })
   await click('Watch demo')
   await p.getByRole('dialog').getByText('alpine-lakes.mp4').waitFor()
   await click('Pause')
