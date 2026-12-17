@@ -287,12 +287,16 @@ function Studio({ name }: { name: string }) {
                   demo={accounts.mode === 'demo'}
                   account={accounts.accounts.find((a) => a.provider === p)}
                   job={jobs.find((j) => j.post === id && j.provider === p)}
-                  submit={(fn) =>
+                  submit={(fn, skipSave) =>
                     run(async () => {
-                      await save()
+                      if (!skipSave) await save()
                       await fn()
                       await reload()
-                      say('Destination submitted.')
+                      say(
+                        skipSave
+                          ? 'Schedule canceled.'
+                          : 'Destination submitted.',
+                      )
                     })
                   }
                 />

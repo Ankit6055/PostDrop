@@ -29,6 +29,13 @@
       "when": 1797509432678,
       "tag": "0003_optimal_arachne",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797509556920,
+      "tag": "0004_mean_silverclaw",
+      "breakpoints": true
     }
   ]
 }

@@ -112,3 +112,13 @@ a designated Reel and a private, explicitly classified YouTube video separately.
 Verify resulting URLs, processing, Shorts placement, and lost-response recovery.
 See [YouTube resumable uploads](https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol)
 and [Shorts eligibility](https://support.google.com/youtube/answer/15424877).
+
+### 5. Scheduling
+Build, typecheck and 10 tests passed locally. Wrangler ran real local Workflow
+instances against demo providers with no browser, including two different UTC
+start times, rescheduling past the old wake, cancellation and rejection after
+claim. A fixture simulated a failed dispatch and recovery using the same ID.
+Verify hosted cron delivery and real timing separately. Every five minutes
+the recovery handler scans unacknowledged schedules. Each instance is keyed by
+job and version. Time means when publishing starts. Saving a draft alone never
+changes a confirmed schedule. Use Update schedule to replace its snapshot.

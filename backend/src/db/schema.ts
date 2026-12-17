@@ -82,6 +82,7 @@ export const jobs = sqliteTable(
     version: integer().notNull().default(1),
     due: integer().notNull(),
     started: integer(),
+    dispatched: integer(),
     tries: integer().notNull().default(0),
   },
   (t) => [

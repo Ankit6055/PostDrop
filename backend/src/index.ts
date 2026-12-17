@@ -83,4 +83,10 @@ import { accountRoutes } from './accounts'
 accountRoutes(app)
 import { jobRoutes } from './jobs'
 jobRoutes(app)
-export default app
+import { recover } from './dispatch'
+export { PublishWorkflow } from './workflow'
+export default {
+  fetch: app.fetch,
+  scheduled: async (_event: ScheduledController, e: CloudflareBindings) =>
+    recover(e),
+}

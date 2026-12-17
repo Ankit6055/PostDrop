@@ -25,5 +25,7 @@
   "observability": {
     "enabled": true
   },
-  "r2_buckets": [{"binding":"MEDIA","bucket_name":"postdrop-private"}]
+  "workflows":[{"name":"postdrop-publish","binding":"PUBLISH","class_name":"PublishWorkflow"}],
+  "triggers":{"crons":["*/5 * * * *"]},
+  "r2_buckets" : [{"binding":"MEDIA","bucket_name":"postdrop-private"}]
 }

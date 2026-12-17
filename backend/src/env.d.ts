@@ -17,3 +17,6 @@ interface CloudflareBindings {
 interface CloudflareBindings {
   ALLOW_PUBLISH?: string
 }
+interface CloudflareBindings {
+  PUBLISH: Workflow<{ id: string; version: number; due: number }>
+}

@@ -1,3 +1,4 @@
+import { start } from './dispatch'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './index'
@@ -56,7 +57,7 @@ export async function tick(e: Env, id: string, version: number) {
         ? revoked
         : { status: j.status }
   }
-  if (j.tries >= 600 && ['processing', 'uploading'].includes(result.status))
+  if (j.tries >= 480 && ['processing', 'uploading'].includes(result.status))
     result = uncertain
   await e.DB.prepare(
     'UPDATE publish_jobs SET status=?,reason=?,link=?,remote=coalesce(?,remote),tries=tries+1,updated=? WHERE id=? AND version=? AND status=?',
@@ -73,13 +74,6 @@ export async function tick(e: Env, id: string, version: number) {
     )
     .run()
   return ['processing', 'uploading'].includes(result.status)
-}
-async function start(e: Env, id: string, version: number) {
-  if (!(await claim(e, id, version))) return
-  while (await tick(e, id, version))
-    await new Promise((resolve) =>
-      setTimeout(resolve, mode(e) === 'demo' ? 200 : 5000),
-    )
 }
 export async function validate(
   e: Env,
@@ -144,6 +138,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
       provider: p,
       external,
       snapshot,
+      due,
     } = await input(
       c,
       z.object({
@@ -152,6 +147,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
         external: z.string(),
         confirm: z.literal(true),
         snapshot: draft,
+        due: z.int().positive().max(8640000000000000).optional(),
       }),
     )
     const owner = c.var.user.id,
@@ -164,6 +160,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     )
     const id = crypto.randomUUID(),
       now = Date.now()
+    check(!due || due > now, 'Choose a future start time')
     const r = await e.DB.prepare(
       `INSERT INTO publish_jobs(id,owner,post,provider,mode,asset,external,label,metadata,status,due,updated)
  VALUES(?,?,?,?,?,?,?,?,?,'scheduled',?,?) ON CONFLICT(post,provider,mode) DO NOTHING`,
@@ -178,16 +175,80 @@ export function jobRoutes(app: Hono<AppEnv>) {
         external,
         account.label,
         raw,
-        now,
+        due ?? now,
         now,
       )
       .run()
-    if (r.meta.changes) c.executionCtx.waitUntil(start(e, id, 1))
+    if (r.meta.changes) c.executionCtx.waitUntil(start(e, id, 1, due ?? now))
     const job = await e.DB.prepare(
       'SELECT id FROM publish_jobs WHERE post=? AND provider=? AND owner=? AND mode=?',
     )
       .bind(post, p, owner, mode(e))
       .first()
     return c.json(job)
+  })
+
+  app.patch('/api/jobs/:id', async (c) => {
+    const { version, action, due, snapshot } = await input(
+      c,
+      z.object({
+        version: z.int().positive(),
+        action: z.enum(['cancel', 'edit']),
+        due: z.int().positive().max(8640000000000000).optional(),
+        snapshot: draft.optional(),
+      }),
+    )
+    const e = c.env,
+      owner = c.var.user.id,
+      id = c.req.param('id')
+    const job = await e.DB.prepare(
+      'SELECT * FROM publish_jobs WHERE id=? AND owner=? AND mode=?',
+    )
+      .bind(id, owner, mode(e))
+      .first<Job>()
+    check(job, 'Job not found', 404)
+    const cancel = action === 'cancel'
+    let raw = job.metadata,
+      media = job.asset
+    const time = due ?? Date.now()
+    if (!cancel) {
+      check(!due || due > Date.now(), 'Choose a future start time')
+      const next = await validate(
+        e,
+        owner,
+        job.post,
+        provider.parse(job.provider),
+        job.external,
+      )
+      check(
+        JSON.stringify(snapshot) === next.raw,
+        'Draft changed. Reopen and confirm again.',
+        409,
+      )
+      raw = next.raw
+      media = next.a.id
+    }
+    const r = await e.DB.prepare(
+      `UPDATE publish_jobs SET status=?,asset=?,metadata=?,due=?,version=version+1,updated=?,dispatched=NULL
+ WHERE id=? AND owner=? AND version=? AND status='scheduled'`,
+    )
+      .bind(
+        cancel ? 'canceled' : 'scheduled',
+        media,
+        raw,
+        cancel ? job.due : time,
+        Date.now(),
+        id,
+        owner,
+        version,
+      )
+      .run()
+    check(
+      r.meta.changes,
+      'Job changed or publishing has started. Refresh.',
+      409,
+    )
+    if (!cancel) c.executionCtx.waitUntil(start(e, id, version + 1, time))
+    return c.json({ ok: true })
   })
 }
