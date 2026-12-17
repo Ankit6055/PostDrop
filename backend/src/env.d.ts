@@ -14,3 +14,6 @@ interface CloudflareBindings {
   YT_CLIENT_ID?: string
   YT_CLIENT_SECRET?: string
 }
+interface CloudflareBindings {
+  ALLOW_PUBLISH?: string
+}

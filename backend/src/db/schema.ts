@@ -59,3 +59,33 @@ export const grants = sqliteTable('oauth_grants', {
   session: text().notNull(),
   stage: text().notNull(),
 })
+export const jobs = sqliteTable(
+  'publish_jobs',
+  {
+    ...owned(),
+    post: text()
+      .notNull()
+      .references(() => posts.id),
+    asset: text()
+      .notNull()
+      .references(() => assets.id),
+    provider: text().notNull(),
+    mode: text().notNull(),
+    external: text().notNull(),
+    label: text().notNull(),
+    metadata: text().notNull(),
+    status: text().notNull(),
+    checkpoint: text().notNull().default('{}'),
+    reason: text(),
+    link: text(),
+    remote: text(),
+    version: integer().notNull().default(1),
+    due: integer().notNull(),
+    started: integer(),
+    tries: integer().notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex('destination').on(t.post, t.provider, t.mode),
+    index('due_jobs').on(t.status, t.due),
+  ],
+)

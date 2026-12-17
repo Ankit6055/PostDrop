@@ -1,3 +1,5 @@
+import { Delivery, type Job } from './delivery'
+import { platforms } from './accounts'
 import { Connections, type Accounts } from './accounts'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect } from 'react'
@@ -27,6 +29,14 @@ export type Post = { id: string; name: string; draft: Draft; updated: number }
 function Studio({ name }: { name: string }) {
   const [accounts, update] = useState<Accounts>()
   const refresh = async () => update(await api('/accounts'))
+  const [jobs, setJobs] = useState<Job[]>([])
+  const reload = async () => setJobs(await api('/jobs'))
+  useEffect(() => {
+    const check = () => reload().catch((e) => say(e.message))
+    check()
+    const timer = setInterval(check, 5000)
+    return () => clearInterval(timer)
+  }, [])
   const [posts, setPosts] = useState<Post[]>([])
   const [id, setId] = useState(() => crypto.randomUUID() as string)
   const [d, set] = useState(empty)
@@ -259,6 +269,34 @@ function Studio({ name }: { name: string }) {
           <button className="save" onClick={() => run(save)}>
             Save draft
           </button>
+          {accounts &&
+            video &&
+            platforms
+              .filter((p) => d[p])
+              .map((p) => (
+                <Delivery
+                  key={id + p}
+                  p={p}
+                  post={id}
+                  snapshot={{
+                    ...d,
+                    original: video.id,
+                    alternate: extra?.id ?? null,
+                  }}
+                  problem={((p === 'instagram' && extra) || video)[p]}
+                  demo={accounts.mode === 'demo'}
+                  account={accounts.accounts.find((a) => a.provider === p)}
+                  job={jobs.find((j) => j.post === id && j.provider === p)}
+                  submit={(fn) =>
+                    run(async () => {
+                      await save()
+                      await fn()
+                      await reload()
+                      say('Destination submitted.')
+                    })
+                  }
+                />
+              ))}
         </div>
       </fieldset>
       {message && <p role="status">{message}</p>}

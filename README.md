@@ -98,3 +98,17 @@ Unverified gates — confirm exact professional handle and owned channel with
 app testers, reject personal Instagram accounts and denied scopes, revoke and
 reconnect. Confirm Meta App Review/Advanced Access and Google consent screen,
 verification and YouTube API audit requirements before public access.
+
+### 4. Publish now
+Local build, typecheck and seven tests passed including duplicate submissions,
+per-destination validation and mocked lost responses. Jobs freeze the confirmed
+metadata, asset and provider identity. Instagram records publish intent before
+sending. YouTube encrypts its resumable session and probes before sending more.
+Unknown outcomes require manual investigation. No real upload was performed.
+
+Live publishing requires MODE=live and ALLOW_PUBLISH=true on an authorized
+test environment. Keep the switch off until specifically authorized. Confirm
+a designated Reel and a private, explicitly classified YouTube video separately.
+Verify resulting URLs, processing, Shorts placement, and lost-response recovery.
+See [YouTube resumable uploads](https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol)
+and [Shorts eligibility](https://support.google.com/youtube/answer/15424877).
