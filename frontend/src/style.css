@@ -280,26 +280,9 @@ textarea:focus {
   color: var(--accent);
   margin-bottom: 20px;
 }
-.form,
-.field {
-  display: grid;
-  gap: 18px;
-}
-.field {
-  gap: 6px;
-  font-weight: 620;
-  font-size: 0.92rem;
-}
-.field small {
-  font-weight: 450;
-}
 .envelope button {
   width: 100%;
   margin-top: 6px;
-}
-.switch {
-  margin: 24px 0;
-  font-size: 0.95rem;
 }
 .details {
   margin: 20px 0;

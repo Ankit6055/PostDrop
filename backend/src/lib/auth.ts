@@ -14,9 +14,15 @@ export const parseOrigins = (value: string | undefined) =>
 export function createAuth(
   env: Pick<
     CloudflareBindings,
-    'DB' | 'BETTER_AUTH_URL' | 'BETTER_AUTH_SECRET' | 'TRUSTED_ORIGINS'
+    | 'DB'
+    | 'BETTER_AUTH_URL'
+    | 'BETTER_AUTH_SECRET'
+    | 'TRUSTED_ORIGINS'
+    | 'GOOGLE_CLIENT_ID'
+    | 'GOOGLE_CLIENT_SECRET'
   >,
 ) {
+  const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret } = env
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
@@ -24,9 +30,15 @@ export function createAuth(
       provider: 'sqlite',
       schema,
     }),
-    emailAndPassword: {
-      enabled: true,
-    },
+    // Google is the only way to sign in. Without credentials Better Auth
+    // answers PROVIDER_NOT_FOUND, which the sign-in page explains.
+    // An old password account with an unverified email is never linked to a
+    // Google login implicitly, since anyone could have registered that email.
+    socialProviders:
+      clientId && clientSecret
+        ? { google: { clientId, clientSecret, prompt: 'select_account' } }
+        : {},
+    account: { encryptOAuthTokens: true },
     trustedOrigins: parseOrigins(env.TRUSTED_ORIGINS),
     advanced: {
       // Workers don't set X-Forwarded-For; without this, rate limiting would

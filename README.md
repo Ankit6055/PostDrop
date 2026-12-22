@@ -33,7 +33,7 @@ Frontend code should call the API with relative URLs (`fetch('/api/me')`).
 ```sh
 # terminal 1 — API on :8787
 cd backend
-cp -n .dev.vars.example .dev.vars        # set BETTER_AUTH_SECRET (openssl rand -base64 32)
+cp -n .dev.vars.example .dev.vars        # set BETTER_AUTH_SECRET and the GOOGLE_* sign-in credentials
 pnpm install
 pnpm db:migrate:local
 pnpm dev
@@ -48,8 +48,8 @@ pnpm dev
 
 Use Node 24, pnpm, ffmpeg and Chrome. Start both servers with `MODE=demo`,
 `LOCAL_UPLOAD=true`, a local auth secret and the localhost origins from
-`backend/.dev.vars.example`. Never overwrite an existing secret. No social
-credentials are needed. Open http://localhost:5173 and create a local user.
+`backend/.dev.vars.example`. Never overwrite an existing secret. No publishing
+credentials are needed. Open http://localhost:5173 and sign in with Google.
 Connect each sample identity, upload an MP4, set YouTube visibility and audience,
 then save. Simulate a failure for Instagram and submit both destinations.
 Retry Instagram and compare the other destination's history before and after.
@@ -60,7 +60,8 @@ Retry Instagram and compare the other destination's history before and after.
 ```
 
 These tests create disposable local records and media. Backend tests use
-127.0.0.1:8787. Frontend tests drive Chrome via Vite on localhost:5173.
+127.0.0.1:8787 and write sessions straight into its local D1, so they need no
+Google credentials. Set `D1_STATE` if Wrangler runs with `--persist-to`. Frontend tests drive Chrome via Vite on localhost:5173.
 Demo identities and jobs have a separate mode in D1. A demo job never calls a
 provider. Use an isolated database and bucket for any future live test.
 
@@ -80,7 +81,9 @@ pnpm run deploy              # vite build + wrangler deploy
 Existing configuration to preserve and verify before any deployment
 
 - D1 database `postdrop` — id in `backend/wrangler.jsonc`.
-- Secret: `cd backend && npx wrangler secret put BETTER_AUTH_SECRET`.
+- Secrets: `cd backend && npx wrangler secret put <NAME>` for `BETTER_AUTH_SECRET`,
+  `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The Google OAuth client needs the redirect
+  URI `{BETTER_AUTH_URL}/api/auth/callback/google`.
 - `BETTER_AUTH_URL` / `TRUSTED_ORIGINS` are `vars` in `backend/wrangler.jsonc`.
   If you add a custom domain to `postdrop-web`, update both and redeploy the backend.
 
@@ -90,11 +93,12 @@ or `npx wrangler tail postdrop-api`.
 ## V1 verification log
 
 Work starts from the Better Auth branch at 0540d3e. Keep the existing migration,
-database and auth secret. No account linking or Google app login is enabled.
+database and auth secret. Google is the only sign-in method since 2026-12-23. Older
+password accounts have unverified emails and are not linked automatically.
 
 ### 1. Sessions
 Run the two local servers above, then run `pnpm test` in backend. Tests create
-disposable accounts in **local** D1. Check sign-up, reload and sign-out in the UI.
+disposable accounts in **local** D1. Check Google sign-in, reload and sign-out in the UI.
 The API denies unauthenticated application routes, scopes profile edits to the
 session owner and checks mutation origins. The session token stays out of /api/me.
 
@@ -187,7 +191,7 @@ deletion in R2 have not been exercised.
 
 | Area | Passed locally | Still required |
 | --- | --- | --- |
-| Identity | Better Auth email/password with local D1, mock professional and channel identities | No real Instagram or YouTube account type has passed. Verify Creator/Business tester and owned YouTube channel, revocation and consent. |
+| Identity | Better Auth Google sign-in against a mocked Google, sessions with local D1, mock professional and channel identities | No real Instagram or YouTube account type has passed. Verify Creator/Business tester and owned YouTube channel, revocation and consent. |
 | Video | Generated 180×320 H.264 MP4 clips of 2 and 4 seconds and a padded two-part file just over 16 MiB | Direct signed R2 PUT and GET, CORS, expiry, realistic 2–3 GB benchmark, MOV and HEVC exports |
 | Delivery | Local Workflows, fixture OAuth and HTTP responses, offline URL signatures, mock replay and independent retry | Explicit permission for a designated Instagram test and a private YouTube test, real links, Shorts placement, revoked grants, lost responses and two scheduled times with browsers closed |
 | Hosting | Both Workers deployed and hosted demo verified above | Hosted cross-user isolation, missed dispatch, cleanup, quotas and workflow timing |

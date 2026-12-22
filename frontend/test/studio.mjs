@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createUser, signIn } from '../../backend/test/identity.mjs'
 const buffer = execFileSync('ffmpeg', [
   '-loglevel',
   'error',
@@ -25,6 +26,17 @@ const errors = []
 p.on('pageerror', (e) => errors.push(e.message))
 const click = async (name) =>
   p.getByRole('button', { name, exact: true }).click()
+// Stand in for Google: its redirect back leaves a session cookie.
+const user = createUser('Test Studio')
+async function google() {
+  await p.route('**/api/auth/sign-in/social', async (route) => {
+    assert.equal(route.request().postDataJSON().provider, 'google')
+    const url = 'http://localhost:5173/'
+    await p.context().addCookies([{ ...signIn(user), url }])
+    await route.fulfill({ json: { url, redirect: true } })
+  })
+  await click('Continue with Google')
+}
 try {
   await p.goto('http://localhost:5173')
   await p.getByRole('heading', { name: /One upload/ }).waitFor()
@@ -89,12 +101,9 @@ try {
   await p.getByText(/The demo uses sample/).waitFor()
   await p.setViewportSize({ width: 1200, height: 930 })
   await click('Get started')
-  await p.getByLabel('Name').fill('Test Studio')
-  const email = crypto.randomUUID() + '@example.org',
-    password = crypto.randomUUID()
-  await p.getByLabel('Email').fill(email)
-  await p.locator('[name=password]').fill(password)
-  await click('Create account')
+  await p.getByRole('heading', { name: 'Sign in' }).waitFor()
+  assert.equal(await p.locator('[name=password]').count(), 0)
+  await google()
   await p.getByText('Composer', { exact: true }).waitFor()
   await p.getByText(/Demo — no live publishing/).waitFor()
   const file = {
@@ -187,9 +196,7 @@ try {
   await click('Test Studio · Account')
   await click('Sign out')
   await p.getByRole('heading', { name: 'Sign in' }).waitFor()
-  await p.getByLabel('Email').fill(email)
-  await p.locator('[name=password]').fill(password)
-  await click('Sign in')
+  await google()
   await p.getByText('Composer', { exact: true }).waitFor()
   await p.locator('.record .published').nth(1).waitFor()
   assert.deepEqual(errors, [])

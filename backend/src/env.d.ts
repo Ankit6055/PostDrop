@@ -1,5 +1,7 @@
 // Live secrets are intentionally absent from Wrangler's local type generation.
 interface CloudflareBindings {
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
   R2_ACCOUNT_ID?: string
   R2_ACCESS_KEY_ID?: string
   R2_SECRET_ACCESS_KEY?: string

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createUser, signIn } from './identity.mjs'
 
 export async function request(
   path,
@@ -14,21 +15,13 @@ export async function request(
     body: JSON.stringify(body),
   })
 }
+const cookieFor = (id) => {
+  const { name, value } = signIn(id)
+  return name + '=' + value
+}
 export async function creator() {
-  const credentials = {
-    email: crypto.randomUUID() + '@example.org',
-    password: crypto.randomUUID(),
-  }
-  const res = await request('/auth/sign-up/email', '', {
-    name: 'Creator',
-    ...credentials,
-  })
-  assert.equal(res.status, 200)
-  return {
-    credentials,
-    id: (await res.json()).user.id,
-    cookie: res.headers.get('set-cookie').split(';')[0],
-  }
+  const id = createUser()
+  return { id, cookie: cookieFor(id) }
 }
 test('login, reload, owner checks, origin, logout and replay', async () => {
   const a = await creator(),
@@ -58,9 +51,19 @@ test('login, reload, owner checks, origin, logout and replay', async () => {
   )
   assert.equal((await request('/auth/sign-out', a.cookie, {})).status, 200)
   assert.equal((await request('/me', a.cookie)).status, 401)
-  const login = await request('/auth/sign-in/email', '', a.credentials)
-  assert.equal(login.status, 200)
-  const cookie = login.headers.get('set-cookie').split(';')[0]
+  const cookie = cookieFor(a.id)
   for (let i = 0; i < 2; i++)
     assert.equal((await (await request('/me', cookie)).json()).user.id, a.id)
+})
+test('email and password sign-in is gone', async () => {
+  const body = {
+    name: 'x',
+    email: crypto.randomUUID() + '@example.org',
+    password: crypto.randomUUID(),
+  }
+  for (const path of ['/auth/sign-up/email', '/auth/sign-in/email']) {
+    const res = await request(path, '', body)
+    assert.ok(res.status >= 400 && res.status < 500)
+    assert.equal(res.headers.get('set-cookie'), null)
+  }
 })

@@ -4,24 +4,25 @@ import { mountLanding } from './landing'
 import { authClient } from './lib/auth-client.ts'
 
 import { mountStudio } from './studio'
-type Mode = 'sign-in' | 'sign-up'
 type User = { name: string; email: string; createdAt: Date | string }
+
+// The auth client rejects when the network drops.
+const offline = () => ({
+  error: {
+    message: 'Can’t reach PostDrop. Check your connection, then try again.',
+  },
+})
 
 const app = document.querySelector<HTMLElement>('#app')!
 
 const wordmark = `<a class="brand" href="/"><img src="/favicon.svg" alt="" width="36" height="36">PostDrop</a>`
 
-// Known Better Auth error codes, rewritten to say what happened and what to do.
+// Error codes from Better Auth, in responses or in ?error= after Google returns.
 const errorMessages: Record<string, string> = {
-  INVALID_EMAIL_OR_PASSWORD:
-    'That email and password don’t match an account. Check them and try again.',
-  USER_ALREADY_EXISTS:
-    'An account with this email already exists. Sign in instead.',
-  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
-    'An account with this email already exists. Sign in instead.',
-  PASSWORD_TOO_SHORT: 'Use a password with at least 8 characters.',
-  PASSWORD_TOO_LONG: 'Use a password with at most 128 characters.',
-  INVALID_EMAIL: 'Enter a valid email address, like name@example.com.',
+  PROVIDER_NOT_FOUND: 'Google sign-in isn’t available yet. Try again later.',
+  access_denied: 'Google sign-in was canceled. Try again when you’re ready.',
+  account_not_linked:
+    'This email belongs to an older PostDrop account that can’t use Google sign-in yet.',
 }
 
 function describeError(error: {
@@ -37,108 +38,50 @@ function describeError(error: {
   )
 }
 
-function renderAuth(mode: Mode, prefillEmail = '') {
-  if (location.pathname !== '/' + mode)
-    history.replaceState(null, '', '/' + mode)
-  const isSignUp = mode === 'sign-up'
+const googleLogo = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`
+
+function renderAuth() {
+  const failure = new URLSearchParams(location.search).get('error')
+  if (location.pathname + location.search !== '/sign-in')
+    history.replaceState(null, '', '/sign-in')
 
   app.innerHTML = `
     <section class="shell">
       ${wordmark}
       <div class="envelope">
-        <h1>${isSignUp ? 'Create your account' : 'Sign in'}</h1>
-        <p class="lede">${isSignUp ? 'Start planning your Reels and Shorts.' : 'Pick up where you left off in your studio.'}</p>
-        <form class="form"  novalidate>
-          ${
-            isSignUp
-              ? `<label class="field">
-                   <span>Name</span>
-                   <input name="name" type="text" autocomplete="name" required />
-                 </label>`
-              : ''
-          }
-          <label class="field">
-            <span>Email</span>
-            <input name="email" type="email" autocomplete="email" inputmode="email" required />
-          </label>
-          <label class="field">
-            <span>Password</span>
-            <input
-              name="password"
-              type="password"
-              autocomplete="${isSignUp ? 'new-password' : 'current-password'}"
-              minlength="8"
-              required
-            />
-            ${isSignUp ? '<small>At least 8 characters.</small>' : ''}
-          </label>
-          <p class="error" role="alert" hidden></p>
-          <button class="primary" type="submit">${isSignUp ? 'Create account' : 'Sign in'}</button>
-        </form>
+        <h1>Sign in</h1>
+        <p class="lede">Plan your Reels and Shorts. If you’re new here, this creates your account.</p>
+        <p class="error" role="alert" hidden></p>
+        <button class="secondary" type="button">${googleLogo}<span>Continue with Google</span></button>
       </div>
-      <p class="switch">
-        ${isSignUp ? 'Already have an account?' : 'New to PostDrop?'}
-        <button class="link" type="button">${isSignUp ? 'Sign in' : 'Create an account'}</button>
-      </p>
     </section>
   `
 
-  const form = app.querySelector<HTMLFormElement>('form')!
-  const errorEl = form.querySelector<HTMLParagraphElement>('.error')!
-  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
-  const emailInput = form.querySelector<HTMLInputElement>(
-    'input[name="email"]',
-  )!
-
-  emailInput.value = prefillEmail
-  ;(isSignUp
-    ? form.querySelector<HTMLInputElement>('input[name="name"]')!
-    : emailInput
-  ).focus()
-
-  app
-    .querySelector<HTMLButtonElement>('.switch .link')!
-    .addEventListener('click', () => {
-      renderAuth(isSignUp ? 'sign-in' : 'sign-up', emailInput.value)
-    })
-
+  const errorEl = app.querySelector<HTMLParagraphElement>('.error')!
+  const button = app.querySelector<HTMLButtonElement>('.secondary')!
+  const label = button.querySelector('span')!
   const showError = (message: string) => {
     errorEl.textContent = message
     errorEl.hidden = false
   }
+  if (failure) showError(describeError({ code: failure }))
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault()
+  button.addEventListener('click', async () => {
     errorEl.hidden = true
-
-    const data = new FormData(form)
-    const name = String(data.get('name') ?? '').trim()
-    const email = String(data.get('email') ?? '').trim()
-    const password = String(data.get('password') ?? '')
-
-    if (isSignUp && !name) return showError('Enter your name.')
-    if (!email) return showError('Enter your email address.')
-    if (!password) return showError('Enter your password.')
-    if (isSignUp && password.length < 8)
-      return showError(errorMessages.PASSWORD_TOO_SHORT)
-
-    submit.disabled = true
-    submit.textContent = isSignUp ? 'Creating account…' : 'Signing in…'
-
-    const { error } = isSignUp
-      ? await authClient.signUp.email({ name, email, password })
-      : await authClient.signIn.email({ email, password })
-
-    if (error) {
-      submit.disabled = false
-      submit.textContent = isSignUp ? 'Create account' : 'Sign in'
-      showError(describeError(error))
-      return
-    }
-
-    localStorage.setItem('postdrop-session', crypto.randomUUID())
-    history.replaceState(null, '', '/')
-    await route()
+    button.disabled = true
+    label.textContent = 'Opening Google…'
+    // On success the client navigates to Google, which returns to '/'.
+    const { error } = await authClient.signIn
+      .social({
+        provider: 'google',
+        callbackURL: '/',
+        errorCallbackURL: '/sign-in',
+      })
+      .catch(offline)
+    if (!error) return sessionStorage.setItem('postdrop-signing-in', '1')
+    button.disabled = false
+    label.textContent = 'Continue with Google'
+    showError(describeError(error))
   })
 }
 
@@ -173,7 +116,7 @@ function renderAccount(user: User) {
   button.addEventListener('click', async () => {
     button.disabled = true
     button.textContent = 'Signing out…'
-    const { error } = await authClient.signOut()
+    const { error } = await authClient.signOut().catch(offline)
     if (error) {
       button.disabled = false
       button.textContent = 'Sign out'
@@ -182,7 +125,7 @@ function renderAccount(user: User) {
       return
     }
     localStorage.setItem('postdrop-session', crypto.randomUUID())
-    renderAuth('sign-in')
+    renderAuth()
   })
 }
 
@@ -209,12 +152,17 @@ async function route() {
   if (error)
     return location.pathname === '/' ? mountLanding(app) : renderUnavailable()
   if (data?.user) {
+    if (sessionStorage.getItem('postdrop-signing-in')) {
+      sessionStorage.removeItem('postdrop-signing-in')
+      // Tell other tabs that the session changed.
+      localStorage.setItem('postdrop-session', crypto.randomUUID())
+    }
     if (location.hash === '#account') return renderAccount(data.user)
     if (location.pathname !== '/') history.replaceState(null, '', '/')
     return mountStudio(app, data.user.name)
   }
   if (location.pathname === '/sign-in' || location.pathname === '/sign-up')
-    return renderAuth(location.pathname.slice(1) as Mode)
+    return renderAuth()
   mountLanding(app)
 }
 

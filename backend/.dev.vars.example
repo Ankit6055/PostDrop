@@ -10,6 +10,12 @@ BETTER_AUTH_URL=http://localhost:5173
 # Comma-separated frontend origins allowed for CORS + Better Auth CSRF checks.
 TRUSTED_ORIGINS=http://localhost:5173
 
+# Google sign-in. Create a Web OAuth client with the redirect URI
+# {BETTER_AUTH_URL}/api/auth/callback/google
+# Separate from YT_CLIENT_ID below, which connects a channel for publishing.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
 # Only for local Wrangler. Omit for real private R2.
 LOCAL_UPLOAD=true
 # R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY sign direct part PUTs.

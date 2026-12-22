@@ -39,7 +39,7 @@ app.use('/api/*', (c, next) =>
   })(c, next),
 )
 
-// Better Auth handles everything under /api/auth/* (sign-up, sign-in, sign-out, get-session, ...).
+// Better Auth handles everything under /api/auth/* (Google sign-in and callback, sign-out, get-session, ...).
 // Registered before the session middleware so auth requests skip the extra lookup.
 app.on(['GET', 'POST'], '/api/auth/*', (c) => getAuth(c.env).handler(c.req.raw))
 
