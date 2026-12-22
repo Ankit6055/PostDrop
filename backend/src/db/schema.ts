@@ -53,7 +53,12 @@ const identity = () => ({
 })
 export const connections = sqliteTable(
   'connected_accounts',
-  { ...identity(), problem: text() },
+  {
+    ...identity(),
+    problem: text(),
+    // Last time the provider confirmed this account.
+    checked: integer(),
+  },
   (t) => [uniqueIndex('single_account').on(t.owner, t.mode, t.provider)],
 )
 export const grants = sqliteTable('oauth_grants', {
@@ -86,6 +91,8 @@ export const jobs = sqliteTable(
     started: integer(),
     dispatched: integer(),
     tries: integer().notNull().default(0),
+    // When the job's account stopped being connected.
+    detached: integer(),
   },
   (t) => [
     uniqueIndex('destination').on(t.post, t.provider, t.mode),

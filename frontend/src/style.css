@@ -284,6 +284,21 @@ textarea:focus {
   width: 100%;
   margin-top: 6px;
 }
+.envelope .remove {
+  margin-top: 18px;
+  color: var(--danger);
+  font-size: 0.92rem;
+}
+.shell .review {
+  text-align: left;
+}
+.shell .review label {
+  display: block;
+  margin-top: 18px;
+}
+.shell .review input {
+  margin-top: 8px;
+}
 .details {
   margin: 20px 0;
 }

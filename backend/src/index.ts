@@ -11,6 +11,8 @@ import { mediaRoutes } from './media'
 import { accountRoutes } from './accounts'
 import { jobRoutes } from './jobs'
 import { recover } from './dispatch'
+import { retain } from './retention'
+import { removeUser } from './remove'
 
 export type AppEnv = {
   Bindings: CloudflareBindings
@@ -85,6 +87,13 @@ app.patch('/api/users/:id', async (c) => {
   return c.json({ name: name.trim() })
 })
 
+app.delete('/api/users/:id', async (c) => {
+  if (c.req.param('id') !== c.var.user.id)
+    return c.json({ error: 'Not found' }, 404)
+  await removeUser(c.env, c.var.user.id)
+  return c.json({ ok: true })
+})
+
 mediaRoutes(app)
 accountRoutes(app)
 jobRoutes(app)
@@ -94,5 +103,6 @@ export default {
   scheduled: async (_event: ScheduledController, e: CloudflareBindings) => {
     await recover(e)
     await cleanup(e)
+    await retain(e)
   },
 }

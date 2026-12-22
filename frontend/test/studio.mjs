@@ -209,6 +209,26 @@ try {
   await google()
   await p.getByText('Composer', { exact: true }).waitFor()
   await p.locator('.record .published').nth(1).waitFor()
+  await click('Test Studio · Account')
+  await click('Delete account')
+  const remove = p.getByRole('dialog')
+  const confirm = remove.getByRole('button', { name: 'Delete account' })
+  assert.equal(await confirm.isEnabled(), false)
+  await click('Keep account')
+  await click('Delete account')
+  await remove.getByRole('textbox').fill('delete')
+  assert.equal(
+    await p.evaluate(() => document.body.scrollWidth - innerWidth),
+    0,
+  )
+  if (process.env.SCREENSHOT_DELETE)
+    await p.screenshot({ path: process.env.SCREENSHOT_DELETE })
+  await confirm.click()
+  await p.getByRole('heading', { name: /One upload/ }).waitFor()
+  assert.equal(
+    await p.evaluate(() => fetch('/api/me').then((r) => r.status)),
+    401,
+  )
   assert.deepEqual(errors, [])
   console.log(
     'Chrome demo passed, including interrupted multipart resume and retry',

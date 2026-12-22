@@ -4,7 +4,8 @@ import { mountLanding } from './landing'
 import { authClient } from './lib/auth-client.ts'
 
 import { mountStudio } from './studio'
-type User = { name: string; email: string; createdAt: Date | string }
+import { api } from './api'
+type User = { id: string; name: string; email: string; createdAt: Date | string }
 
 // The auth client rejects when the network drops.
 const offline = () => ({
@@ -97,7 +98,21 @@ function renderAccount(user: User) {
         </dl>
         <p class="error" role="alert" hidden></p>
         <button class="secondary" type="button">Sign out</button>
+        <button class="remove" type="button">Delete account</button>
       </div>
+      <dialog class="review" aria-label="Delete account">
+        <h2>Delete your account?</h2>
+        <p>This permanently deletes your PostDrop account, drafts, videos, connected accounts and publishing history. Scheduled posts will not go out.</p>
+        <p>Anything already published stays on Instagram and YouTube.</p>
+        <label>Type <b>delete</b> to confirm
+          <input name="confirm" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+        <p class="error" role="alert" hidden></p>
+        <div class="bar">
+          <button class="secondary" type="button">Keep account</button>
+          <button class="primary" type="button" disabled>Delete account</button>
+        </div>
+      </dialog>
     </section>
   `
 
@@ -126,6 +141,38 @@ function renderAccount(user: User) {
     }
     localStorage.setItem('postdrop-session', crypto.randomUUID())
     renderAuth()
+  })
+
+  const dialog = app.querySelector('dialog')!
+  const confirm = dialog.querySelector('input')!
+  const remove = dialog.querySelector<HTMLButtonElement>('.primary')!
+  const problem = dialog.querySelector<HTMLParagraphElement>('.error')!
+  const ready = () =>
+    (remove.disabled = confirm.value.trim().toLowerCase() !== 'delete')
+  app.querySelector('.remove')!.addEventListener('click', () => {
+    confirm.value = ''
+    problem.hidden = true
+    ready()
+    dialog.showModal()
+  })
+  confirm.addEventListener('input', ready)
+  dialog
+    .querySelector('.secondary')!
+    .addEventListener('click', () => dialog.close())
+  remove.addEventListener('click', async () => {
+    remove.disabled = true
+    remove.textContent = 'Deleting…'
+    problem.hidden = true
+    try {
+      await api('/users/' + user.id, undefined, 'DELETE')
+      localStorage.setItem('postdrop-session', crypto.randomUUID())
+      location.replace('/')
+    } catch (e) {
+      problem.textContent = (e as Error).message
+      problem.hidden = false
+      remove.textContent = 'Delete account'
+      ready()
+    }
   })
 }
 

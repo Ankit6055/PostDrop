@@ -1,27 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
+import { database } from './d1.mjs'
 import { createAuth } from '../src/lib/auth.ts'
 
-// The smallest D1 surface Drizzle needs, over the real migrations.
-function database() {
-  const db = new DatabaseSync(':memory:')
-  const folder = new URL('../drizzle/', import.meta.url)
-  for (const f of readdirSync(folder).sort())
-    if (f.endsWith('.sql')) db.exec(readFileSync(new URL(f, folder), 'utf8'))
-  const statement = (sql, args = []) => ({
-    bind: (...next) => statement(sql, next),
-    all: async () => ({ results: db.prepare(sql).all(...args) }),
-    run: async () => ({ meta: db.prepare(sql).run(...args) }),
-    raw: async () => {
-      const s = db.prepare(sql)
-      s.setReturnArrays(true)
-      return s.all(...args)
-    },
-  })
-  return { db, DB: { prepare: (sql) => statement(sql) } }
-}
 const origin = 'https://example.org'
 function setup(t, profile) {
   const { db, DB } = database()

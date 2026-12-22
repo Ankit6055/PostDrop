@@ -77,7 +77,7 @@ export function Dashboard({
                   <b>{j.title || post?.name || 'Video'}</b>
                   <br />
                   {j.provider === 'instagram' ? 'Instagram' : 'YouTube'} ·{' '}
-                  {j.label}
+                  {j.label || 'Disconnected account'}
                   <br />
                   <small>
                     {i ? 'Updated' : 'Start'}{' '}

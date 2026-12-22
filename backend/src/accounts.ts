@@ -82,6 +82,24 @@ async function json(url: string, init: RequestInit) {
   check(r.ok, reconnect)
   return await r.json<any>()
 }
+// Mark jobs whose account is no longer the connected one, and unmark the rest.
+export const detach = `UPDATE publish_jobs SET detached=CASE WHEN external=(SELECT external FROM connected_accounts c
+ WHERE c.owner=publish_jobs.owner AND c.provider=publish_jobs.provider AND c.mode=publish_jobs.mode) THEN NULL ELSE coalesce(detached,?) END`
+export async function channel(token: string) {
+  const list = await json(
+    'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',
+    { headers: { Authorization: 'Bearer ' + token } },
+  )
+  check(
+    list.items?.length === 1,
+    'Choose a Google identity with one YouTube channel.',
+  )
+  const { id, snippet } = list.items[0]
+  return {
+    external: String(id),
+    label: snippet.title + ' ' + (snippet.customUrl || ''),
+  }
+}
 export function professional(type: string) {
   check(
     ['BUSINESS', 'MEDIA_CREATOR', 'CREATOR'].includes(type),
@@ -140,17 +158,7 @@ export async function exchange(
     check(profile.username && external, reconnect)
     label = '@' + profile.username
   } else {
-    const list = await json(
-      'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',
-      { headers },
-    )
-    check(
-      list.items?.length === 1,
-      'Choose a Google identity with one YouTube channel.',
-    )
-    const channel = list.items[0]
-    external = channel.id
-    label = channel.snippet.title + ' ' + (channel.snippet.customUrl || '')
+    ;({ external, label } = await channel(token.access_token))
   }
   return {
     external: String(external),
@@ -295,7 +303,7 @@ export function accountRoutes(app: Hono<AppEnv>) {
         .prepare(
           `INSERT INTO connected_accounts(id,owner,provider,mode,external,label,secret,expires,updated)
  SELECT id,owner,provider,mode,external,label,secret,expires,updated FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=? AND stage='preview' AND updated>?
- ON CONFLICT(owner,mode,provider) DO UPDATE SET id=excluded.id,external=excluded.external,label=excluded.label,secret=excluded.secret,expires=excluded.expires,updated=excluded.updated,problem=NULL`,
+ ON CONFLICT(owner,mode,provider) DO UPDATE SET id=excluded.id,external=excluded.external,label=excluded.label,secret=excluded.secret,expires=excluded.expires,updated=excluded.updated,problem=NULL,checked=NULL`,
         )
         .bind(...args, Date.now() - 600000),
       db
@@ -304,6 +312,9 @@ export function accountRoutes(app: Hono<AppEnv>) {
  AND owner=? AND session=? AND mode=?`,
         )
         .bind(...args, ...args.slice(1)),
+      db
+        .prepare(detach + ' WHERE owner=? AND mode=?')
+        .bind(Date.now(), c.var.user.id, mode(c.env)),
     ])
     check(r.meta.changes, 'Connection expired. Reconnect.', 409)
     return c.json({ ok: true })
@@ -314,13 +325,16 @@ export function accountRoutes(app: Hono<AppEnv>) {
       mode(c.env),
       provider.parse(c.req.param('provider')),
     ]
-    await c.env.DB.batch(
-      ['connected_accounts', 'oauth_grants'].map((t) =>
+    await c.env.DB.batch([
+      ...['connected_accounts', 'oauth_grants'].map((t) =>
         c.env.DB.prepare(
           'DELETE FROM ' + t + ' WHERE owner=? AND mode=? AND provider=?',
         ).bind(...args),
       ),
-    )
+      c.env.DB.prepare(
+        detach + ' WHERE owner=? AND mode=? AND provider=?',
+      ).bind(Date.now(), ...args),
+    ])
     return c.json({ ok: true })
   })
 }

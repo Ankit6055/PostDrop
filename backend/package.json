@@ -10,7 +10,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
-    "test": "node --import tsx --test test/recovery.mjs test/contracts.mjs test/google.mjs test/delete.mjs"
+    "test": "node --import tsx --test test/recovery.mjs test/contracts.mjs test/google.mjs test/delete.mjs test/retention.mjs test/remove.mjs"
   },
   "dependencies": {
     "aws4fetch": "^1.0.20",

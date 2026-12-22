@@ -50,6 +50,13 @@
       "when": 1797975003927,
       "tag": "0006_draft_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797975583084,
+      "tag": "0007_data_retention",
+      "breakpoints": true
     }
   ]
 }

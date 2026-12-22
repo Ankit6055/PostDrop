@@ -201,6 +201,14 @@ R2. It is refused while a destination is scheduled, uploading or processing.
 Publishing history stays. Migration 0006 must be applied before this code is
 deployed.
 
+#### Account deletion and YouTube retention
+`DELETE /api/users/:id` erases the signed-in creator's records, sessions and R2
+objects. It is refused while a post is uploading or processing, and a failed
+attempt can be repeated. In live mode the cron refreshes each YouTube channel
+weekly, drops connections unconfirmed for 21 days, and erases channel and video
+identifiers from history 6 days after a disconnect. These rules have only run
+against a mocked YouTube. Apply migration 0007 before deploying this code.
+
 #### Release evidence and outstanding checks
 
 | Area | Passed locally | Still required |

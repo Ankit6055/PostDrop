@@ -1,0 +1,50 @@
+import { check } from './shared'
+
+type Row = { id: string; upload: string; status: string }
+// Erase everything a creator has stored. Every step can be repeated, so a
+// failed attempt is finished by trying again.
+export async function removeUser(e: CloudflareBindings, owner: string) {
+  const db = e.DB
+  const busy = `SELECT 1 FROM publish_jobs WHERE owner=? AND status IN ('uploading','processing')`
+  const guarded = (sql: string) =>
+    db.prepare(`${sql} AND NOT EXISTS(${busy})`).bind(owner, owner)
+  // One transaction, so publishing can't start halfway through.
+  const [active, assets] = await db.batch([
+    db.prepare(busy).bind(owner),
+    db
+      .prepare(
+        "SELECT id,upload,status FROM media_assets WHERE owner=? AND status!='removed'",
+      )
+      .bind(owner),
+    guarded(
+      'DELETE FROM publish_attempts WHERE job IN (SELECT id FROM publish_jobs WHERE owner=?)',
+    ),
+    guarded('DELETE FROM publish_jobs WHERE owner=?'),
+    guarded('DELETE FROM posts WHERE owner=?'),
+    guarded('DELETE FROM connected_accounts WHERE owner=?'),
+    guarded('DELETE FROM oauth_grants WHERE owner=?'),
+    guarded("UPDATE media_assets SET status='removing',updated=0 WHERE owner=?"),
+  ])
+  check(
+    !active.results.length,
+    'A post is being published. Wait for it to finish, then try again.',
+    409,
+  )
+  const rows = assets.results as Row[]
+  for (let i = 0; i < rows.length; i += 1000)
+    await e.MEDIA.delete(rows.slice(i, i + 1000).map((a) => a.id))
+  for (const a of rows)
+    if (!['ready', 'invalid'].includes(a.status))
+      // The bucket drops unfinished uploads after 7 days if this fails.
+      await e.MEDIA.resumeMultipartUpload(a.id, a.upload)
+        .abort()
+        .catch(() => {})
+  // Sessions and sign-in tokens go with the user. A video added meanwhile
+  // makes this fail instead of being left behind.
+  await db.batch([
+    db
+      .prepare("DELETE FROM media_assets WHERE owner=? AND status IN ('removing','removed')")
+      .bind(owner),
+    db.prepare('DELETE FROM user WHERE id=?').bind(owner),
+  ])
+}

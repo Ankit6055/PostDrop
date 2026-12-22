@@ -27,7 +27,7 @@ function open() {
   }
   throw Error('Run pnpm db:migrate:local first')
 }
-const db = open()
+export const db = open()
 
 export function signIn(user) {
   const token = randomUUID(),

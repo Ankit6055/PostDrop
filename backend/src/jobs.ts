@@ -222,13 +222,14 @@ export function jobRoutes(app: Hono<AppEnv>) {
   })
 
   app.patch('/api/jobs/:id', async (c) => {
-    const { version, action, due, snapshot } = await input(
+    const { version, action, due, snapshot, external } = await input(
       c,
       z.object({
         version: z.int().positive(),
         action: z.enum(['cancel', 'edit', 'retry', 'resume']),
         due: z.int().positive().max(8640000000000000).optional(),
         snapshot: draft.optional(),
+        external: z.string().optional(),
       }),
     )
     const e = c.env,
@@ -276,7 +277,8 @@ export function jobRoutes(app: Hono<AppEnv>) {
       )
     }
     let raw = job.metadata,
-      media = job.asset
+      media = job.asset,
+      target = { external: job.external, label: job.label }
     const time = due ?? Date.now()
     if (!cancel && !resume) {
       check(!due || due > Date.now(), 'Choose a future start time')
@@ -285,7 +287,8 @@ export function jobRoutes(app: Hono<AppEnv>) {
         owner,
         job.post,
         provider.parse(job.provider),
-        job.external,
+        // Erased after a long disconnect, so use the account just confirmed.
+        job.external || external || '',
       )
       check(
         JSON.stringify(snapshot) === next.raw,
@@ -294,15 +297,18 @@ export function jobRoutes(app: Hono<AppEnv>) {
       )
       raw = next.raw
       media = next.a.id
+      target = next.account
     }
     const r = await e.DB.prepare(
-      `UPDATE publish_jobs SET status=?,asset=?,metadata=?,due=?,version=version+1,updated=?,dispatched=NULL,checkpoint=?,started=NULL,reason=NULL,tries=0
+      `UPDATE publish_jobs SET status=?,asset=?,metadata=?,external=?,label=?,due=?,version=version+1,updated=?,dispatched=NULL,checkpoint=?,started=NULL,reason=NULL,tries=0
  WHERE id=? AND owner=? AND version=? AND status=? AND EXISTS(SELECT 1 FROM posts WHERE posts.id=publish_jobs.post AND deleted IS NULL)`,
     )
       .bind(
         cancel ? 'canceled' : 'scheduled',
         media,
         raw,
+        target.external,
+        target.label,
         cancel ? job.due : time,
         Date.now(),
         retry ? '{}' : job.checkpoint,
