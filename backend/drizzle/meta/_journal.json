@@ -43,6 +43,13 @@
       "when": 1797509657658,
       "tag": "0005_wealthy_purifiers",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797975003927,
+      "tag": "0006_draft_deletion",
+      "breakpoints": true
     }
   ]
 }

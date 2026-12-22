@@ -99,7 +99,7 @@ export async function validate(
   external: string,
 ) {
   const raw = await e.DB.prepare(
-    'SELECT draft FROM posts WHERE owner=? AND id=?',
+    'SELECT draft FROM posts WHERE owner=? AND id=? AND deleted IS NULL',
   )
     .bind(owner, post)
     .first<string>('draft')
@@ -149,9 +149,9 @@ export function jobRoutes(app: Hono<AppEnv>) {
     c.json(
       (
         await c.env.DB.prepare(
-          `SELECT j.id,j.post,j.provider,j.external,j.label,j.status,j.version,j.due,j.reason,j.remote,j.link,j.updated,
+          `SELECT j.id,j.post,j.provider,j.external,j.label,j.status,j.version,j.due,j.reason,j.remote,j.link,j.updated,p.deleted IS NOT NULL AS gone,
  CASE WHEN j.provider='youtube' THEN json_extract(j.metadata,'$.title') ELSE a.name END AS title
- FROM publish_jobs j JOIN media_assets a ON a.id=j.asset WHERE j.owner=? AND j.mode=? ORDER BY j.updated DESC`,
+ FROM publish_jobs j JOIN media_assets a ON a.id=j.asset JOIN posts p ON p.id=j.post WHERE j.owner=? AND j.mode=? ORDER BY j.updated DESC`,
         )
           .bind(c.var.user.id, mode(c.env))
           .all()
@@ -191,7 +191,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     check(!due || due > now, 'Choose a future start time')
     const r = await e.DB.prepare(
       `INSERT INTO publish_jobs(id,owner,post,provider,mode,asset,external,label,metadata,status,due,updated,checkpoint)
- VALUES(?,?,?,?,?,?,?,?,?,'scheduled',?,?,?) ON CONFLICT(post,provider,mode) DO NOTHING`,
+ SELECT ?,?,?,?,?,?,?,?,?,'scheduled',?,?,? WHERE EXISTS(SELECT 1 FROM posts WHERE id=? AND deleted IS NULL) ON CONFLICT(post,provider,mode) DO NOTHING`,
     )
       .bind(
         id,
@@ -208,6 +208,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
         mode(e) === 'demo' && simulateFailure
           ? '{"simulateFailure":true}'
           : '{}',
+        post,
       )
       .run()
     if (r.meta.changes) c.executionCtx.waitUntil(start(e, id, 1, due ?? now))
@@ -216,6 +217,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     )
       .bind(post, p, owner, mode(e))
       .first()
+    check(job, 'Draft not found', 404)
     return c.json(job)
   })
 
@@ -295,7 +297,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     }
     const r = await e.DB.prepare(
       `UPDATE publish_jobs SET status=?,asset=?,metadata=?,due=?,version=version+1,updated=?,dispatched=NULL,checkpoint=?,started=NULL,reason=NULL,tries=0
- WHERE id=? AND owner=? AND version=? AND status=?`,
+ WHERE id=? AND owner=? AND version=? AND status=? AND EXISTS(SELECT 1 FROM posts WHERE posts.id=publish_jobs.post AND deleted IS NULL)`,
     )
       .bind(
         cancel ? 'canceled' : 'scheduled',

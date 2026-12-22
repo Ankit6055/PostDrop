@@ -2,14 +2,17 @@
 // must only acquire ready assets. Keep job history even after deleting bytes.
 export const reserve = `UPDATE media_assets SET status='removing' WHERE id IN (
  SELECT a.id FROM media_assets a WHERE a.updated<? AND a.status!='removed'
- AND NOT EXISTS(SELECT 1 FROM posts WHERE original=a.id OR alternate=a.id)
- AND NOT EXISTS(SELECT 1 FROM publish_jobs WHERE asset=a.id AND status NOT IN ('published','canceled'))
+ AND NOT EXISTS(SELECT 1 FROM posts WHERE deleted IS NULL AND (original=a.id OR alternate=a.id))
+ AND NOT EXISTS(SELECT 1 FROM publish_jobs j JOIN posts p ON p.id=j.post WHERE j.asset=a.id AND p.deleted IS NULL AND j.status NOT IN ('published','canceled'))
  ORDER BY a.updated LIMIT 10) RETURNING id,upload`
 export async function cleanup(e: CloudflareBindings) {
-  const now = Date.now()
   await e.DB.prepare('DELETE FROM oauth_grants WHERE updated<?')
-    .bind(now - 600000)
+    .bind(Date.now() - 600000)
     .run()
+  await sweep(e)
+}
+export async function sweep(e: CloudflareBindings) {
+  const now = Date.now()
   const rows = await e.DB.prepare(reserve)
     .bind(now - 3 * 86400000)
     .all<{ id: string; upload: string }>()

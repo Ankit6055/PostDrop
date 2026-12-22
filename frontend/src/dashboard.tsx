@@ -94,13 +94,17 @@ export function Dashboard({
                   )}
                   <div>{j.reason}</div>
                 </div>
-                <button disabled={busy} onClick={() => open(j.post)}>
-                  {j.status === 'scheduled'
-                    ? 'Edit schedule'
-                    : j.status === 'failed'
-                      ? 'Review and retry'
-                      : 'Open draft'}
-                </button>
+                {j.gone ? (
+                  <small>Draft deleted</small>
+                ) : (
+                  <button disabled={busy} onClick={() => open(j.post)}>
+                    {j.status === 'scheduled'
+                      ? 'Edit schedule'
+                      : j.status === 'failed'
+                        ? 'Review and retry'
+                        : 'Open draft'}
+                  </button>
+                )}
                 <History job={j} />
               </article>
             )

@@ -37,6 +37,8 @@ export const posts = sqliteTable(
       .notNull()
       .references(() => assets.id),
     alternate: text().references(() => assets.id),
+    // Publishing history still points at a deleted draft, so the row stays.
+    deleted: integer(),
   },
   (t) => [index('post_owner').on(t.owner, t.updated)],
 )

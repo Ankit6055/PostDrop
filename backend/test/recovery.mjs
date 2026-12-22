@@ -63,15 +63,16 @@ test('disconnected at wake, require original identity before resuming', async ()
 test('cleanup reserves only abandoned assets, preserving drafts and pending jobs', () => {
   const db = new DatabaseSync(':memory:')
   db.exec(`CREATE TABLE media_assets(id,upload,updated,status);
- CREATE TABLE posts(original,alternate);CREATE TABLE publish_jobs(asset,status);
- INSERT INTO media_assets VALUES(1,'a',0,'ready'),(2,'b',0,'ready'),(3,'c',0,'ready'),(4,'d',0,'uploading'),(5,'e',200,'uploading'),(6,'f',0,'ready');
- INSERT INTO posts VALUES(1,2);INSERT INTO publish_jobs VALUES(3,'scheduled'),(6,'published');`)
+ CREATE TABLE posts(id,original,alternate,deleted);CREATE TABLE publish_jobs(asset,status,post);
+ INSERT INTO media_assets VALUES(1,'a',0,'ready'),(2,'b',0,'ready'),(3,'c',0,'ready'),(4,'d',0,'uploading'),(5,'e',200,'uploading'),(6,'f',0,'ready'),(7,'g',0,'ready'),(8,'h',0,'ready');
+ INSERT INTO posts VALUES('a',1,2,NULL),('b',7,1,5),('c',8,NULL,5),('d',NULL,NULL,NULL);
+ INSERT INTO publish_jobs VALUES(3,'scheduled','d'),(6,'published','d'),(7,'failed','b');`)
   assert.deepEqual(
     db
       .prepare(reserve)
       .all(100)
       .map((r) => r.id),
-    [4, 6],
+    [4, 6, 7, 8],
   )
   db.close()
 })

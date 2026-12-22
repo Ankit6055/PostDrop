@@ -18,6 +18,7 @@ export type Job = {
   link: string
   remote: string
   updated: number
+  gone: number
 }
 export type Snapshot = Draft & { original: string; alternate: string | null }
 export const status = (j: Job) =>

@@ -402,6 +402,23 @@ progress {
   border-radius: 15px;
   padding: 16px 20px;
 }
+.draft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.studio .draft .row {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.draft .menu {
+  flex: none;
+}
+.draft .menu:hover:enabled {
+  color: var(--danger);
+}
 .row .platform {
   width: 22px;
   height: 22px;

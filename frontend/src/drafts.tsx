@@ -1,0 +1,70 @@
+import { useRef } from 'react'
+import { FileVideo, Trash2 } from 'lucide-react'
+import { PlatformIcon } from './brand'
+import type { Post } from './studio'
+
+export function DraftRow({
+  post,
+  active,
+  busy,
+  open,
+  remove,
+}: {
+  post: Post
+  active: boolean
+  busy: boolean
+  open: () => void
+  remove: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const title = post.draft.title || post.name
+  return (
+    <div className="draft">
+      <button className="row" disabled={busy} onClick={open}>
+        <FileVideo />
+        <span>{title}</span>
+        {post.draft.instagram && <PlatformIcon name="instagram" />}
+        {post.draft.youtube && <PlatformIcon name="youtube" />}
+        <small>{new Date(post.updated).toLocaleString()}</small>
+      </button>
+      <button
+        className="menu"
+        aria-label={'Delete ' + title}
+        disabled={busy}
+        onClick={() => dialog.current?.showModal()}
+      >
+        <Trash2 />
+      </button>
+      <dialog className="review" ref={dialog} aria-label="Delete draft">
+        <b>{title}</b>
+        <h2>{active ? 'This draft is in use' : 'Delete this draft?'}</h2>
+        <p>
+          {active
+            ? 'Cancel its scheduled posts, or wait for publishing to finish. Then you can delete it.'
+            : 'This permanently deletes the draft and its video from PostDrop. Anything already published stays on Instagram and YouTube.'}
+        </p>
+        <div className="bar">
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => dialog.current?.close()}
+          >
+            {active ? 'Close' : 'Keep draft'}
+          </button>
+          {!active && (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                dialog.current?.close()
+                remove()
+              }}
+            >
+              Delete draft
+            </button>
+          )}
+        </div>
+      </dialog>
+    </div>
+  )
+}

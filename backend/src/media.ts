@@ -1,3 +1,4 @@
+import { sweep } from './cleanup'
 import { AwsClient } from 'aws4fetch'
 import { CustomSource, Input, MP4, QTFF } from 'mediabunny'
 import { z } from 'zod'
@@ -295,7 +296,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
   })
   app.get('/api/posts', async (c) => {
     const rows = await c.env.DB.prepare(
-      'SELECT p.id,p.updated,p.draft,a.name FROM posts p JOIN media_assets a ON p.original=a.id WHERE p.owner=? ORDER BY p.updated DESC',
+      'SELECT p.id,p.updated,p.draft,a.name FROM posts p JOIN media_assets a ON p.original=a.id WHERE p.owner=? AND p.deleted IS NULL ORDER BY p.updated DESC',
     )
       .bind(c.var.user.id)
       .all()
@@ -306,7 +307,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
   app.get('/api/posts/:id', async (c) => {
     const owner = c.var.user.id
     const row = await c.env.DB.prepare(
-      'SELECT draft FROM posts WHERE owner=? AND id=?',
+      'SELECT draft FROM posts WHERE owner=? AND id=? AND deleted IS NULL',
     )
       .bind(owner, c.req.param('id'))
       .first<{ draft: string }>()
@@ -333,7 +334,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       `INSERT INTO posts(id,updated,owner,draft,original,alternate)
  SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM media_assets WHERE id=? AND owner=? AND status='ready')
  AND (? IS NULL OR EXISTS(SELECT 1 FROM media_assets WHERE id=? AND owner=? AND status='ready'))
- ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,draft=excluded.draft,original=excluded.original,alternate=excluded.alternate WHERE owner=excluded.owner`,
+ ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,draft=excluded.draft,original=excluded.original,alternate=excluded.alternate WHERE owner=excluded.owner AND deleted IS NULL`,
     )
       .bind(
         id,
@@ -351,5 +352,43 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       .run()
     check(result.meta.changes, 'Draft not found', 404)
     return c.json({ id })
+  })
+  app.delete('/api/posts/:id', async (c) => {
+    const owner = c.var.user.id,
+      id = c.req.param('id'),
+      db = c.env.DB,
+      now = Date.now()
+    const [r] = await db.batch([
+      db
+        .prepare(
+          `UPDATE posts SET deleted=?,updated=?,draft='{}' WHERE id=? AND owner=? AND deleted IS NULL
+ AND NOT EXISTS(SELECT 1 FROM publish_jobs WHERE post=posts.id AND status IN ('scheduled','uploading','processing'))`,
+        )
+        .bind(now, now, id, owner),
+      // Skip the grace period. Cleanup still keeps videos another draft uses.
+      db
+        .prepare(
+          `UPDATE media_assets SET updated=0 WHERE owner=? AND EXISTS(SELECT 1 FROM posts
+ WHERE posts.id=? AND posts.owner=? AND deleted=? AND media_assets.id IN (original,alternate))`,
+        )
+        .bind(owner, id, owner, now),
+    ])
+    if (!r.meta.changes) {
+      const live = await db
+        .prepare(
+          'SELECT 1 FROM posts WHERE id=? AND owner=? AND deleted IS NULL',
+        )
+        .bind(id, owner)
+        .first()
+      check(live, 'Draft not found', 404)
+      check(
+        false,
+        'Cancel this draft’s scheduled posts, or wait for publishing to finish.',
+        409,
+      )
+    }
+    // The scheduled cleanup retries anything this misses.
+    c.executionCtx.waitUntil(sweep(c.env))
+    return c.json({ ok: true })
   })
 }

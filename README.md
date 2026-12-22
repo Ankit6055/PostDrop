@@ -195,6 +195,12 @@ workflows and overdue jobs with no progress for ten minutes. Provider error
 bodies now separate expired grants, rate limits and YouTube quota. Live
 provider behavior is still verified only against mocks.
 
+#### Draft deletion
+`DELETE /api/posts/:id` hides a draft, erases its text and removes its video from
+R2. It is refused while a destination is scheduled, uploading or processing.
+Publishing history stays. Migration 0006 must be applied before this code is
+deployed.
+
 #### Release evidence and outstanding checks
 
 | Area | Passed locally | Still required |

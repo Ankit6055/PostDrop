@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react'
 import { Dashboard } from './dashboard'
+import { DraftRow } from './drafts'
 import { Delivery, type Job } from './delivery'
 import { platforms } from './accounts'
 import { Connections, type Accounts } from './accounts'
@@ -409,18 +410,25 @@ function Studio({ name }: { name: string }) {
         <p>Save your first video above to reopen it here.</p>
       )}
       {posts.map((p) => (
-        <button
-          className="row"
+        <DraftRow
           key={p.id}
-          disabled={busy}
-          onClick={() => run(() => open(p.id))}
-        >
-          <FileVideo />
-          <span>{p.draft.title || p.name}</span>
-          {p.draft.instagram && <PlatformIcon name="instagram" />}
-          {p.draft.youtube && <PlatformIcon name="youtube" />}
-          <small>{new Date(p.updated).toLocaleString()}</small>
-        </button>
+          post={p}
+          busy={busy}
+          active={jobs.some(
+            (j) =>
+              j.post === p.id &&
+              ['scheduled', 'uploading', 'processing'].includes(j.status),
+          )}
+          open={() => run(() => open(p.id))}
+          remove={() =>
+            run(async () => {
+              await api('/posts/' + p.id, undefined, 'DELETE')
+              if (p.id === id) await open()
+              await Promise.all([load(), reload()])
+              say('Draft deleted.')
+            })
+          }
+        />
       ))}
     </div>
   )
