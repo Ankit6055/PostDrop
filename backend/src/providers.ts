@@ -29,12 +29,29 @@ const failed: Outcome = {
 }
 const processing: Outcome = { status: 'processing' }
 const uploading: Outcome = { status: 'uploading' }
-const wait = (r: Response): Outcome =>
-  r.status === 401 || r.status === 403
-    ? revoked
-    : r.status === 429 || r.status >= 500
-      ? processing
-      : failed
+const limited: Outcome = {
+  status: 'failed',
+  reason: 'YouTube upload limit reached. Retry this destination tomorrow.',
+}
+// Status codes alone are ambiguous: Instagram reports expired tokens and rate
+// limits as 400, and YouTube reports an exhausted quota as 403.
+async function wait(r: Response): Promise<Outcome> {
+  const error = (await r.json<any>().catch(() => null))?.error
+  const reasons: string[] = (error?.errors ?? []).map((x: any) => x.reason)
+  const has = (...list: string[]) => reasons.some((x) => list.includes(x))
+  if (has('quotaExceeded', 'dailyLimitExceeded', 'uploadLimitExceeded'))
+    return limited
+  if (
+    r.status === 429 ||
+    r.status >= 500 ||
+    has('rateLimitExceeded', 'userRateLimitExceeded') ||
+    [1, 2, 4, 17, 32, 613].includes(error?.code)
+  )
+    return processing
+  if (r.status === 401 || r.status === 403 || [10, 190, 200].includes(error?.code))
+    return revoked
+  return failed
+}
 const data = async (r: Response) => await r.json<any>()
 export async function advance(
   e: CloudflareBindings,
@@ -108,8 +125,8 @@ export async function advance(
       'https://www.googleapis.com/youtube/v3/videos?part=status,processingDetails&id=' +
         encodeURIComponent(cp.video),
     )
-    if (!r.ok)
-      return r.status === 401 || r.status === 403 ? revoked : processing
+    // The video exists, so anything but a lost grant means keep polling.
+    if (!r.ok) return (await wait(r)) === revoked ? revoked : processing
     const item = (await data(r)).items?.[0]
     const status = item?.status?.uploadStatus
     if (
@@ -187,7 +204,7 @@ export async function advance(
   }
   if (!r.ok)
     return [401, 403].includes(r.status)
-      ? revoked
+      ? await wait(r)
       : r.status >= 500 || r.status === 429
         ? uploading
         : uncertain

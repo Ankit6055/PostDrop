@@ -63,6 +63,7 @@ export function Delivery({
     dialog.current?.showModal()
   }
   const retry = job?.status === 'failed'
+  const canceled = job?.status === 'canceled'
   function resume() {
     if (job)
       submit(async () => {
@@ -102,7 +103,11 @@ export function Delivery({
       if (job)
         await api(
           '/jobs/' + job.id,
-          { ...body, action: retry ? 'retry' : 'edit', version: job.version },
+          {
+            ...body,
+            action: retry || canceled ? 'retry' : 'edit',
+            version: job.version,
+          },
           'PATCH',
         )
       else await api('/jobs', body)
@@ -216,7 +221,7 @@ export function Delivery({
           Resume after reconnecting
         </button>
       )}
-      {(!job || waiting || retry) && (
+      {(!job || waiting || retry || canceled) && (
         <>
           {demo && !job && (
             <label className="destination">

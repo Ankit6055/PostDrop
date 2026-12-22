@@ -1,5 +1,6 @@
 import { cleanup } from './cleanup'
 import { Hono } from 'hono'
+import { ZodError } from 'zod'
 import { cors } from 'hono/cors'
 import { user } from './db/schema'
 import { eq } from 'drizzle-orm'
@@ -23,7 +24,9 @@ const app = new Hono<AppEnv>()
 app.onError((e, c) =>
   e instanceof HTTPException
     ? c.json({ error: e.message }, e.status)
-    : c.json({ error: 'Request interrupted. Please retry.' }, 500),
+    : e instanceof ZodError
+      ? c.json({ error: 'Check your input and try again' }, 400)
+      : c.json({ error: 'Request interrupted. Please retry.' }, 500),
 )
 
 // CORS must be registered before the auth routes. Credentials require an

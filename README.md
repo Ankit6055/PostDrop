@@ -187,6 +187,14 @@ uploads that never reached D1, with a window longer than the resume period.
 The reservation query passed a SQLite fixture. Hosted cron and actual
 deletion in R2 have not been exercised.
 
+#### Review on 2026-12-23
+All backend tests and the Chrome demo passed locally after these fixes. OAuth requests used a redirect mode the Workers
+runtime rejects, so live connections could not have worked. Canceled
+destinations can be scheduled again. The recovery sweep restarts crashed
+workflows and overdue jobs with no progress for ten minutes. Provider error
+bodies now separate expired grants, rate limits and YouTube quota. Live
+provider behavior is still verified only against mocks.
+
 #### Release evidence and outstanding checks
 
 | Area | Passed locally | Still required |

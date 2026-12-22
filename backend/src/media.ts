@@ -278,6 +278,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
     c.header('Content-Type', 'video/mp4')
     c.header('X-Content-Type-Options', 'nosniff')
     if (
+      c.req.header('Range') &&
       r &&
       'offset' in r &&
       r.offset !== undefined &&

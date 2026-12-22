@@ -48,6 +48,11 @@ function Studio({ name }: { name: string }) {
     const timer = setInterval(check, 5000)
     return () => clearInterval(timer)
   }, [])
+  // A job that loses its grant also flags the account.
+  const blocked = jobs.filter((j) => j.status === 'attention').length
+  useEffect(() => {
+    if (blocked) refresh().catch((e) => say(e.message))
+  }, [blocked])
   const [posts, setPosts] = useState<Post[]>([])
   const [id, setId] = useState(() => crypto.randomUUID() as string)
   const [d, set] = useState(empty)

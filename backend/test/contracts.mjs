@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { proxyUpload, signed } from '../src/media.ts'
-import { exchange, unseal } from '../src/accounts.ts'
+import { access, exchange, seal, unseal } from '../src/accounts.ts'
 import { advance } from '../src/providers.ts'
 
 test('hosted demo uses the private binding only without signing keys, never in live mode', () => {
@@ -36,7 +36,9 @@ test('offline signing binds upload session and part, separate expiring fetch URL
 })
 test('mock consent checks granted scopes, stores encrypted credentials and exact identities', async (t) => {
   let denied = false
-  t.mock.method(globalThis, 'fetch', async (url) => {
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    // The Workers runtime throws for any other redirect mode.
+    assert.ok(['follow', 'manual'].includes(init.redirect))
     if (url.includes('api.instagram.com'))
       return Response.json({
         access_token: 'short',
@@ -147,4 +149,40 @@ test('a provider authorization failure requests reconnection without another upl
   assert.match(result.reason, /Reconnect/)
   assert.equal(calls, 1)
   assert.deepEqual(cp, {})
+})
+test('provider error bodies separate lost grants, limits and outages', async (t) => {
+  let response
+  t.mock.method(globalThis, 'fetch', async () => response)
+  const run = (provider, status, error) => {
+    response = Response.json({ error }, { status })
+    return advance(
+      env,
+      { provider, metadata: '{}', id: 'job', external: '1' },
+      a,
+      'token',
+      {},
+      async () => {},
+    )
+  }
+  assert.match((await run('instagram', 400, { code: 190 })).reason, /Reconnect/)
+  assert.equal((await run('instagram', 400, { code: 4 })).status, 'processing')
+  assert.equal((await run('instagram', 400, { code: 100 })).status, 'failed')
+  const quota = { code: 403, errors: [{ reason: 'quotaExceeded' }] }
+  assert.match((await run('youtube', 403, quota)).reason, /limit reached/)
+  assert.match((await run('youtube', 403, { code: 403 })).reason, /Reconnect/)
+})
+test('a token refresh outage is retried, only a refusal asks to reconnect', async (t) => {
+  let status = 503
+  t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status }))
+  const account = {
+    provider: 'youtube',
+    external: 'c',
+    mode: 'live',
+    expires: 0,
+    secret: await seal(env, 'youtubec', { access: 'a', refresh: 'r' }),
+  }
+  const run = () => access({ ...env, MODE: 'live' }, account)
+  await assert.rejects(run, /^(?!.*Reconnect)/)
+  status = 400
+  await assert.rejects(run, /Reconnect/)
 })

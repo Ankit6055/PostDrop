@@ -241,10 +241,23 @@ export function jobRoutes(app: Hono<AppEnv>) {
     const cancel = action === 'cancel',
       resume = action === 'resume',
       retry = action === 'retry'
-    const expected = resume ? 'attention' : retry ? 'failed' : 'scheduled'
+    const expected = resume
+      ? ['attention']
+      : retry
+        ? ['failed', 'canceled']
+        : ['scheduled']
     check(
-      job.status === expected && job.version === version,
+      expected.includes(job.status) && job.version === version,
       'Job changed. Refresh.',
+      409,
+    )
+    // A resumed job can be canceled after the provider already has its video.
+    check(
+      job.status !== 'canceled' ||
+        Object.keys(JSON.parse(job.checkpoint)).every(
+          (k) => k === 'simulateFailure',
+        ),
+      'This post may already have started. Check the provider, then use a new draft.',
       409,
     )
     if (resume) {
@@ -294,7 +307,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
         id,
         owner,
         version,
-        expected,
+        job.status,
       )
       .run()
     check(

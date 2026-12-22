@@ -78,3 +78,46 @@ test('recover a missed dispatch with the same workflow id', async () => {
   assert.equal(ack, true)
   assert.deepEqual(ids, ['a-v3', 'a-v3'])
 })
+test('restart a crashed workflow run', async () => {
+  let restarts = 0
+  const e = {
+    DB: {
+      prepare: () => ({
+        bind: () => ({
+          all: async () => ({ results: [{ id: 'a', version: 1, due: 1 }] }),
+          run: async () => {},
+        }),
+      }),
+    },
+    PUBLISH: {
+      create: async () => {
+        throw Error('exists')
+      },
+      get: async () => ({
+        status: async () => ({ status: 'errored' }),
+        restart: async () => restarts++,
+      }),
+    },
+  }
+  await recover(e)
+  assert.equal(restarts, 1)
+})
+test('schedule a canceled destination again', async () => {
+  const { cookie, job } = await setup()
+  const { id } = await api('/jobs', cookie, {
+    ...job('youtube'),
+    due: Date.now() + 3600000,
+  })
+  const path = '/jobs/' + id
+  await api(path, cookie, { action: 'cancel', version: 1 }, 'PATCH')
+  const again = {
+    action: 'retry',
+    version: 2,
+    snapshot: job('youtube').snapshot,
+    due: Date.now() + 1500,
+  }
+  await api(path, cookie, again, 'PATCH')
+  const rows = await until(cookie, (r) => r[0].status === 'published')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].version, 3)
+})

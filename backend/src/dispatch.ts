@@ -8,8 +8,12 @@ export async function start(e: Env, id: string, version: number, due: number) {
   } catch {
     // Only acknowledge a duplicate if the deterministic instance really exists.
     try {
-      const state = await (await e.PUBLISH.get(instance)).status()
-      if (
+      const existing = await e.PUBLISH.get(instance)
+      const state = await existing.status()
+      // Claims and checkpoints are durable, so a crashed run can start over.
+      if (['errored', 'terminated'].includes(state.status))
+        await existing.restart()
+      else if (
         !['running', 'queued', 'waiting', 'paused', 'complete'].includes(
           state.status,
         )
@@ -26,10 +30,13 @@ export async function start(e: Env, id: string, version: number, due: number) {
     .run()
 }
 export async function recover(e: Env) {
+  // Also revisit overdue jobs that stopped reporting progress.
+  const stale = Date.now() - 600000
   const rows = await e.DB.prepare(
-    "SELECT id,version,due FROM publish_jobs WHERE status='scheduled' AND dispatched IS NULL AND mode=? ORDER BY due LIMIT 20",
+    `SELECT id,version,due FROM publish_jobs WHERE mode=? AND ((status='scheduled' AND dispatched IS NULL)
+ OR (status IN ('scheduled','uploading','processing') AND due<? AND updated<? AND coalesce(dispatched,0)<?)) ORDER BY due LIMIT 20`,
   )
-    .bind(mode(e))
+    .bind(mode(e), stale, stale, stale)
     .all<Params>()
   for (const r of rows.results) await start(e, r.id, r.version, r.due)
 }

@@ -9,8 +9,9 @@ export async function api(
     body: JSON.stringify(body),
   })
   if (res.status === 401) location.reload()
-  const data = await res.json()
-  if (!res.ok) throw Error(data.error || 'Request failed')
+  const data = await res.json().catch(() => null)
+  if (!res.ok || data === null)
+    throw Error(data?.error || 'PostDrop is unavailable. Try again shortly.')
   return data
 }
 

@@ -71,7 +71,14 @@ function config(e: Env, p: string) {
   }
 }
 async function json(url: string, init: RequestInit) {
-  const r = await fetch(url, { ...init, redirect: 'error' })
+  // Workers reject redirect: 'error'. A manual redirect response is never ok.
+  const r = await fetch(url, { ...init, redirect: 'manual' })
+  // An outage must not look like a revoked grant.
+  check(
+    r.status !== 429 && r.status < 500,
+    'Provider unavailable. Try again.',
+    503,
+  )
   check(r.ok, reconnect)
   return await r.json<any>()
 }
@@ -93,10 +100,12 @@ export async function exchange(
     code,
     grant_type: 'authorization_code',
   })
-  const result = await json(
+  const response = await json(
     ig ? 'https://api.instagram.com/oauth/access_token' : google,
     { method: 'POST', body: params },
   )
+  // Instagram documents this response wrapped in a data array.
+  const result = response.data?.[0] ?? response
   const granted = String(result.permissions || result.scope || '').split(
     /[ ,]+/,
   )
@@ -291,9 +300,10 @@ export function accountRoutes(app: Hono<AppEnv>) {
         .bind(...args, Date.now() - 600000),
       db
         .prepare(
-          'DELETE FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=?',
+          `DELETE FROM oauth_grants WHERE stage='preview' AND provider=(SELECT provider FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=?)
+ AND owner=? AND session=? AND mode=?`,
         )
-        .bind(...args),
+        .bind(...args, ...args.slice(1)),
     ])
     check(r.meta.changes, 'Connection expired. Reconnect.', 409)
     return c.json({ ok: true })
