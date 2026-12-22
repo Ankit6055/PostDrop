@@ -1,3 +1,4 @@
+import { ThemeButton } from './theme'
 import { Brand, PlatformIcon } from './brand'
 import {
   CloudUpload,
@@ -165,6 +166,7 @@ function Studio({ name }: { name: string }) {
             Drafts
           </a>
         </nav>
+        <ThemeButton />
 
         <button
           className="profile"

@@ -113,7 +113,7 @@
 .mini-fan span {
   width: 72px;
   height: 130px;
-  border: 3px solid white;
+  border: 3px solid var(--paper);
   position: absolute;
   left: calc(50% - 36px);
   border-radius: 13px;
@@ -167,6 +167,8 @@
   cursor: pointer;
 }
 .channel .picker {
+  display: inline-flex;
+  border-radius: 4px;
   background: none;
   box-shadow: none;
   color: var(--accent);
@@ -454,8 +456,8 @@ progress {
   }
   .studio header {
     display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 10px;
+    grid-template-columns: 1fr auto auto;
+    gap: 6px;
     padding: 15px 0;
   }
   .profile {

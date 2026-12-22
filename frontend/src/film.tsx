@@ -31,6 +31,16 @@ export function Film() {
   return (
     <svg viewBox="0 0 1140 400" className="film" aria-hidden>
       <defs>
+        {/* Separate the orange ink from the white stock in the camera print. */}
+        <filter id="night-print" colorInterpolationFilters="sRGB">
+          <feColorMatrix
+            values="
+              1.91  0    0    0    -.88
+               .96 .24   0    0    -.455
+               .69 .29   0    0    -.33
+               0    0   -1.18 1.15  0"
+          />
+        </filter>
         <pattern
           id="screen"
           width="3.5"
@@ -38,20 +48,20 @@ export function Film() {
           patternUnits="userSpaceOnUse"
           patternTransform="rotate(24)"
         >
-          <circle cx="1.75" cy="1.75" r="1.38" fill="#eb5a37" />
+          <circle cx="1.75" cy="1.75" r="1.38" fill="var(--action)" />
         </pattern>
-        <linearGradient id="density">
-          <stop stopColor="white" stopOpacity=".25" />
-          <stop offset=".3" stopColor="white" stopOpacity=".57" />
-          <stop offset=".54" stopColor="white" />
-          <stop offset=".83" stopColor="white" stopOpacity=".68" />
-          <stop offset="1" stopColor="white" stopOpacity="0" />
-        </linearGradient>
-        <mask id="fade">
-          <rect width="100%" height="100%" fill="url(#density)" />
-        </mask>
+        {/* Map the slate's charcoal and coral inks to white and burnt orange. */}
+        <filter id="day-print" colorInterpolationFilters="sRGB">
+          <feColorMatrix
+            values="
+              -.21 0 0 0 1.02
+              -.87 0 0 0 1.08
+              -1.03 0 0 0 1.10
+               0 0 0 1 0"
+          />
+        </filter>
       </defs>
-      <g mask="url(#fade)">
+      <g className="frames">
         {Array.from({ length: count }, (_, i) => (
           <path
             key={i}

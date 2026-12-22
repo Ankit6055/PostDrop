@@ -1,3 +1,4 @@
+import { ThemeButton } from './theme'
 import { Film } from './film'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -57,7 +58,7 @@ function TimeCard({ ig = false, time }: { ig?: boolean; time: string }) {
           Today, {time}
         </small>
       </div>
-      <CircleCheck fill="var(--success)" stroke="white" size={20} />
+      <CircleCheck fill="var(--success)" stroke="var(--surface)" size={20} />
     </div>
   )
 }
@@ -143,7 +144,7 @@ function ClipPreview({
               <div className="clip-name">
                 <FileVideo />
                 <b>{current.place.toLowerCase().replaceAll(' ', '-')}.mp4</b>
-                <CircleCheck fill="var(--success)" stroke="white" />
+                <CircleCheck fill="var(--success)" stroke="var(--surface)" />
               </div>
               <div className="clip-track" />
               <div className="clip-ready">
@@ -328,6 +329,7 @@ function Landing() {
             <a className="join" href="/sign-up">
               Join PostDrop
             </a>
+            <ThemeButton />
             <button
               className="menu"
               aria-label="Menu"
@@ -369,6 +371,7 @@ function Landing() {
             </div>
           </div>
           <div className="artwork" aria-hidden="true">
+            <div className="desk" />
             <Film />
             <img
               className="camera"

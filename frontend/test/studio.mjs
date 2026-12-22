@@ -37,9 +37,14 @@ async function google() {
   })
   await click('Continue with Google')
 }
-try {
-  await p.goto('http://localhost:5173')
-  await p.getByRole('heading', { name: /One upload/ }).waitFor()
+async function heroLayout() {
+  await p.evaluate(() => document.fonts.ready)
+  return p.locator('.pitch h1, .pitch .actions, .film, .camera, .desk').evaluateAll(
+    (elements) => elements.map((el) => el.getBoundingClientRect().toJSON()),
+  )
+}
+
+async function checkHero() {
   await p.locator('.camera').evaluate((image) => image.decode())
   for (const width of [320, 375, 430, 560, 561, 760, 761, 940, 1024]) {
     await p.setViewportSize({ width, height: width > 940 ? 1200 : 800 })
@@ -66,6 +71,23 @@ try {
       'Camera and tripod must fit inside the hero at ' + width + 'px',
     )
   }
+}
+try {
+  await p.goto('http://localhost:5173')
+  await p.getByRole('heading', { name: /One upload/ }).waitFor()
+  const scheme = () =>
+    p.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
+  assert.equal(await scheme(), 'dark')
+  const original = await heroLayout()
+  await click('Switch to light mode')
+  assert.deepEqual(await heroLayout(), original)
+  await p.reload()
+  await p.getByRole('button', { name: 'Switch to dark mode' }).waitFor()
+  assert.equal(await scheme(), 'light')
+  await checkHero()
+  await p.locator('.theme-button').press('Enter')
+  assert.equal(await scheme(), 'dark')
+  await checkHero()
   await p.setViewportSize({ width: 1200, height: 930 })
   await click('Watch demo')
   await p.getByRole('dialog').getByText('alpine-lakes.mp4').waitFor()
@@ -99,6 +121,16 @@ try {
   await p.getByRole('link', { name: 'FAQ' }).click()
   await p.locator('#faq summary').first().click()
   await p.getByText(/The demo uses sample/).waitFor()
+  await p.goto('http://localhost:5173/sign-in?error=access_denied')
+  await p.getByRole('alert').filter({ hasText: /Google sign-in was canceled/ }).waitFor()
+  assert.equal(new URL(p.url()).search, '')
+  await click('Switch to light mode')
+  await p.route('**/api/auth/sign-in/social', (route) => route.abort(), { times: 1 })
+  await click('Continue with Google')
+  await p.getByText(/Can’t reach PostDrop/).waitFor()
+  assert.ok(await p.getByRole('button', { name: 'Continue with Google' }).isEnabled())
+  await click('Switch to dark mode')
+  await p.getByRole('link', { name: 'Back home' }).click()
   await p.setViewportSize({ width: 1200, height: 930 })
   await click('Get started')
   await p.getByRole('heading', { name: 'Sign in' }).waitFor()
@@ -106,6 +138,10 @@ try {
   await google()
   await p.getByText('Composer', { exact: true }).waitFor()
   await p.getByText(/Demo — no live publishing/).waitFor()
+  assert.equal(await scheme(), 'dark')
+  await click('Switch to light mode')
+  assert.equal(await scheme(), 'light')
+  await click('Switch to dark mode')
   const file = {
     name: 'reel.mp4',
     mimeType: 'video/mp4',
@@ -133,6 +169,7 @@ try {
   await click('Save draft')
   await p.getByText('Draft saved.').waitFor()
   await p.reload()
+  await p.getByRole('button', { name: 'Delete My test draft' }).waitFor()
   await p.getByText('My test draft').first().click()
   await p.waitForFunction(() => document.querySelector('video')?.readyState > 0)
   await p.setViewportSize({ width: 375, height: 800 })

@@ -9,6 +9,8 @@
   --line: #e6e6e6;
   --accent: #ca411e;
   --action: #eb5a37;
+  --button: var(--action);
+  --rim: #ed560e;
   --tint: #fff2ea;
   --success: #16734f;
   --danger: #ab2b14;
@@ -18,6 +20,39 @@
   color: var(--ink);
   background: var(--paper);
   -webkit-font-smoothing: antialiased;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #171412;
+  --surface: #24211f;
+  --soft: #2c2826;
+  --ink: #fff9f5;
+  --headline: #ffeade;
+  --muted: #c9bfba;
+  --line: #49403b;
+  --accent: #ff916a;
+  --action: #ff7544;
+  --button: linear-gradient(#d8400a, #bc3204);
+  --rim: #bb3205;
+  --tint: #3b251d;
+  --success: #80dbad;
+  --danger: #ff9988;
+  --shadow: 0 12px 38px #08030240;
+}
+.theme-button {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.theme-button:hover {
+  background: var(--soft);
+  transform: rotate(15deg);
+}
+.theme-button svg {
+  width: 20px;
+  height: 20px;
 }
 h1,
 h2,
@@ -172,10 +207,10 @@ svg {
 .picker,
 .delivery .now {
   color: white;
-  background: var(--action);
+  background: var(--button);
   box-shadow:
     inset 0 3px 4px #ffb17c,
-    inset 0 -2px 1px #ed560e;
+    inset 0 -2px 1px var(--rim);
 }
 :is(.primary, .save, .delivery .now):hover:enabled,
 a.primary:hover,

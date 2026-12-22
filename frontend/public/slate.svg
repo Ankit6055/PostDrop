@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -22 480 502" fill="#171412" stroke="#ff8963" stroke-width="2" stroke-linejoin="round">
+  <defs>
+    <!-- Two ink densities, with the screens angled across the grain of the wood. -->
+    <pattern id="grain" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(30)" stroke="none">
+      <circle cx="2.5" cy="2.5" r="1.25" fill="#ff7642"/>
+    </pattern>
+    <pattern id="ink" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(30)" stroke="none">
+      <path d="M0 0H5V5H0Z" fill="#ff9066"/>
+      <circle cx="2.5" cy="2.5" r="1.35"/>
+    </pattern>
+    <pattern id="stripes" patternUnits="userSpaceOnUse" width="91" height="50" stroke="none">
+      <path d="M26 0h45L45 50H0Z" fill="url(#ink)"/>
+    </pattern>
+    <linearGradient id="shade" stroke="none">
+      <stop stop-color="#171412" stop-opacity=".1"/>
+      <stop offset=".28" stop-color="#171412" stop-opacity=".85"/>
+      <stop offset=".86" stop-color="#171412" stop-opacity=".37"/>
+      <stop offset="1" stop-color="#171412" stop-opacity=".1"/>
+    </linearGradient>
+    <linearGradient id="metal">
+      <stop stop-color="#ff7c4a"/>
+      <stop offset=".05" stop-color="#171412"/>
+      <stop offset=".18" stop-color="#442015"/>
+      <stop offset=".22" stop-color="#ff8051"/>
+      <stop offset=".28" stop-color="#78331e"/>
+      <stop offset=".4" stop-color="#171412"/>
+      <stop offset=".72" stop-color="#171412"/>
+      <stop offset=".94" stop-color="#e05223"/>
+      <stop offset="1" stop-color="#35180f"/>
+    </linearGradient>
+    <g id="bolt">
+      <circle r="7" stroke-width="3"/>
+      <circle r="4" fill="url(#ink)" stroke-width="1"/>
+      <path d="M-3 3L3 -3" stroke="#171412"/>
+    </g>
+    <g id="bar">
+      <rect x="-7" y="5" width="365" height="50" rx="4" fill="url(#grain)"/>
+      <rect width="365" height="50" rx="3"/>
+      <rect width="365" height="50" rx="3" fill="url(#stripes)" stroke-width="3"/>
+      <path d="M1 45H364M1 5H364" opacity=".6"/>
+      <path d="M0 0H365V50H0Z" fill="url(#shade)" opacity=".42"/>
+    </g>
+    <g id="tin">
+      <path d="M-130 0V38A130 32 0 0 0 130 38V0Z" fill="url(#metal)"/>
+      <path d="M-130 0V38A130 32 0 0 0 130 38V0Z" fill="url(#grain)"/>
+      <path d="M-132 6a132 32 0 0 0 264 0v11a132 32 0 0 1-264 0Z" fill="url(#ink)"/>
+      <path d="M-130 32a130 32 0 0 0 260 0" fill="none"/>
+      <ellipse rx="132" ry="33" stroke-width="4"/>
+      <ellipse rx="128" ry="30" fill="url(#ink)"/>
+      <ellipse rx="114" ry="26" stroke="#171412" stroke-width="5"/>
+      <ellipse rx="108" ry="24" fill="url(#grain)"/>
+      <ellipse rx="99" ry="21"/>
+      <ellipse rx="91" ry="19" fill="url(#grain)"/>
+      <ellipse rx="62" ry="14" fill="url(#ink)"/>
+      <ellipse rx="53" ry="11" stroke="#171412"/>
+      <ellipse rx="42" ry="9" fill="url(#grain)"/>
+      <ellipse rx="12" ry="3"/>
+    </g>
+  </defs>
+  <g transform="translate(32 175) rotate(-5)">
+    <path d="M-8 10H350V269L0 266L-8 259Z" fill="url(#ink)"/>
+    <rect y="12" width="365" height="254" rx="4" stroke-width="4"/>
+    <rect y="12" width="365" height="254" rx="4" fill="url(#grain)"/>
+    <rect y="12" width="365" height="254" rx="4" fill="url(#shade)"/>
+    <path d="M1 60H364M16 119H349M16 199H349M16 242H349M132 119V199M248 119V199" fill="none" stroke-width="3"/>
+    <g fill="#ff956e" stroke="none" font-family="Arial,sans-serif" font-weight="bold" font-size="13" letter-spacing="2">
+      <text x="16" y="84">PROD.</text>
+      <text x="16" y="140">SCENE</text>
+      <text x="145" y="140">TAKE</text>
+      <text x="261" y="140">ROLL</text>
+      <text x="16" y="222">DATE</text>
+    </g>
+    <g stroke-width="5" stroke-linecap="round" fill="none">
+      <path d="M53 158q-20 34-1 30t13-31q-4-7-12 1M80 166l17-11-12 33M171 162l15-9-9 32"/>
+    </g>
+    <use href="#bar" transform="translate(365 0) scale(-1 1)"/>
+    <use href="#bar" transform="rotate(-16) translate(0 -54)"/>
+    <path d="M-4 45V-36Q-4-43 4-43H28L88 44Z" fill="url(#ink)" stroke-width="3"/>
+    <path d="M3 39V-36H25L76 39Z"/>
+    <use href="#bolt" x="17" y="-20"/>
+    <use href="#bolt" x="17" y="24"/>
+    <use href="#bolt" x="49" y="24"/>
+  </g>
+  <use href="#tin" x="327" y="390"/>
+  <use href="#tin" x="335" y="341"/>
+</svg>
