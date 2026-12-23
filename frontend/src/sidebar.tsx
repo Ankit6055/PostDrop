@@ -88,7 +88,7 @@ export function Sidebar({
       >
         <Icon />
         <span>{views[key]}</span>
-        {badge && (
+        {!!badge && (
           <i className={badge.alert ? 'badge alert' : 'badge'}>{badge.text}</i>
         )}
       </a>

@@ -149,6 +149,10 @@ try {
   assert.equal(await p.locator('[name=password]').count(), 0)
   await google()
   await heading('Create')
+  assert.doesNotMatch(
+    await p.getByRole('navigation', { name: 'Studio' }).innerText(),
+    /\d/,
+  )
   await visit('Scheduled')
   await p.getByText(/Nothing is scheduled/).waitFor()
   await visit('Drafts')
