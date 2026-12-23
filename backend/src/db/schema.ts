@@ -6,6 +6,7 @@ import {
   index,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
+import { sql } from 'drizzle-orm'
 import { user } from './auth-schema'
 const owned = () => ({
   id: text().primaryKey(),
@@ -59,12 +60,21 @@ export const connections = sqliteTable(
     // Last time the provider confirmed this account.
     checked: integer(),
   },
-  (t) => [uniqueIndex('single_account').on(t.owner, t.mode, t.provider)],
+  (t) => [
+    uniqueIndex('connected_identity').on(
+      t.owner,
+      t.mode,
+      t.provider,
+      t.external,
+    ),
+  ],
 )
 export const grants = sqliteTable('oauth_grants', {
   ...identity(),
   session: text().notNull(),
   stage: text().notNull(),
+  // The connected account being renewed, unless another one is being added.
+  account: text(),
 })
 export const jobs = sqliteTable(
   'publish_jobs',
@@ -95,7 +105,10 @@ export const jobs = sqliteTable(
     detached: integer(),
   },
   (t) => [
-    uniqueIndex('destination').on(t.post, t.provider, t.mode),
+    // Erased jobs no longer name their channel, so any number may remain.
+    uniqueIndex('destination')
+      .on(t.post, t.provider, t.mode, t.external)
+      .where(sql`external != ''`),
     index('due_jobs').on(t.status, t.due),
   ],
 )

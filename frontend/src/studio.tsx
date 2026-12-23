@@ -1,17 +1,17 @@
-import { PlatformIcon } from './brand'
 import { CloudUpload, FileVideo, Plus, X } from 'lucide-react'
 import '@fontsource-variable/inter'
-import { isActive, Posts } from './dashboard'
+import { Posts } from './dashboard'
 import { AccountPage, type SignOut, type User } from './account'
 import { go, Sidebar, toTop, useView } from './sidebar'
 import { Empty, Head } from './page'
 import { DraftRow } from './drafts'
-import { Delivery, type Job } from './delivery'
-import { platforms } from './accounts'
-import { Connections, type Accounts } from './accounts'
+import { isActive, Publishing, type Job } from './delivery'
+import { Connections, expired, type Accounts } from './accounts'
+import { ChannelCard } from './channel'
+import { empty, settle, type Draft, type Post } from './draft'
 import { createRoot } from 'react-dom/client'
-import { useState, useEffect } from 'react'
-import { api, upload } from './api'
+import { useState, useEffect, useRef } from 'react'
+import { api, endSession, upload } from './api'
 import './studio.css'
 export type Video = {
   id: string
@@ -22,17 +22,9 @@ export type Video = {
   instagram: string
   youtube: string
 }
-const empty = {
-  instagram: true,
-  youtube: true,
-  caption: '',
-  title: '',
-  description: '',
-  privacy: '',
-  audience: '',
-}
-export type Draft = typeof empty
-export type Post = { id: string; name: string; draft: Draft; updated: number }
+// Tells whether the composer still matches what was opened or saved.
+const content = (d: Draft, video?: Video | null, extra?: Video | null) =>
+  JSON.stringify([d, video?.id, extra?.id])
 
 function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const view = useView()
@@ -63,6 +55,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   )
   const [video, setVideo] = useState<Video | null>(null),
     [extra, setExtra] = useState<Video | null>(null)
+  const [kept, keep] = useState(() => content(empty))
   const [busy, lock] = useState(false),
     [message, say] = useState(''),
     [progress, report] = useState(-1)
@@ -95,10 +88,12 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   }
   async function open(key?: string) {
     const p = key ? await api('/posts/' + key) : null
+    const draft = { ...empty, ...p?.draft }
     setId(key || crypto.randomUUID())
-    set(p?.draft || empty)
+    set(draft)
     setVideo(p?.video || null)
     setExtra(p?.extra || null)
+    keep(content(draft, p?.video, p?.extra))
     toTop()
   }
   const reopen = (key: string) =>
@@ -106,17 +101,34 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       await open(key)
       go('create')
     })
+  const settled = settle(d, accounts?.accounts)
   async function save() {
     if (!video || (!d.instagram && !d.youtube))
       throw Error('Choose a video and at least one destination.')
     await api(
       '/posts/' + id,
-      { ...d, original: video.id, alternate: extra?.id ?? null },
+      { ...settled, original: video.id, alternate: extra?.id ?? null },
       'PUT',
     )
+    set(settled)
+    keep(content(settled, video, extra))
     await load()
     say('Draft saved.')
   }
+  const uploading = progress >= 0
+  const unsaved = content(d, video, extra) !== kept
+  const [leaving, leave] = useState(false)
+  const farewell = useRef<HTMLDialogElement>(null)
+  async function depart() {
+    farewell.current?.close()
+    leave(true)
+    const failure = await endSession(signOut, '/sign-in')
+    if (!failure) return
+    say(failure)
+    leave(false)
+  }
+  const askToLeave = () =>
+    uploading || unsaved ? farewell.current?.showModal() : depart()
   const [dragging, drag] = useState(false)
   function selectFile(f: File | undefined, alt = false) {
     if (!f || busy) return
@@ -160,14 +172,16 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   ).length
   const accountAlert =
     !!accounts &&
-    (accounts.pending.length > 0 || accounts.accounts.some((a) => a.problem))
+    (accounts.pending.length > 0 || accounts.accounts.some(expired))
   return (
     <div className="studio">
       <Sidebar
         view={view}
         name={user.name}
+        leaving={leaving}
+        signOut={askToLeave}
         badges={{
-          create: progress >= 0 && {
+          create: uploading && {
             text: progress + '%',
             label: progress + '% uploaded',
           },
@@ -271,161 +285,93 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               </div>
             </aside>
             <div className="editor">
-              <section className="card channel">
-                <label className="strip destination">
-                  <input
-                    type="checkbox"
-                    checked={d.instagram}
-                    onChange={(e) => edit({ instagram: e.target.checked })}
-                  />{' '}
-                  <PlatformIcon name="instagram" />
-                  Instagram Reel
-                </label>
-                {d.instagram && (
-                  <div className="body">
-                    <label>
-                      Caption
-                      <textarea
-                        placeholder="Write your Reel caption…"
-                        maxLength={2200}
-                        rows={2}
-                        value={d.caption}
-                        onChange={(e) => edit({ caption: e.target.value })}
-                      />
-                    </label>
-                    <strong role="alert">{(extra || video)?.instagram}</strong>
-                    {video && (
-                      <div>
-                        {picker(true)}{' '}
-                        {extra && (
-                          <>
-                            <video controls src={'/api/media/' + extra.id} />
-                            <button
-                              className="quiet"
-                              onClick={() => setExtra(null)}
-                            >
-                              Remove {extra.name}
-                            </button>
-                          </>
-                        )}
-                      </div>
+              <ChannelCard
+                key={id + 'instagram'}
+                p="instagram"
+                d={d}
+                edit={edit}
+                accounts={accounts?.accounts ?? []}
+                problem={(extra || video)?.instagram}
+              >
+                {video && (
+                  <div>
+                    {picker(true)}{' '}
+                    {extra && (
+                      <>
+                        <video controls src={'/api/media/' + extra.id} />
+                        <button
+                          className="quiet"
+                          onClick={() => setExtra(null)}
+                        >
+                          Remove {extra.name}
+                        </button>
+                      </>
                     )}
                   </div>
                 )}
-              </section>
-              <section className="card channel">
-                <label className="strip destination">
-                  <input
-                    type="checkbox"
-                    checked={d.youtube}
-                    onChange={(e) => edit({ youtube: e.target.checked })}
-                  />{' '}
-                  <PlatformIcon name="youtube" />
-                  YouTube Short
-                </label>
-                {d.youtube && (
-                  <div className="body">
-                    <strong role="alert">{video?.youtube}</strong>
-                    <label>
-                      Title
-                      <input
-                        placeholder="Give your Short a title"
-                        maxLength={100}
-                        value={d.title}
-                        onChange={(e) => edit({ title: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      Description
-                      <textarea
-                        rows={2}
-                        placeholder="Tell viewers more about this video…"
-                        maxLength={5000}
-                        value={d.description}
-                        onChange={(e) => edit({ description: e.target.value })}
-                      />
-                    </label>
-                    <div className="choices">
-                      <label>
-                        Visibility
-                        <select
-                          value={d.privacy}
-                          onChange={(e) => edit({ privacy: e.target.value })}
-                        >
-                          <option value="">Choose visibility</option>
-                          {['private', 'unlisted', 'public'].map((v) => (
-                            <option key={v}>{v}</option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        Made for kids?
-                        <select
-                          value={d.audience}
-                          onChange={(e) => edit({ audience: e.target.value })}
-                        >
-                          <option value="">Choose audience</option>
-                          <option value="kids">Yes</option>
-                          <option value="general">No</option>
-                        </select>
-                      </label>
-                    </div>
-                  </div>
-                )}
-              </section>
+              </ChannelCard>
+              <ChannelCard
+                key={id + 'youtube'}
+                p="youtube"
+                d={d}
+                edit={edit}
+                accounts={accounts?.accounts ?? []}
+                problem={video?.youtube}
+              />
             </div>
             {accounts && video && (
-              <div className="deliveries">
-                <h2>Publishing</h2>
-                {platforms
-                  .filter(
-                    (p) =>
-                      d[p] ||
-                      jobs.some((j) => j.post === id && j.provider === p),
-                  )
-                  .map((p) => (
-                    <Delivery
-                      key={id + p}
-                      p={p}
-                      post={id}
-                      snapshot={{
-                        ...d,
-                        original: video.id,
-                        alternate: extra?.id ?? null,
-                      }}
-                      problem={((p === 'instagram' && extra) || video)[p]}
-                      demo={accounts.mode === 'demo'}
-                      account={accounts.accounts.find((a) => a.provider === p)}
-                      job={jobs.find((j) => j.post === id && j.provider === p)}
-                      submit={(fn, skipSave) =>
-                        run(async () => {
-                          if (!skipSave) await save()
-                          await fn()
-                          await reload()
-                          say(
-                            skipSave
-                              ? 'Job updated.'
-                              : 'Destination submitted.',
-                          )
-                        })
-                      }
-                    />
-                  ))}
-              </div>
+              <Publishing
+                key={id}
+                post={id}
+                snapshot={{
+                  ...settled,
+                  original: video.id,
+                  alternate: extra?.id ?? null,
+                }}
+                accounts={accounts.accounts}
+                jobs={jobs.filter((j) => j.post === id)}
+                problems={{
+                  instagram: (extra || video).instagram,
+                  youtube: video.youtube,
+                }}
+                demo={accounts.mode === 'demo'}
+                unsaved={unsaved}
+                submit={(fn, skipSave) =>
+                  run(async () => {
+                    if (!skipSave) await save()
+                    let done
+                    try {
+                      done = await fn()
+                    } finally {
+                      await reload()
+                    }
+                    say(done)
+                  })
+                }
+              />
             )}
           </fieldset>
         </section>
         {view === 'scheduled' && (
-          <section>
-            <Head title="Scheduled" />
-            <Posts jobs={jobs} posts={posts} busy={busy} open={reopen} />
-          </section>
+          <Posts
+            key="scheduled"
+            jobs={jobs}
+            posts={posts}
+            accounts={accounts?.accounts}
+            busy={busy}
+            open={reopen}
+          />
         )}
         {view === 'history' && (
-          <section>
-            <Head title="History" />
-            <Posts past jobs={jobs} posts={posts} busy={busy} open={reopen} />
-          </section>
+          <Posts
+            key="history"
+            past
+            jobs={jobs}
+            posts={posts}
+            accounts={accounts?.accounts}
+            busy={busy}
+            open={reopen}
+          />
         )}
         {view === 'drafts' && (
           <section>
@@ -460,16 +406,48 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         {view === 'connections' && (
           <section>
             <Head title="Connected accounts" />
-            {accounts && <Connections data={accounts} refresh={refresh} />}
+            {accounts && (
+              <Connections
+                data={accounts}
+                jobs={jobs}
+                refresh={() => Promise.all([refresh(), reload()])}
+              />
+            )}
           </section>
         )}
         {view === 'account' && (
           <section>
             <Head title="Your account" />
-            <AccountPage user={user} signOut={signOut} />
+            <AccountPage user={user} leaving={leaving} signOut={askToLeave} />
           </section>
         )}
       </div>
+      <dialog className="review" ref={farewell} aria-label="Sign out">
+        <h2>
+          {uploading
+            ? 'Sign out during the upload?'
+            : 'Sign out without saving?'}
+        </h2>
+        {uploading && (
+          <p>
+            The upload will stop. To resume it, sign in and select the same file
+            again.
+          </p>
+        )}
+        {unsaved && <p>Your unsaved changes to this post will be lost.</p>}
+        <div className="bar">
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => farewell.current?.close()}
+          >
+            Stay signed in
+          </button>
+          <button type="button" className="primary danger" onClick={depart}>
+            Sign out
+          </button>
+        </div>
+      </dialog>
       {message && (
         <div role="status">
           {message}

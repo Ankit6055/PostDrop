@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { api } from './api'
+import { api, endSession } from './api'
 
 export type User = {
   id: string
@@ -10,41 +10,33 @@ export type User = {
 // Resolves to an error message, or nothing once signed out.
 export type SignOut = () => Promise<string | undefined>
 
-// Reload so that no state from this session survives, here or in other tabs.
-function leave(path: string) {
-  localStorage.setItem('postdrop-session', crypto.randomUUID())
-  location.replace(path)
-}
 export function AccountPage({
   user,
+  leaving,
   signOut,
 }: {
   user: User
-  signOut: SignOut
+  leaving: boolean
+  signOut: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [busy, lock] = useState(false),
-    [error, say] = useState(''),
     [typed, type] = useState(''),
     [problem, setProblem] = useState('')
-  async function out() {
-    lock(true)
-    say('')
-    const failure = await signOut()
-    if (!failure) return leave('/sign-in')
-    say(failure)
-    lock(false)
-  }
   async function remove() {
     lock(true)
     setProblem('')
-    try {
-      await api('/users/' + user.id, undefined, 'DELETE')
-      leave('/')
-    } catch (e) {
-      setProblem((e as Error).message)
-      lock(false)
-    }
+    const failure = await endSession(
+      () =>
+        api('/users/' + user.id, undefined, 'DELETE').then(
+          () => undefined,
+          (e) => e.message,
+        ),
+      '/',
+    )
+    if (!failure) return
+    setProblem(failure)
+    lock(false)
   }
   return (
     <div className="card account">
@@ -68,14 +60,13 @@ export function AccountPage({
           </dd>
         </div>
       </dl>
-      {error && <p role="alert">{error}</p>}
       <div className="bar foot">
-        <button className="secondary" disabled={busy} onClick={out}>
-          Sign out
+        <button className="secondary" disabled={leaving} onClick={signOut}>
+          {leaving ? 'Signing out…' : 'Sign out'}
         </button>
         <button
           className="quiet remove"
-          disabled={busy}
+          disabled={leaving}
           onClick={() => {
             type('')
             setProblem('')

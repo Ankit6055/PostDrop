@@ -57,6 +57,13 @@
       "when": 1797975583084,
       "tag": "0007_data_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798054259510,
+      "tag": "0008_several_accounts",
+      "breakpoints": true
     }
   ]
 }

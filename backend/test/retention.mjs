@@ -142,6 +142,26 @@ test('channel data is erased six days after a disconnect, keeping the record', a
   assert.doesNotMatch(w.job('att').reason, /^Reconnect/)
   assert.equal(w.job('ig').remote, 'i')
 })
+test('several channels are refreshed, detached and erased on their own', async (t) => {
+  const w = await world(t)
+  const add = w.db.prepare(
+    "INSERT INTO connected_accounts(id,owner,updated,provider,mode,external,label,secret,expires) VALUES(?,'u',?,'youtube','live',?,'L','x',0)",
+  )
+  add.run('yt2', w.now, 'UC2')
+  // One post published to three channels, two of them disconnected since.
+  for (const [id, external] of [
+    ['1', 'UC1'],
+    ['2', 'UC2'],
+    ['3', 'UC3'],
+  ])
+    w.add(id, 'published', { remote: 'v', external })
+  w.db.exec("UPDATE publish_jobs SET post='p1'; DELETE FROM connected_accounts WHERE id='yt'")
+  w.db.prepare(detach).run(w.now - 7 * day)
+  await retain(w.e)
+  assert.equal(w.job('2').external, 'UC2')
+  assert.equal(w.job('2').detached, null)
+  for (const id of ['1', '3']) assert.equal(w.job(id).external, '')
+})
 test('reconnecting the same channel in time keeps everything', async (t) => {
   const w = await world(t)
   w.add('1', 'published', { remote: 'v' })

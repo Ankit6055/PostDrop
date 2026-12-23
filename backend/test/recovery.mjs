@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { reserve } from '../src/cleanup.ts'
 import { api } from './media.mjs'
 import { setup, until } from './publish.mjs'
-import { connect } from './accounts.mjs'
+import { connect, disconnect } from './accounts.mjs'
 import { creator, request } from './session.mjs'
 import './schedule.mjs'
 test('retry only a rejected destination, preserve success and sanitize logs', async () => {
@@ -44,12 +44,12 @@ test('retry only a rejected destination, preserve success and sanitize logs', as
   assert.deepEqual(await api(path + '/attempts', (await creator()).cookie), [])
 })
 test('disconnected at wake, require original identity before resuming', async () => {
-  const { cookie, job } = await setup()
+  const { cookie, job, accounts } = await setup()
   const { id } = await api('/jobs', cookie, {
     ...job('instagram'),
     due: Date.now() + 2000,
   })
-  await api('/connect/instagram', cookie, {}, 'DELETE')
+  await disconnect(cookie, accounts[0])
   await until(cookie, (rows) => rows[0]?.status === 'attention')
   const body = { action: 'resume', version: 1 }
   assert.equal(

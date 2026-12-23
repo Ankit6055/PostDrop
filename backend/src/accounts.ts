@@ -82,9 +82,9 @@ async function json(url: string, init: RequestInit) {
   check(r.ok, reconnect)
   return await r.json<any>()
 }
-// Mark jobs whose account is no longer the connected one, and unmark the rest.
-export const detach = `UPDATE publish_jobs SET detached=CASE WHEN external=(SELECT external FROM connected_accounts c
- WHERE c.owner=publish_jobs.owner AND c.provider=publish_jobs.provider AND c.mode=publish_jobs.mode) THEN NULL ELSE coalesce(detached,?) END`
+// Mark jobs whose account is no longer connected, and unmark the rest.
+export const detach = `UPDATE publish_jobs SET detached=CASE WHEN EXISTS(SELECT 1 FROM connected_accounts c
+ WHERE c.owner=publish_jobs.owner AND c.provider=publish_jobs.provider AND c.mode=publish_jobs.mode AND c.external=publish_jobs.external) THEN NULL ELSE coalesce(detached,?) END`
 export async function channel(token: string) {
   const list = await json(
     'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',
@@ -170,11 +170,16 @@ export async function exchange(
     expires: Date.now() + token.expires_in * 1000,
   }
 }
-export async function connection(e: Env, owner: string, p: string) {
+export async function connection(
+  e: Env,
+  owner: string,
+  p: string,
+  external: string,
+) {
   const a = await e.DB.prepare(
-    'SELECT * FROM connected_accounts WHERE owner=? AND provider=? AND mode=?',
+    'SELECT * FROM connected_accounts WHERE owner=? AND provider=? AND mode=? AND external=?',
   )
-    .bind(owner, p, mode(e))
+    .bind(owner, p, mode(e), external)
     .first<Account>()
   check(a && !a.problem, reconnect, 409)
   return a
@@ -204,19 +209,41 @@ export async function access(e: Env, a: Account): Promise<string> {
     .run()
   return token.access
 }
+type Sample = { external: string; label: string }
+// Demo accounts are numbered, so several can be connected.
+async function nextSample(e: Env, owner: string, p: string): Promise<Sample> {
+  const { results } = await e.DB.prepare(
+    `SELECT external FROM connected_accounts WHERE owner=?1 AND provider=?2 AND mode='demo'
+ UNION SELECT external FROM oauth_grants WHERE owner=?1 AND provider=?2 AND mode='demo' AND stage='preview' AND updated>?3`,
+  )
+    .bind(owner, p, Date.now() - 600000)
+    .all<{ external: string }>()
+  const taken = new Set(results.map((r) => r.external))
+  for (let n = 1; ; n++) {
+    const external = 'demo-' + p + (n > 1 ? '-' + n : '')
+    if (!taken.has(external))
+      return {
+        external,
+        label:
+          p === 'youtube'
+            ? 'Sample channel' + (n > 1 ? ' ' + n : '')
+            : '@sample.creator' + (n > 1 ? n : ''),
+      }
+  }
+}
 export function accountRoutes(app: Hono<AppEnv>) {
   app.get('/api/accounts', async (c) => {
     const args = [c.var.user.id, mode(c.env)]
     const accounts = (
       await c.env.DB.prepare(
-        'SELECT provider,external,label,problem,expires FROM connected_accounts WHERE owner=? AND mode=?',
+        'SELECT id,provider,external,label,problem,expires FROM connected_accounts WHERE owner=? AND mode=? ORDER BY provider,label COLLATE NOCASE,external',
       )
         .bind(...args)
         .all()
     ).results
     const pending = (
       await c.env.DB.prepare(
-        "SELECT id,provider,external,label FROM oauth_grants WHERE owner=? AND mode=? AND session=? AND stage='preview' AND updated>? ORDER BY updated DESC",
+        "SELECT id,provider,external,label,account FROM oauth_grants WHERE owner=? AND mode=? AND session=? AND stage='preview' AND updated>? ORDER BY updated DESC",
       )
         .bind(...args, c.var.session.id, Date.now() - 600000)
         .all()
@@ -228,6 +255,21 @@ export function accountRoutes(app: Hono<AppEnv>) {
       e = c.env,
       id = crypto.randomUUID(),
       demo = mode(e) === 'demo'
+    const { account } = await input(
+      c,
+      z.object({ account: z.uuid().optional() }),
+    )
+    const renewed = account
+      ? await e.DB.prepare(
+          'SELECT external,label FROM connected_accounts WHERE id=? AND owner=? AND provider=? AND mode=?',
+        )
+          .bind(account, c.var.user.id, p, mode(e))
+          .first<Sample>()
+      : null
+    check(!account || renewed, 'This account is no longer connected.', 404)
+    const sample = demo
+      ? (renewed ?? (await nextSample(e, c.var.user.id, p)))
+      : null
     let url = ''
     if (!demo) {
       const { client_id, redirect_uri } = config(e, p)
@@ -243,12 +285,12 @@ export function accountRoutes(app: Hono<AppEnv>) {
           response_type: 'code',
           scope: scopes[p].join(ig ? ',' : ' '),
           ...(ig
-            ? { force_authentication: '1', enable_fb_login: '0' }
+            ? { force_reauth: 'true', enable_fb_login: 'false' }
             : { access_type: 'offline', prompt: 'consent select_account' }),
         })
     }
     await e.DB.prepare(
-      "INSERT INTO oauth_grants(id,owner,session,provider,updated,stage,mode,external,label,secret,expires) VALUES(?,?,?,?,?,?,?,?,?,'',?)",
+      "INSERT INTO oauth_grants(id,owner,session,provider,updated,stage,mode,external,label,secret,expires,account) VALUES(?,?,?,?,?,?,?,?,?,'',?,?)",
     )
       .bind(
         id,
@@ -258,9 +300,10 @@ export function accountRoutes(app: Hono<AppEnv>) {
         Date.now(),
         demo ? 'preview' : 'state',
         mode(e),
-        demo ? 'demo-' + p : '',
-        demo ? (p === 'youtube' ? 'Sample channel' : '@sample.creator') : '',
+        sample?.external ?? '',
+        sample?.label ?? '',
         Date.now() + 86400000,
+        account ?? null,
       )
       .run()
     return c.json({ url })
@@ -303,12 +346,12 @@ export function accountRoutes(app: Hono<AppEnv>) {
         .prepare(
           `INSERT INTO connected_accounts(id,owner,provider,mode,external,label,secret,expires,updated)
  SELECT id,owner,provider,mode,external,label,secret,expires,updated FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=? AND stage='preview' AND updated>?
- ON CONFLICT(owner,mode,provider) DO UPDATE SET id=excluded.id,external=excluded.external,label=excluded.label,secret=excluded.secret,expires=excluded.expires,updated=excluded.updated,problem=NULL,checked=NULL`,
+ ON CONFLICT(owner,mode,provider,external) DO UPDATE SET label=excluded.label,secret=excluded.secret,expires=excluded.expires,updated=excluded.updated,problem=NULL,checked=NULL`,
         )
         .bind(...args, Date.now() - 600000),
       db
         .prepare(
-          `DELETE FROM oauth_grants WHERE stage='preview' AND provider=(SELECT provider FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=?)
+          `DELETE FROM oauth_grants WHERE stage='preview' AND (provider,external)=(SELECT provider,external FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=?)
  AND owner=? AND session=? AND mode=?`,
         )
         .bind(...args, ...args.slice(1)),
@@ -319,22 +362,34 @@ export function accountRoutes(app: Hono<AppEnv>) {
     check(r.meta.changes, 'Connection expired. Reconnect.', 409)
     return c.json({ ok: true })
   })
-  app.delete('/api/connect/:provider', async (c) => {
-    const args = [
-      c.var.user.id,
-      mode(c.env),
-      provider.parse(c.req.param('provider')),
-    ]
-    await c.env.DB.batch([
-      ...['connected_accounts', 'oauth_grants'].map((t) =>
-        c.env.DB.prepare(
-          'DELETE FROM ' + t + ' WHERE owner=? AND mode=? AND provider=?',
-        ).bind(...args),
-      ),
-      c.env.DB.prepare(
-        detach + ' WHERE owner=? AND mode=? AND provider=?',
-      ).bind(Date.now(), ...args),
+  app.delete('/api/confirm/:id', async (c) => {
+    await c.env.DB.prepare(
+      "DELETE FROM oauth_grants WHERE id=? AND owner=? AND session=? AND stage='preview'",
+    )
+      .bind(c.req.param('id'), c.var.user.id, c.var.session.id)
+      .run()
+    return c.json({ ok: true })
+  })
+  app.delete('/api/accounts/:id', async (c) => {
+    const db = c.env.DB,
+      args = [c.req.param('id'), c.var.user.id, mode(c.env)]
+    const [, r] = await db.batch([
+      // A consent waiting for confirmation holds the same channel's tokens.
+      db
+        .prepare(
+          `DELETE FROM oauth_grants WHERE (owner,mode,provider,external)=(SELECT owner,mode,provider,external FROM connected_accounts WHERE id=? AND owner=? AND mode=?)`,
+        )
+        .bind(...args),
+      db
+        .prepare(
+          'DELETE FROM connected_accounts WHERE id=? AND owner=? AND mode=?',
+        )
+        .bind(...args),
+      db
+        .prepare(detach + ' WHERE owner=? AND mode=?')
+        .bind(Date.now(), ...args.slice(1)),
     ])
+    check(r.meta.changes, 'This account is no longer connected.', 404)
     return c.json({ ok: true })
   })
 }

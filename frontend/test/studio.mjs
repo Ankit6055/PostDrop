@@ -174,16 +174,23 @@ try {
     buffer: Buffer.concat([buffer, Buffer.alloc(16 * 1024 * 1024)]),
   }
   const parts = []
+  let resume
+  const resumed = new Promise((resolve) => (resume = resolve))
   await p.route('**/api/uploads/*/local/*', async (route) => {
     const part = Number(route.request().url().split('/').at(-1))
     parts.push(part)
     if (part === 2 && parts.length === 2) return route.abort()
+    if (parts.length === 3) await resumed
     return route.continue()
   })
   await p.locator('input[type=file]').first().setInputFiles(file)
   await p.getByText(/Upload interrupted/).waitFor({ timeout: 15000 })
   await p.reload()
   await p.locator('input[type=file]').first().setInputFiles(file)
+  await click('Sign out')
+  await p.getByRole('heading', { name: /during the upload/ }).waitFor()
+  await click('Stay signed in')
+  resume()
   await p
     .locator('video[src^="/api/media/"]')
     .first()
@@ -213,64 +220,124 @@ try {
   await p.getByRole('button', { name: 'Connect Instagram' }).click()
   await heading('Connected accounts')
   await p.getByText(/Demo — no live publishing/).waitFor()
-  for (const name of ['instagram', 'youtube']) {
+  for (const [name, label] of [
+    ['instagram', 'Instagram'],
+    ['youtube', 'YouTube'],
+  ]) {
     await click('Connect ' + name)
     await click('Confirm connection')
-    await p.getByRole('button', { name: 'Reconnect ' + name }).waitFor()
+    await p.getByRole('button', { name: `Add ${label} account` }).waitFor()
   }
   assert.equal(await overflow(), 0)
   await visit('Create')
-  const ig = p.locator('.delivery').filter({ hasText: 'Instagram Reel' })
+  // An only account needs no choosing.
+  assert.equal(await p.locator('.picks').count(), 0)
+  await p.getByText('2 accounts selected').waitFor()
+  const dialog = p.locator('dialog[open]')
   const tomorrow = new Date(Date.now() + 86400000)
-  await ig
-    .locator('input[type=datetime-local]')
-    .fill(
-      new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000)
-        .toISOString()
-        .slice(0, 16),
-    )
-  await ig.getByRole('button', { name: 'Schedule', exact: true }).click()
-  await p
-    .getByRole('dialog')
-    .getByText(/Publishing starts/)
-    .waitFor()
+  const schedule = async () => {
+    await click('Schedule')
+    await dialog
+      .getByLabel(/Publishing starts/)
+      .fill(
+        new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000)
+          .toISOString()
+          .slice(0, 16),
+      )
+  }
+  await click('Schedule')
+  assert.equal(
+    await dialog.getByRole('button', { name: 'Confirm' }).isEnabled(),
+    false,
+  )
+  await click('Go back')
+  await schedule()
   await click('Go back')
   await visit('Scheduled')
   assert.equal(await p.locator('.record').count(), 0)
   await visit('Create')
-  await p.getByLabel('Simulate a failure on instagram').check()
-  for (const name of ['Instagram', 'YouTube']) {
-    await p
-      .locator('.delivery')
-      .filter({ hasText: name })
-      .getByRole('button', { name: 'Simulate now' })
-      .click()
-    await p
-      .getByRole('dialog')
-      .getByText(/No live publishing/)
-      .waitFor()
-    if (name === 'YouTube')
-      await p
-        .getByRole('dialog')
-        .getByText(/Visibility · private/)
-        .waitFor()
-    await click('Confirm')
-    await p.getByText('Destination submitted.').waitFor()
-  }
+  await click('Simulate now')
+  await dialog.getByText(/No live publishing/).waitFor()
+  await dialog.getByText(/Visibility · private/).waitFor()
+  await dialog.getByLabel('Simulate a failure on @sample.creator').check()
+  await click('Confirm')
+  await p.getByText('Sent to 2 accounts.').waitFor()
   await visit('History')
   await p.locator('.record .failed').waitFor({ timeout: 12000 })
   await p.locator('.record .published').waitFor({ timeout: 12000 })
-  assert.equal(
-    await p.evaluate(() => document.body.scrollWidth - innerWidth),
-    0,
-  )
+  assert.equal(await overflow(), 0)
   await p.getByRole('link', { name: 'History, 1 to review' }).waitFor()
   await click('Review and retry')
   await heading('Edit draft')
-  await click('Retry instagram')
+  await click('Retry @sample.creator')
   await click('Confirm')
   await visit('History')
   await p.locator('.record .published').nth(1).waitFor({ timeout: 12000 })
+
+  // A second channel with its own text, on the same draft.
+  const second = 'Sample channel 2'
+  await visit('Accounts')
+  await click('Add YouTube account')
+  await click('Don’t connect ' + second)
+  await click('Add YouTube account')
+  await click('Confirm connection')
+  await p.getByRole('button', { name: 'Disconnect ' + second }).waitFor()
+  await click('Reconnect Sample channel')
+  await p.getByText(/already connected. Renew/).waitFor()
+  await click('Confirm connection')
+  await p.getByText(/already connected/).waitFor({ state: 'detached' })
+  assert.equal(await overflow(), 0)
+  await visit('Create')
+  const include = p.getByRole('checkbox', { name: second, exact: true })
+  assert.equal(await include.isChecked(), false)
+  await include.check()
+  await click('Customize ' + second)
+  const own = p
+    .getByRole('group', { name: 'Text for ' + second })
+    .getByLabel('Title')
+  assert.equal(await own.inputValue(), 'My test draft')
+  await own.fill('Second channel title')
+  await p.getByText('1 account selected').waitFor()
+  assert.equal(await overflow(), 0)
+  await schedule()
+  await dialog.getByText('Second channel title').waitFor()
+  await click('Confirm')
+  await p.getByText('Scheduled for 1 account.').waitFor()
+  await own.fill('Better title')
+  await click('Update scheduled post')
+  await click('Confirm')
+  await p.getByText('Updated for 1 account.').waitFor()
+  await include.uncheck()
+  await p.getByText(/Not selected above, but still scheduled/).waitFor()
+  await include.check()
+  assert.equal(await own.inputValue(), 'Better title')
+  await visit('Scheduled')
+  await p.locator('.record').getByText('Better title').waitFor()
+  await visit('Accounts')
+  await click('Disconnect ' + second)
+  await dialog.getByText(/1 scheduled post won’t publish/).waitFor()
+  await click('Stay connected')
+  await click('Disconnect ' + second)
+  await click('Disconnect')
+  await p
+    .getByRole('button', { name: 'Disconnect ' + second })
+    .waitFor({ state: 'detached' })
+  await visit('Scheduled')
+  await p.getByText(/Account disconnected/).waitFor()
+  await visit('Create')
+  await p.getByText(/no longer connected/).waitFor()
+  await click('Remove')
+  await p.getByText(/no longer connected/).waitFor({ state: 'detached' })
+  await click('Cancel schedule for ' + second)
+  await click('Confirm')
+  await p.getByText('Schedule canceled for 1 account.').waitFor()
+  await visit('History')
+  assert.equal(await p.locator('.record').count(), 3)
+  await p
+    .getByLabel('Filter by account')
+    .selectOption({ label: 'Sample channel' })
+  assert.equal(await p.locator('.record').count(), 1)
+  assert.equal(await overflow(), 0)
   if (process.env.SCREENSHOT)
     await p.screenshot({ path: process.env.SCREENSHOT, fullPage: true })
   await visit('Drafts')
@@ -286,7 +353,34 @@ try {
   assert.equal(await p.getByLabel('Title').inputValue(), '')
   await visit('History')
   assert.equal(await p.locator('.record .published').count(), 2)
-  assert.equal(await p.getByText('Draft deleted', { exact: true }).count(), 2)
+  assert.equal(await p.getByText('Draft deleted', { exact: true }).count(), 3)
+  await p.setViewportSize({ width: 1200, height: 930 })
+  await visit('Create')
+  await p.getByLabel('Title').fill('Not saved yet')
+  const goodbye = p.getByRole('dialog', { name: 'Sign out' })
+  await click('Sign out')
+  await goodbye.getByText(/unsaved changes/).waitFor()
+  await click('Stay signed in')
+  assert.equal(await p.getByLabel('Title').inputValue(), 'Not saved yet')
+  const leave = async () => {
+    await click('Sign out')
+    await goodbye.getByRole('button', { name: 'Sign out' }).click()
+  }
+  await p.route('**/api/auth/sign-out', (route) => route.abort(), { times: 1 })
+  await leave()
+  await p.getByText(/Can’t reach PostDrop/).waitFor()
+  assert.equal(await p.getByLabel('Title').inputValue(), 'Not saved yet')
+  await leave()
+  await p.getByRole('heading', { name: 'Sign in' }).waitFor()
+  assert.equal(await p.getByRole('alert').count(), 0)
+  await google()
+  await heading('Create')
+  // The session ends elsewhere, as on expiry.
+  await p.context().clearCookies()
+  await p.getByText(/Your session ended/).waitFor()
+  await google()
+  await heading('Create')
+  await p.setViewportSize({ width: 375, height: 800 })
   await p.getByRole('link', { name: 'Test Studio · Account' }).click()
   await click('Sign out')
   await p.getByRole('heading', { name: 'Sign in' }).waitFor()

@@ -21,6 +21,7 @@ const wordmark = `<a class="brand" href="/"><img src="/favicon.svg" alt="" width
 const errorMessages: Record<string, string> = {
   PROVIDER_NOT_FOUND: 'Google sign-in isn’t available yet. Try again later.',
   access_denied: 'Google sign-in was canceled. Try again when you’re ready.',
+  session_ended: 'Your session ended. Sign in again to continue.',
   account_not_linked:
     'This email belongs to an older PostDrop account that can’t use Google sign-in yet.',
 }

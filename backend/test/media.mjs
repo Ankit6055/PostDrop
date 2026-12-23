@@ -53,7 +53,7 @@ export async function upload(cookie, bytes) {
   }
   return api(path + '/finish', cookie, {})
 }
-export function draft(original) {
+export function draft(original, accounts = []) {
   return {
     original,
     alternate: null,
@@ -64,6 +64,11 @@ export function draft(original) {
     youtube: true,
     privacy: 'private',
     audience: 'general',
+    channels: accounts.map(({ provider, id }) => ({
+      provider,
+      id,
+      custom: null,
+    })),
   }
 }
 test('resume multipart, validate both exports and isolate drafts', async () => {

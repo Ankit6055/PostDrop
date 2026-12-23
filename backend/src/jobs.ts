@@ -3,11 +3,24 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './index'
 import { mode, provider, connection, access } from './accounts'
-import { asset, draft, type Draft } from './media'
+import { asset, contentFor, draft, type Content, type Draft } from './media'
 import { check, input } from './shared'
 import { advance, revoked, uncertain, type Job } from './providers'
 
 type Env = CloudflareBindings
+type Row = Pick<Job, 'id' | 'provider'> & {
+  metadata: string | null
+  draft: string | null
+  account: string | null
+}
+// Compares only what this platform publishes.
+function same(p: string, a: Content, b: Content) {
+  const parts = (d: Content) =>
+    p === 'instagram'
+      ? [d.alternate || d.original, d.caption]
+      : [d.original, d.title, d.description, d.privacy, d.audience]
+  return JSON.stringify(parts(a)) === JSON.stringify(parts(b))
+}
 export async function claim(e: Env, id: string, version: number) {
   return e.DB.prepare(
     `UPDATE publish_jobs SET status='uploading',updated=?,started=? WHERE id=? AND version=? AND mode=? AND status='scheduled' AND due<=? RETURNING *`,
@@ -35,9 +48,8 @@ export async function tick(e: Env, id: string, version: number) {
   }
   let result
   try {
-    const acct = await connection(e, j.owner, j.provider)
-    if (acct.external !== j.external) result = revoked
-    else if (j.mode === 'demo') {
+    const acct = await connection(e, j.owner, j.provider, j.external)
+    if (j.mode === 'demo') {
       result = cp.simulateFailure
         ? {
             status: 'failed',
@@ -104,8 +116,13 @@ export async function validate(
     .bind(owner, post)
     .first<string>('draft')
   check(raw, 'Draft not found', 404)
-  const d: Draft = JSON.parse(raw)
-  check(d[p], 'Select this destination first')
+  const draft: Draft = JSON.parse(raw)
+  const account = await connection(e, owner, p, external)
+  check(
+    draft[p] && draft.channels?.some((c) => c.id === account.id),
+    'Select this account in the draft first',
+  )
+  const d = contentFor(draft, account.id)
   const a = await asset(
     e,
     owner,
@@ -123,18 +140,12 @@ export async function validate(
         new TextEncoder().encode(d.description).length <= 5000,
       'Check title, description, visibility and audience',
     )
-  const account = await connection(e, owner, p)
-  check(
-    account.external === external,
-    'Channel changed. Refresh and confirm again.',
-    409,
-  )
   check(
     mode(e) === 'demo' || e.ALLOW_PUBLISH === 'true',
     'Live publishing is disabled',
     409,
   )
-  return { a, raw, account }
+  return { a, raw, metadata: JSON.stringify(d), account }
 }
 export function jobRoutes(app: Hono<AppEnv>) {
   app.get('/api/jobs/:id/attempts', async (c) => {
@@ -145,19 +156,32 @@ export function jobRoutes(app: Hono<AppEnv>) {
       .all()
     return c.json(r.results)
   })
-  app.get('/api/jobs', async (c) =>
-    c.json(
-      (
-        await c.env.DB.prepare(
-          `SELECT j.id,j.post,j.provider,j.external,j.label,j.status,j.version,j.due,j.reason,j.remote,j.link,j.updated,p.deleted IS NOT NULL AS gone,
- CASE WHEN j.provider='youtube' THEN json_extract(j.metadata,'$.title') ELSE a.name END AS title
- FROM publish_jobs j JOIN media_assets a ON a.id=j.asset JOIN posts p ON p.id=j.post WHERE j.owner=? AND j.mode=? ORDER BY j.updated DESC`,
-        )
-          .bind(c.var.user.id, mode(c.env))
-          .all()
-      ).results,
-    ),
-  )
+  app.get('/api/jobs', async (c) => {
+    const { results } = await c.env.DB.prepare(
+      `SELECT j.id,j.post,j.provider,j.external,j.label,j.status,j.version,j.due,j.reason,j.remote,j.link,j.updated,p.deleted IS NOT NULL AS gone,
+ CASE WHEN j.provider='youtube' THEN json_extract(j.metadata,'$.title') ELSE a.name END AS title,
+ CASE WHEN j.status='scheduled' THEN j.metadata END AS metadata,CASE WHEN j.status='scheduled' THEN p.draft END AS draft,c.id AS account
+ FROM publish_jobs j JOIN media_assets a ON a.id=j.asset JOIN posts p ON p.id=j.post
+ LEFT JOIN connected_accounts c ON c.owner=j.owner AND c.provider=j.provider AND c.mode=j.mode AND c.external=j.external
+ WHERE j.owner=? AND j.mode=? ORDER BY j.updated DESC`,
+    )
+      .bind(c.var.user.id, mode(c.env))
+      .all<Row>()
+    return c.json(
+      results.map(({ metadata, draft, ...j }) => ({
+        ...j,
+        // The draft was edited after this post was scheduled.
+        outdated:
+          !!metadata &&
+          !!draft &&
+          !same(
+            j.provider,
+            JSON.parse(metadata),
+            contentFor(JSON.parse(draft), j.account ?? undefined),
+          ),
+      })),
+    )
+  })
   app.post('/api/jobs', async (c) => {
     const {
       post,
@@ -180,7 +204,13 @@ export function jobRoutes(app: Hono<AppEnv>) {
     )
     const owner = c.var.user.id,
       e = c.env
-    const { a, raw, account } = await validate(e, owner, post, p, external)
+    const { a, raw, metadata, account } = await validate(
+      e,
+      owner,
+      post,
+      p,
+      external,
+    )
     check(
       JSON.stringify(snapshot) === raw,
       'Draft changed. Reopen and confirm again.',
@@ -191,7 +221,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     check(!due || due > now, 'Choose a future start time')
     const r = await e.DB.prepare(
       `INSERT INTO publish_jobs(id,owner,post,provider,mode,asset,external,label,metadata,status,due,updated,checkpoint)
- SELECT ?,?,?,?,?,?,?,?,?,'scheduled',?,?,? WHERE EXISTS(SELECT 1 FROM posts WHERE id=? AND deleted IS NULL) ON CONFLICT(post,provider,mode) DO NOTHING`,
+ SELECT ?,?,?,?,?,?,?,?,?,'scheduled',?,?,? WHERE EXISTS(SELECT 1 FROM posts WHERE id=? AND deleted IS NULL) ON CONFLICT(post,provider,mode,external) WHERE external!='' DO NOTHING`,
     )
       .bind(
         id,
@@ -202,7 +232,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
         a.id,
         external,
         account.label,
-        raw,
+        metadata,
         due ?? now,
         now,
         mode(e) === 'demo' && simulateFailure
@@ -213,23 +243,22 @@ export function jobRoutes(app: Hono<AppEnv>) {
       .run()
     if (r.meta.changes) c.executionCtx.waitUntil(start(e, id, 1, due ?? now))
     const job = await e.DB.prepare(
-      'SELECT id FROM publish_jobs WHERE post=? AND provider=? AND owner=? AND mode=?',
+      'SELECT id FROM publish_jobs WHERE post=? AND provider=? AND owner=? AND mode=? AND external=?',
     )
-      .bind(post, p, owner, mode(e))
+      .bind(post, p, owner, mode(e), external)
       .first()
     check(job, 'Draft not found', 404)
     return c.json(job)
   })
 
   app.patch('/api/jobs/:id', async (c) => {
-    const { version, action, due, snapshot, external } = await input(
+    const { version, action, due, snapshot } = await input(
       c,
       z.object({
         version: z.int().positive(),
         action: z.enum(['cancel', 'edit', 'retry', 'resume']),
         due: z.int().positive().max(8640000000000000).optional(),
         snapshot: draft.optional(),
-        external: z.string().optional(),
       }),
     )
     const e = c.env,
@@ -269,12 +298,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
         'Check the provider manually. Automatic retry is unsafe.',
         409,
       )
-      const acct = await connection(e, owner, job.provider)
-      check(
-        acct.external === job.external,
-        'Reconnect the original account.',
-        409,
-      )
+      await connection(e, owner, job.provider, job.external)
     }
     let raw = job.metadata,
       media = job.asset,
@@ -287,15 +311,14 @@ export function jobRoutes(app: Hono<AppEnv>) {
         owner,
         job.post,
         provider.parse(job.provider),
-        // Erased after a long disconnect, so use the account just confirmed.
-        job.external || external || '',
+        job.external,
       )
       check(
         JSON.stringify(snapshot) === next.raw,
         'Draft changed. Reopen and confirm again.',
         409,
       )
-      raw = next.raw
+      raw = next.metadata
       media = next.a.id
       target = next.account
     }

@@ -9,20 +9,50 @@ import type { assets } from './db/schema'
 
 export const chunk = 16 * 1024 * 1024
 export type Asset = typeof assets.$inferSelect
+const reel = z.object({ caption: z.string().max(2200) })
+const short = z.object({
+  title: z.string().max(100),
+  description: z.string().max(5000),
+  privacy: z.enum(['', 'private', 'public', 'unlisted']),
+  audience: z.enum(['', 'kids', 'general']),
+})
+// A channel without its own text uses the text shared by its platform.
+const channels = z
+  .array(
+    z.discriminatedUnion('provider', [
+      z.object({
+        provider: z.literal('instagram'),
+        id: z.uuid(),
+        custom: reel.nullable(),
+      }),
+      z.object({
+        provider: z.literal('youtube'),
+        id: z.uuid(),
+        custom: short.nullable(),
+      }),
+    ]),
+  )
+  .max(50)
+  .refine((list) => new Set(list.map((c) => c.id)).size === list.length)
 export const draft = z
   .object({
     original: z.uuid(),
     alternate: z.uuid().nullable(),
     instagram: z.boolean(),
     youtube: z.boolean(),
-    caption: z.string().max(2200),
-    title: z.string().max(100),
-    description: z.string().max(5000),
-    privacy: z.enum(['', 'private', 'public', 'unlisted']),
-    audience: z.enum(['', 'kids', 'general']),
+    ...reel.shape,
+    ...short.shape,
+    // Drafts saved before several accounts could be connected have none.
+    channels: channels.default([]),
   })
   .refine((d) => d.instagram || d.youtube)
 export type Draft = z.infer<typeof draft>
+export type Content = Omit<Draft, 'channels'>
+// What one channel receives. Jobs freeze this when they are confirmed.
+export function contentFor(d: Draft, id?: string): Content {
+  const { channels, ...shared } = d
+  return { ...shared, ...channels?.find((c) => c.id === id)?.custom }
+}
 export async function signed(env: CloudflareBindings, a: Asset, part?: number) {
   const {
     R2_ACCOUNT_ID: account,

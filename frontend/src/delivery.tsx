@@ -1,8 +1,14 @@
 import { PlatformIcon } from './brand'
 import { CalendarClock, Send } from 'lucide-react'
 import { useState, useRef } from 'react'
-import { type Account, type Platform } from './accounts'
-import type { Draft } from './studio'
+import { expired, type Account, type Platform } from './accounts'
+import {
+  channelsFor,
+  platformName,
+  platforms,
+  type Snapshot,
+  type Text,
+} from './draft'
 import { api } from './api'
 import { go } from './sidebar'
 import { when } from './page'
@@ -21,158 +27,498 @@ export type Job = {
   remote: string
   updated: number
   gone: number
+  // Whether the draft was edited after this post was scheduled.
+  outdated: boolean
 }
-export type Snapshot = Draft & { original: string; alternate: string | null }
+export const isActive = (j: Job) =>
+  ['scheduled', 'uploading', 'processing'].includes(j.status)
 export const status = (j: Job) =>
   j.status === 'attention'
     ? 'Needs attention'
     : j.status[0].toUpperCase() + j.status.slice(1)
-export function Delivery({
-  job,
-  account,
+export const accountOf = (j: Job, accounts: Account[]) =>
+  accounts.find((a) => a.provider === j.provider && a.external === j.external)
+
+type Row = {
+  key: string
+  provider: Platform
+  label: string
+  external: string
+  account?: Account
+  job?: Job
+  // Missing when the draft no longer posts to this account.
+  text?: Text
+  // Why this account can't be published to yet.
+  reason: string
+}
+type Action = 'publish' | 'schedule' | 'update' | 'cancel' | 'resume'
+type Review = { action: Action; rows: Row[] }
+
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+const local = (time: number) =>
+  new Date(time - new Date(time).getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16)
+const count = (n: number) => (n === 1 ? '1 account' : n + ' accounts')
+
+function missing(p: Platform, t: Text) {
+  if (p === 'instagram') return ''
+  const parts = [
+    !t.title.trim() && 'title',
+    !t.privacy && 'visibility',
+    !t.audience && 'audience',
+  ].filter((x) => x !== false)
+  if (parts.length) return 'Add a ' + parts.join(', ') + ' first.'
+  return /[<>]/.test(t.title + t.description)
+    ? 'Remove < and > from the title and description.'
+    : ''
+}
+function rowsFor(
+  d: Snapshot,
+  accounts: Account[],
+  jobs: Job[],
+  problems: Record<Platform, string>,
+): Row[] {
+  const rows = platforms
+    .filter((p) => d[p])
+    .flatMap((p) => {
+      const picked = channelsFor(d, p, accounts)
+      return accounts
+        .filter((a) => picked.some((c) => c.id === a.id))
+        .map((a) => {
+          const text = { ...d, ...picked.find((c) => c.id === a.id)!.custom }
+          return {
+            key: a.id,
+            provider: p,
+            label: a.label,
+            external: a.external,
+            account: a,
+            job: jobs.find(
+              (j) => j.provider === p && j.external === a.external,
+            ),
+            text,
+            reason: expired(a)
+              ? 'Reconnect this account first.'
+              : problems[p] || missing(p, text),
+          }
+        })
+    })
+  return [
+    ...rows,
+    ...jobs
+      .filter((j) => !rows.some((r) => r.job === j))
+      .map((j) => ({
+        key: j.id,
+        provider: j.provider,
+        label: j.label || 'Disconnected account',
+        external: j.external,
+        account: accountOf(j, accounts),
+        job: j,
+        reason: '',
+      })),
+  ]
+}
+
+export function Publishing({
   post,
   snapshot,
-  p,
+  accounts,
+  jobs,
+  problems,
   demo,
+  unsaved,
   submit,
-  problem,
 }: {
-  job?: Job
-  account?: Account
   post: string
   snapshot: Snapshot
-  p: Platform
+  accounts: Account[]
+  jobs: Job[]
+  problems: Record<Platform, string>
   demo: boolean
-  submit: (fn: () => Promise<void>, skipSave?: boolean) => void
-  problem: string
+  unsaved: boolean
+  // Shows the message the callback resolves to.
+  submit: (fn: () => Promise<string>, skipSave?: boolean) => void
 }) {
-  const missing =
-    p === 'youtube' &&
-    (!snapshot.title.trim() || !snapshot.privacy || !snapshot.audience)
-  const reason =
-    problem ||
-    (!account
-      ? 'Connect ' + (p === 'instagram' ? 'Instagram' : 'YouTube')
-      : missing
-        ? 'Complete YouTube title, visibility and audience.'
-        : '')
-  const [simulateFailure, fail] = useState(false)
+  const rows = rowsFor(snapshot, accounts, jobs, problems)
+  const [picks, pick] = useState<Record<string, boolean>>({})
+  const [failing, fail] = useState<Record<string, boolean>>({})
+  const [time, setTime] = useState('')
+  const [review, setReview] = useState<Review>({ action: 'publish', rows: [] })
   const dialog = useRef<HTMLDialogElement>(null)
-  const [action, setAction] = useState<
-    'now' | 'schedule' | 'cancel' | 'resume'
-  >('now')
-  function review(next: typeof action) {
-    setAction(next)
+  const due = new Date(time).getTime()
+  const { action } = review
+  const late = action === 'schedule' && !(due > Date.now())
+  // A canceled post is only sent again when it's ticked on purpose.
+  const open = (r: Row) => !!r.text && (!r.job || r.job.status === 'canceled')
+  const ticked = (r: Row) => open(r) && !r.reason && (picks[r.key] ?? !r.job)
+  const chosen = rows.filter(ticked)
+  const outdated = rows.filter(
+    (r) =>
+      r.text &&
+      !r.reason &&
+      r.job?.status === 'scheduled' &&
+      (r.job.outdated || unsaved),
+  )
+  function ask(action: Action, rows: Row[], time?: number) {
+    if (time) setTime(local(time))
+    setReview({ action, rows })
     dialog.current?.showModal()
   }
-  const retry = job?.status === 'failed'
-  const canceled = job?.status === 'canceled'
-  function resume() {
-    if (job)
-      submit(async () => {
-        await api(
-          '/jobs/' + job.id,
-          { action: 'resume', version: job.version },
-          'PATCH',
-        )
-      }, true)
-  }
-  const waiting = job?.status === 'scheduled'
-  const [time, setTime] = useState('')
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const due = new Date(time).getTime()
-  function cancel() {
-    if (job)
-      submit(async () => {
-        await api(
-          '/jobs/' + job.id,
-          { action: 'cancel', version: job.version },
-          'PATCH',
-        )
-      }, true)
-  }
-  function publish(later: boolean) {
-    if (!account) return
-    submit(async () => {
-      const body = {
-        post,
-        provider: p,
-        external: account.external,
-        snapshot,
-        confirm: true,
-        simulateFailure,
-        due: later ? due : undefined,
-      }
-      if (job)
-        await api(
+  function send({ job, provider, external, key }: Row) {
+    if (action === 'cancel' || action === 'resume')
+      return api('/jobs/' + job!.id, { action, version: job!.version }, 'PATCH')
+    const start =
+      action === 'update' ? job!.due : action === 'schedule' ? due : undefined
+    return job
+      ? api(
           '/jobs/' + job.id,
           {
-            ...body,
-            action: retry || canceled ? 'retry' : 'edit',
+            action: job.status === 'scheduled' ? 'edit' : 'retry',
             version: job.version,
+            snapshot,
+            due: start,
           },
           'PATCH',
         )
-      else await api('/jobs', body)
-    })
+      : api('/jobs', {
+          post,
+          provider,
+          external,
+          snapshot,
+          confirm: true,
+          simulateFailure: !!failing[key],
+          due: start,
+        })
   }
-  const later = action === 'schedule'
-  const label =
-    action === 'cancel'
-      ? 'Cancel schedule'
-      : action === 'resume'
-        ? 'Resume saved post'
-        : later
-          ? waiting
-            ? 'Update schedule'
-            : 'Schedule post'
-          : retry
-            ? 'Retry post'
-            : demo
-              ? 'Simulate now'
-              : 'Publish now'
-  const platform = p === 'youtube' ? 'YouTube Short' : 'Instagram Reel'
+  function confirm() {
+    dialog.current?.close()
+    submit(
+      async () => {
+        const problems: string[] = []
+        // One account's failure must not hold back the others.
+        for (const r of review.rows)
+          await send(r).catch((e) => problems.push(r.label + ': ' + e.message))
+        const done = review.rows.length - problems.length
+        if (!done) throw Error(problems.join(' '))
+        pick({})
+        const verb = {
+          publish: 'Sent to ',
+          schedule: 'Scheduled for ',
+          update: 'Updated for ',
+          cancel: 'Schedule canceled for ',
+          resume: 'Resumed for ',
+        }[action]
+        return problems.length
+          ? `${verb}${done} of ${count(review.rows.length)}. ${problems.join(' ')}`
+          : verb + count(done) + '.'
+      },
+      action === 'cancel' || action === 'resume',
+    )
+  }
+  const retrying =
+    action === 'publish' && review.rows.some((r) => r.job?.status === 'failed')
+  const title = {
+    publish: retrying ? 'Retry post' : demo ? 'Simulate now' : 'Publish now',
+    schedule: review.rows.some((r) => r.job?.status === 'scheduled')
+      ? 'Change schedule'
+      : 'Schedule post',
+    update: 'Update scheduled posts',
+    cancel: 'Cancel schedule',
+    resume: 'Resume saved post',
+  }[action]
   return (
-    <section className="card delivery">
-      <dialog className="review" ref={dialog} aria-label={label}>
-        <div className="bar">
-          <b>
-            <PlatformIcon name={p} />
-            {platform}
-          </b>
-          {demo && <small>Demo · No live publishing</small>}
+    <div className="deliveries">
+      <h2>Publishing</h2>
+      <div className="card">
+        <div className="list">
+          {rows.map((r) => {
+            const { job } = r
+            const waiting = job?.status === 'scheduled'
+            const blocked =
+              job && !r.account && isActive(job)
+                ? 'This account is disconnected. '
+                : ''
+            const reconnect =
+              job?.status === 'attention' && job.reason?.startsWith('Reconnect')
+            return (
+              <div key={r.key} className="target">
+                {open(r) ? (
+                  <input
+                    type="checkbox"
+                    aria-label={'Include ' + r.label}
+                    checked={ticked(r)}
+                    disabled={!!r.reason}
+                    onChange={(e) =>
+                      pick({ ...picks, [r.key]: e.target.checked })
+                    }
+                  />
+                ) : (
+                  <i />
+                )}
+                <PlatformIcon name={r.provider} />
+                <div>
+                  <b>{r.label}</b>
+                  {waiting && (
+                    <small>
+                      Starts {when(job.due)}, {zone}
+                    </small>
+                  )}
+                  {(blocked ||
+                    (waiting && r.account && expired(r.account))) && (
+                    <small className="error">
+                      {blocked}Reconnect it before the post starts, or cancel.
+                    </small>
+                  )}
+                  {waiting && !r.text && r.account && (
+                    <small className="error">
+                      Not selected above, but still scheduled. Cancel it here if
+                      you don’t want it.
+                    </small>
+                  )}
+                  {job?.reason && <small>{job.reason}</small>}
+                  {job?.status === 'published' && !job.external && (
+                    <small>
+                      This video already went to an account you disconnected.
+                    </small>
+                  )}
+                  {r.reason &&
+                    (!job || !isActive(job)) &&
+                    job?.status !== 'published' && (
+                      <small className="error">{r.reason}</small>
+                    )}
+                </div>
+                <strong className={'status ' + (job?.status ?? '')}>
+                  {job ? status(job) : r.reason ? 'Not ready' : 'Ready'}
+                </strong>
+                <div className="acts">
+                  {job?.link && (
+                    <a
+                      className="link"
+                      href={job.link}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      View post
+                    </a>
+                  )}
+                  {waiting && (
+                    <>
+                      {r.text && !r.reason && (
+                        <>
+                          <button
+                            type="button"
+                            className="quiet"
+                            aria-label={'Publish now to ' + r.label}
+                            onClick={() => ask('publish', [r])}
+                          >
+                            {demo ? 'Simulate now' : 'Publish now'}
+                          </button>
+                          <button
+                            type="button"
+                            className="quiet"
+                            aria-label={'Change time for ' + r.label}
+                            onClick={() => ask('schedule', [r], job.due)}
+                          >
+                            Change time
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        className="quiet"
+                        aria-label={'Cancel schedule for ' + r.label}
+                        onClick={() => ask('cancel', [r])}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  )}
+                  {job?.status === 'failed' && r.text && (
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={!!r.reason}
+                      aria-label={'Retry ' + r.label}
+                      onClick={() => ask('publish', [r])}
+                    >
+                      Retry
+                    </button>
+                  )}
+                  {reconnect && r.account && !expired(r.account) ? (
+                    <button
+                      type="button"
+                      className="primary"
+                      aria-label={'Resume ' + r.label}
+                      onClick={() => ask('resume', [r])}
+                    >
+                      Resume
+                    </button>
+                  ) : (
+                    (reconnect ||
+                      blocked ||
+                      (r.account && expired(r.account))) && (
+                      <button
+                        type="button"
+                        className="secondary"
+                        aria-label={'Reconnect ' + r.label}
+                        onClick={() => go('connections')}
+                      >
+                        Reconnect
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+            )
+          })}
+          {platforms
+            .filter(
+              (p) =>
+                snapshot[p] && !rows.some((r) => r.provider === p && r.text),
+            )
+            .map((p) => (
+              <div key={p} className="target">
+                <i />
+                <PlatformIcon name={p} />
+                {accounts.some((a) => a.provider === p) ? (
+                  <div>
+                    <b>{platformName[p]}</b>
+                    <small>Choose at least one account above.</small>
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <b>{platformName[p]}</b>
+                      <small>No account connected yet.</small>
+                    </div>
+                    <div className="acts">
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => go('connections')}
+                      >
+                        Connect {platformName[p]}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ))}
         </div>
-        <h2>{label}?</h2>
-        <p>
-          {job?.label || account?.label} ({job?.external || account?.external})
-        </p>
-        {action === 'cancel' ? (
-          <p>The draft and your other destinations will stay unchanged.</p>
-        ) : action === 'resume' ? (
+        {outdated.length > 0 && (
+          <div className="foot">
+            <small>
+              Scheduled posts keep the text and video you confirmed.
+            </small>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => ask('update', outdated)}
+            >
+              {outdated.length === 1
+                ? 'Update scheduled post'
+                : `Update ${outdated.length} scheduled posts`}
+            </button>
+          </div>
+        )}
+        {rows.some(open) && (
+          <div className="foot">
+            <small>
+              {chosen.length
+                ? count(chosen.length) + ' selected'
+                : 'Select an account that’s ready.'}
+            </small>
+            <button
+              type="button"
+              className="secondary"
+              disabled={!chosen.length}
+              onClick={() => ask('schedule', chosen)}
+            >
+              <CalendarClock />
+              Schedule
+            </button>
+            <button
+              type="button"
+              className="primary now"
+              disabled={!chosen.length}
+              onClick={() => ask('publish', chosen)}
+            >
+              <Send />
+              {demo ? 'Simulate now' : 'Publish now'}
+            </button>
+          </div>
+        )}
+      </div>
+      <dialog className="review" ref={dialog} aria-label={title}>
+        <h2>{title}?</h2>
+        {demo && <small>Demo · No live publishing</small>}
+        {action === 'cancel' && (
+          <p>The draft and your other accounts will stay unchanged.</p>
+        )}
+        {action === 'resume' && (
           <p>Continue the original saved post with the reconnected account.</p>
-        ) : (
-          <>
-            <p>Publishing starts {later ? when(due) + ', ' + zone : 'now'}.</p>
-            {p === 'youtube' && (
-              <p>
-                Visibility · {snapshot.privacy}
-                <br />
-                Made for kids · {snapshot.audience === 'kids' ? 'Yes' : 'No'}
-              </p>
-            )}
-            <div className="review-text">
-              {p === 'youtube' ? (
+        )}
+        {action === 'publish' && <p>Publishing starts now.</p>}
+        {action === 'update' && (
+          <p>Start times stay the same. Only the text and video change.</p>
+        )}
+        {action === 'schedule' && (
+          <label>
+            Publishing starts · {zone}
+            <input
+              type="datetime-local"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+            />
+            {time && late && <small>Choose a future time.</small>}
+          </label>
+        )}
+        <div className="review-list">
+          {review.rows.map((r) => (
+            <div key={r.key}>
+              <b>
+                <PlatformIcon name={r.provider} />
+                {r.label}
+              </b>
+              {r.text && action !== 'cancel' && action !== 'resume' && (
                 <>
-                  <b>{snapshot.title}</b>
-                  <br />
-                  {snapshot.description}
+                  {action === 'update' && (
+                    <small>Starts {when(r.job!.due)}</small>
+                  )}
+                  <p>
+                    {r.provider === 'youtube'
+                      ? r.text.title
+                      : r.text.caption || 'No caption'}
+                  </p>
+                  {r.provider === 'youtube' && (
+                    <>
+                      {r.text.description && (
+                        <p className="muted">{r.text.description}</p>
+                      )}
+                      <small>
+                        Visibility · {r.text.privacy} — Made for kids ·{' '}
+                        {r.text.audience === 'kids' ? 'Yes' : 'No'}
+                      </small>
+                    </>
+                  )}
+                  {demo && !r.job && (
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        aria-label={'Simulate a failure on ' + r.label}
+                        checked={!!failing[r.key]}
+                        onChange={(e) =>
+                          fail({ ...failing, [r.key]: e.target.checked })
+                        }
+                      />
+                      Simulate a failure
+                    </label>
+                  )}
                 </>
-              ) : (
-                snapshot.caption || 'No caption'
               )}
             </div>
-          </>
-        )}
+          ))}
+        </div>
         <div className="bar">
           <button
             type="button"
@@ -184,106 +530,13 @@ export function Delivery({
           <button
             type="button"
             className="primary"
-            onClick={() => {
-              dialog.current?.close()
-              if (action === 'cancel') cancel()
-              else if (action === 'resume') resume()
-              else publish(later)
-            }}
+            disabled={late}
+            onClick={confirm}
           >
             Confirm
           </button>
         </div>
       </dialog>
-      <div className="strip">
-        <PlatformIcon name={p} />
-        <b>{platform}</b>
-        <small>{job?.label || account?.label}</small>
-        {job && (
-          <strong className={'status ' + job.status}>{status(job)}</strong>
-        )}
-      </div>
-      <div className="body">
-        {(job?.reason || job?.link) && (
-          <div>
-            {job.reason}{' '}
-            {job.link && (
-              <a className="link" href={job.link}>
-                View post
-              </a>
-            )}
-          </div>
-        )}
-        {waiting && (
-          <>
-            <small>
-              Starts {when(job.due)} {zone}. Draft edits apply only when you
-              update this job.
-            </small>
-            <button className="secondary" onClick={() => review('cancel')}>
-              Cancel schedule
-            </button>
-          </>
-        )}
-        {job?.status === 'attention' && job.reason?.startsWith('Reconnect') && (
-          <button className="primary" onClick={() => review('resume')}>
-            Resume after reconnecting
-          </button>
-        )}
-        {(!job || waiting || retry || canceled) && (
-          <>
-            {demo && !job && (
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={simulateFailure}
-                  onChange={(e) => fail(e.target.checked)}
-                />
-                Simulate a failure on {p}
-              </label>
-            )}
-            {reason &&
-              (!account && !problem ? (
-                <button className="primary" onClick={() => go('connections')}>
-                  {reason}
-                </button>
-              ) : (
-                <small>{reason}</small>
-              ))}
-            <button
-              className="primary now"
-              disabled={!!reason}
-              onClick={() => review('now')}
-            >
-              <Send />
-              {retry ? 'Retry ' + p : demo ? 'Simulate now' : 'Publish now'}
-            </button>
-            {!retry && (
-              <>
-                <label>
-                  Start publishing · {zone}
-                  <input
-                    type="datetime-local"
-                    value={time}
-                    onChange={(e) => setTime(e.target.value)}
-                  />
-                </label>
-                {time && !(due > Date.now()) && (
-                  <small>Choose a future time.</small>
-                )}
-                <button
-                  className="secondary"
-                  disabled={!!reason || !(due > Date.now())}
-                  onClick={() => review('schedule')}
-                >
-                  <CalendarClock />
-                  {waiting ? 'Update schedule' : 'Schedule'}
-                </button>
-              </>
-            )}
-          </>
-        )}
-      </div>
-    </section>
+    </div>
   )
 }

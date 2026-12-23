@@ -3,6 +3,7 @@ import {
   FileVideo,
   History,
   Link2,
+  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   PenLine,
@@ -60,10 +61,14 @@ export function Sidebar({
   view,
   name,
   badges,
+  leaving,
+  signOut,
 }: {
   view: View
   name: string
   badges: Partial<Record<View, Badge | false | 0>>
+  leaving: boolean
+  signOut: () => void
 }) {
   const [narrow, setNarrow] = useState(() => {
     try {
@@ -132,7 +137,19 @@ export function Sidebar({
         <small>Manage</small>
         {link('connections')}
       </nav>
-      <ThemeButton />
+      <div className="side-foot">
+        <button
+          type="button"
+          className="sign-out"
+          title="Sign out"
+          disabled={leaving}
+          onClick={signOut}
+        >
+          <LogOut />
+          <span>{leaving ? 'Signing out…' : 'Sign out'}</span>
+        </button>
+        <ThemeButton />
+      </div>
     </div>
   )
 }

@@ -95,11 +95,19 @@ test('a post whose channel was erased can be sent to the account now confirmed',
   await api('/jobs/' + id, cookie, { action: 'cancel', version: 1 }, 'PATCH')
   local.prepare("UPDATE publish_jobs SET external='',label='' WHERE id=?").run(id)
   const retry = { action: 'retry', version: 2, snapshot: body.snapshot, due }
-  const send = (x) => request('/jobs/' + id, cookie, x, 'PATCH')
-  assert.equal((await send(retry)).status, 409)
-  assert.equal((await send({ ...retry, external: 'other' })).status, 409)
-  assert.equal((await send({ ...retry, external: body.external })).status, 200)
-  const [row] = await api('/jobs', cookie)
-  assert.equal(row.external, body.external)
-  assert.equal(row.label, 'Sample channel')
+  // The record can't tell which channel it was for, so it stays as it is.
+  assert.equal(
+    (await request('/jobs/' + id, cookie, retry, 'PATCH')).status,
+    409,
+  )
+  assert.equal(
+    (await request('/jobs', cookie, { ...body, external: 'other' })).status,
+    409,
+  )
+  const next = await api('/jobs', cookie, { ...body, due })
+  assert.notEqual(next.id, id)
+  const rows = await api('/jobs', cookie)
+  assert.equal(rows.length, 2)
+  assert.equal(rows.find((j) => j.id === id).status, 'canceled')
+  assert.equal(rows.find((j) => j.id === next.id).label, 'Sample channel')
 })

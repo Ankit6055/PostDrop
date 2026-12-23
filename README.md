@@ -161,7 +161,7 @@ claim. A fixture simulated a failed dispatch and recovery using the same ID.
 Verify hosted cron delivery and real timing separately. Every five minutes
 the recovery handler scans unacknowledged schedules. Each instance is keyed by
 job and version. Time means when publishing starts. Saving a draft alone never
-changes a confirmed schedule. Use Update schedule to replace its snapshot.
+changes a confirmed schedule. Use Update scheduled post to replace its snapshot.
 
 ### 6. Dashboard and recovery
 
@@ -174,8 +174,7 @@ The API test compared the successful job before and after the sibling retry.
 
 The dashboard shows each destination independently. A failed job can use a
 replacement export from the composer. A disconnected job resumes its original
-snapshot and checkpoint after the original identity returns. A different
-channel requires a separate draft. Unknown outcomes have no retry button.
+snapshot and checkpoint after the original identity returns. Unknown outcomes have no retry button.
 Attempts contain status, time, version, job ID and fixed messages only.
 
 Cleanup runs with the five-minute recovery sweep. It expires pending OAuth
@@ -208,6 +207,19 @@ attempt can be repeated. In live mode the cron refreshes each YouTube channel
 weekly, drops connections unconfirmed for 21 days, and erases channel and video
 identifiers from history 6 days after a disconnect. These rules have only run
 against a mocked YouTube. Apply migration 0007 before deploying this code.
+
+#### Several accounts per platform
+A creator can connect any number of Instagram accounts and YouTube channels. A
+draft lists the ones it posts to in `channels`, each with optional text of its
+own; the platform's shared text covers the rest. An only account is implied, and
+written down when the draft is saved. Each account gets its own job, with one job
+per draft and account enforced by a partial unique index. Jobs freeze the text
+their account receives. Reconnecting an account keeps its ID, so drafts still
+point at it; disconnecting deletes it, so drafts ask to choose again. Signing in
+as a different account while reconnecting offers to add that one instead. Google's
+default allowance is 100 video uploads a day for the whole app, across all
+creators and channels. Apply migration 0008 before deploying this code. Real
+sign-ins with several accounts have only run against mocks.
 
 #### Release evidence and outstanding checks
 

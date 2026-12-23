@@ -1,6 +1,6 @@
 import type { jobs } from './db/schema'
 import { graph, seal, unseal } from './accounts'
-import { signed, type Asset, type Draft } from './media'
+import { signed, type Asset, type Content } from './media'
 
 export type Job = typeof jobs.$inferSelect
 type Checkpoint = {
@@ -61,7 +61,7 @@ export async function advance(
   cp: Checkpoint,
   save: () => Promise<void>,
 ): Promise<Outcome> {
-  const d: Draft = JSON.parse(j.metadata)
+  const d: Content = JSON.parse(j.metadata)
   const headers = { Authorization: 'Bearer ' + token }
   const get = (url: string, init: RequestInit = {}) =>
     fetch(url, {

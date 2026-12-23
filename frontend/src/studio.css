@@ -199,6 +199,7 @@
   color: var(--muted);
 }
 .check input {
+  flex: none;
   width: 15px;
   height: 15px;
   margin: 0;
@@ -240,6 +241,7 @@
   font-weight: 520;
 }
 .sidebar nav a,
+.sign-out,
 .profile {
   position: relative;
   justify-content: flex-start;
@@ -250,10 +252,10 @@
   font-size: 0.8125rem;
   font-weight: 510;
 }
-.sidebar nav a {
+.sidebar :is(nav a, .sign-out) {
   color: var(--muted);
 }
-.sidebar :is(nav a, .profile):hover {
+.sidebar :is(nav a, .profile, .sign-out:enabled):hover {
   background: var(--soft);
 }
 .sidebar a[aria-current] {
@@ -300,11 +302,21 @@
   background: #c22b1f;
   color: #fff;
 }
-.sidebar .theme-button {
+.side-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin-top: auto;
+}
+.sign-out {
+  flex: 1;
 }
 
 /* View */
+.head select {
+  width: auto;
+  max-width: 50%;
+}
 .view {
   flex: 1;
   min-width: 0;
@@ -473,7 +485,12 @@
   display: flex;
   gap: 8px;
 }
-.row small {
+.targets span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.row > small {
   margin-left: auto;
   font-weight: 420;
 }
@@ -586,7 +603,7 @@ progress {
   opacity: 0;
   cursor: pointer;
 }
-.channel .body > div:not(.choices) {
+.channel .body > div:not(.choices, .picks) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -648,34 +665,128 @@ progress {
 }
 .deliveries {
   grid-column: 1/-1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
 }
 .deliveries h2 {
-  grid-column: 1/-1;
   margin-top: 12px;
+}
+/* Which accounts a post goes to, and their own text. */
+.picks {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.picks > div:first-child,
+.pick > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 40px;
+  padding: 3px 5px 3px 12px;
+}
+.picks > div:first-child {
+  justify-content: space-between;
+  font-weight: 520;
+}
+.pick {
+  border-top: 1px solid var(--line);
+}
+.pick .check {
+  flex: 1 1 150px;
+  min-width: 0;
+  min-height: 34px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.pick .check span,
+.target b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio .error {
+  color: var(--danger);
+}
+.own {
+  display: grid;
+  gap: 14px;
+  padding: 4px 12px 14px 35px;
+}
+.own > label {
+  display: grid;
+  gap: 6px;
+  font-weight: 520;
+}
+.target {
+  display: grid;
+  grid-template-columns: 15px auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 52px;
+  padding: 9px 16px;
+}
+.target > input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--action);
+}
+.target > div:not(.acts) {
+  display: grid;
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.acts:empty {
+  display: none;
+}
+.target .status:has(+ .acts:empty) {
+  grid-column: 4/-1;
+  justify-self: end;
+}
+.deliveries .foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--strip);
+}
+.deliveries .foot small {
+  margin-right: auto;
 }
 
 /* Accounts */
 .note {
   margin-bottom: 14px;
 }
-#connections .bar {
+#connections .list > .bar {
   min-height: 60px;
   padding: 10px 16px;
   gap: 10px 16px;
 }
-#connections .bar > span {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
+#connections .card + .card {
+  margin-top: 16px;
 }
-#connections .bar > div {
+#connections .strip b {
+  flex: none;
+}
+#connections .strip button {
+  margin-left: auto;
+}
+#connections .list > .bar > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#connections .list > .bar > div {
   display: flex;
   gap: 4px;
 }
-#connections .pending {
+#connections .list > .pending {
   background: var(--tint);
 }
 #connections [role='alert'] {
@@ -684,10 +795,6 @@ progress {
 }
 #connections [role='alert']:empty {
   display: none;
-}
-#connections .meta + .error {
-  display: block;
-  color: var(--danger);
 }
 .account dl {
   margin: 0;
@@ -751,21 +858,35 @@ progress {
 .review p {
   margin: 6px 0;
 }
-.review label {
+.review label:not(.check) {
   display: block;
   margin-top: 14px;
 }
-.review input {
+.review label:not(.check) input {
   margin-top: 6px;
 }
-.review-text {
-  max-height: 25vh;
+.review .check {
+  margin-top: 8px;
+}
+.review-list {
+  max-height: 45vh;
   overflow: auto;
   margin-top: 14px;
-  padding: 12px;
   border-radius: var(--radius);
   background: var(--soft);
+}
+.review-list > div {
+  padding: 12px;
+}
+.review-list > * + * {
+  border-top: 1px solid var(--line);
+}
+.review-list p {
   white-space: pre-wrap;
+}
+.review-list .muted {
+  max-height: 6lh;
+  overflow: auto;
 }
 .review .bar:last-child {
   justify-content: flex-end;
@@ -810,18 +931,23 @@ progress {
     gap: 10px;
     padding: 6px 0 0;
   }
-  .sidebar.narrow :is(.brand span, .profile span, nav span, nav small) {
+  .sidebar.narrow :is(.brand, .profile, nav, .sign-out) span,
+  .sidebar.narrow nav small {
     display: none;
   }
-  .sidebar.narrow :is(nav a, .profile) {
+  .sidebar.narrow :is(nav a, .profile, .sign-out) {
     justify-content: center;
     padding: 0;
   }
   .sidebar.narrow .profile i {
     margin: 0;
   }
-  .sidebar.narrow .theme-button {
-    align-self: center;
+  .sidebar.narrow .side-foot {
+    flex-direction: column;
+  }
+  .sidebar.narrow .sign-out {
+    flex: none;
+    width: 100%;
   }
   .sidebar.narrow nav a:last-child {
     margin-top: 12px;
@@ -846,18 +972,23 @@ progress {
     flex-direction: column;
     padding: 6px 0 0;
   }
-  .sidebar :is(.brand span, .profile span, nav span, nav small, .collapse) {
+  .sidebar :is(.brand, .profile, nav, .sign-out) span,
+  .sidebar :is(nav small, .collapse) {
     display: none;
   }
-  .sidebar :is(nav a, .profile) {
+  .sidebar :is(nav a, .profile, .sign-out) {
     justify-content: center;
     padding: 0;
   }
   .sidebar .profile i {
     margin: 0;
   }
-  .sidebar .theme-button {
-    align-self: center;
+  .sidebar .side-foot {
+    flex-direction: column;
+  }
+  .sidebar .sign-out {
+    flex: none;
+    width: 100%;
   }
   .sidebar nav a:last-child {
     margin-top: 12px;
@@ -914,11 +1045,13 @@ progress {
     margin-right: auto;
   }
   .collapse,
+  .sign-out,
   .sidebar nav small,
   .profile span {
     display: none;
   }
-  .sidebar .theme-button {
+  /* Phones sign out from the account page, one tap away behind the profile. */
+  .side-foot {
     order: 1;
     margin: 0;
   }
@@ -988,9 +1121,32 @@ progress {
     min-height: 42px;
     font-size: 1rem;
   }
-  .composer,
-  .deliveries {
+  .composer {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .target {
+    grid-template-columns: 18px auto minmax(0, 1fr) auto;
+  }
+  .target > input,
+  .check input {
+    width: 18px;
+    height: 18px;
+  }
+  .acts {
+    grid-column: 3/-1;
+    justify-content: flex-start;
+  }
+  .acts:has(.quiet:first-child) {
+    margin-left: -12px;
+  }
+  .own {
+    padding-left: 12px;
+  }
+  .deliveries .foot small {
+    width: 100%;
+  }
+  .deliveries .foot button {
+    flex: 1;
   }
   .preview {
     aspect-ratio: auto;
@@ -1022,7 +1178,7 @@ progress {
   .row > .lucide {
     display: none;
   }
-  .row small {
+  .row > small {
     width: 100%;
     margin: 0;
   }

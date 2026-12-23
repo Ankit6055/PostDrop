@@ -8,9 +8,11 @@ import { seal, professional, unseal } from '../src/accounts.ts'
 export async function setup(seconds = 4) {
   const { cookie } = await creator()
   const post = crypto.randomUUID()
-  for (const p of ['instagram', 'youtube']) await connect(cookie, p)
+  const accounts = []
+  for (const p of ['instagram', 'youtube'])
+    accounts.push(await connect(cookie, p))
   const a = await upload(cookie, video(seconds))
-  const body = draft(a.id)
+  const body = draft(a.id, accounts)
   await api('/posts/' + post, cookie, body, 'PUT')
   const job = (provider) => ({
     post,
@@ -19,7 +21,7 @@ export async function setup(seconds = 4) {
     confirm: true,
     snapshot: body,
   })
-  return { post, cookie, job }
+  return { post, cookie, job, accounts }
 }
 export async function until(cookie, test) {
   for (let i = 0; i < 80; i++) {

@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { FileVideo, Trash2 } from 'lucide-react'
 import { PlatformIcon } from './brand'
-import type { Post } from './studio'
+import { platforms, type Post } from './draft'
 import { when } from './page'
 
 export function DraftRow({
@@ -25,8 +25,19 @@ export function DraftRow({
         <FileVideo />
         <span>{title}</span>
         <span className="targets">
-          {post.draft.instagram && <PlatformIcon name="instagram" />}
-          {post.draft.youtube && <PlatformIcon name="youtube" />}
+          {platforms
+            .filter((p) => post.draft[p])
+            .map((p) => {
+              const n = (post.draft.channels ?? []).filter(
+                (c) => c.provider === p,
+              ).length
+              return (
+                <span key={p}>
+                  <PlatformIcon name={p} />
+                  {n > 1 && <small>{n}</small>}
+                </span>
+              )
+            })}
         </span>
         <small>Edited {when(post.updated)}</small>
       </button>
