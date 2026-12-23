@@ -631,7 +631,6 @@
   cursor: pointer;
 }
 .vacant .feed {
-  cursor: default;
   background: linear-gradient(#2a2b2f, #17181a);
 }
 .feed::after {
@@ -676,9 +675,11 @@
 }
 .prompt {
   position: absolute;
-  top: 17%;
-  inset-inline: 1em;
+  /* The middle of the video, above the app's tab bar. */
+  top: 44%;
+  inset-inline: 3.6em;
   z-index: 1;
+  transform: translateY(-50%);
   display: grid;
   justify-items: center;
   gap: 5px;
@@ -690,6 +691,17 @@
 }
 .prompt p {
   opacity: 0.72;
+  text-wrap: balance;
+}
+.studio .prompt > .lucide {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 5px;
+  stroke-width: 1.6;
+}
+/* The app steps back until there's a video to show. */
+.vacant :is(.app-top, .rail, .byline, .tabs) {
+  opacity: 0.45;
 }
 .prompt .picker {
   margin-top: 9px;
@@ -1559,7 +1571,6 @@ progress {
   }
   .vacant .prompt {
     top: 50%;
-    transform: translateY(-50%);
   }
   .record {
     grid-template-columns: auto minmax(0, 1fr);

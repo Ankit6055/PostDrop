@@ -246,7 +246,16 @@ export function Phone({
         aria-label={'Preview as ' + target.label}
       >
         <div className="screen">
-          <div className="feed" onClick={play}>
+          <div
+            className="feed"
+            onClick={(e) => {
+              if (src) return play()
+              // All of the empty screen opens the file picker.
+              e.currentTarget.parentElement
+                ?.querySelector<HTMLInputElement>('input[type=file]')
+                ?.click()
+            }}
+          >
             {src && (
               <video
                 ref={video}

@@ -256,6 +256,24 @@ try {
   const phone = p.locator('.phone')
   const look = p.getByLabel('Preview as', { exact: true })
   await phone.getByText('Add your video').waitFor()
+  // The prompt is mid-screen, clear of the app's icons, and all of it works.
+  for (const width of [1200, 800, 375]) {
+    await p.setViewportSize({ width, height: 930 })
+    const [prompt, feed, rail] = await p.evaluate(() =>
+      ['.prompt', '.feed', '.rail'].map((selector) =>
+        document.querySelector(selector).getBoundingClientRect().toJSON(),
+      ),
+    )
+    const middle = (box) => box.top + box.height / 2
+    assert.ok(Math.abs(middle(prompt) - middle(feed)) < 12)
+    if (width > 375) assert.ok(prompt.right <= rail.left)
+  }
+  await p.setViewportSize({ width: 1200, height: 930 })
+  const [chooser] = await Promise.all([
+    p.waitForEvent('filechooser'),
+    phone.locator('.feed').click({ position: { x: 40, y: 80 } }),
+  ])
+  assert.equal(chooser.isMultiple(), false)
   await p.locator('input[type=file]').first().setInputFiles({
     name: 'photo.png',
     mimeType: 'image/png',
