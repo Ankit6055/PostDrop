@@ -335,7 +335,7 @@
   min-height: 52px;
   margin: 0 -24px 24px;
   /* Actions end where the content below them does. */
-  padding: 8px max(24px, calc(100% - 1184px)) 8px 24px;
+  padding: 8px max(24px, calc(100% - 1136px)) 8px 24px;
   background: var(--main);
   border-bottom: 1px solid var(--line);
 }
@@ -514,7 +514,7 @@
 /* Composer */
 .composer {
   display: grid;
-  grid-template-columns: 296px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 296px;
   align-items: start;
   gap: 20px;
   min-width: 0;
@@ -1006,7 +1006,7 @@ progress {
     line-height: 14px;
   }
   .composer {
-    grid-template-columns: 248px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 248px;
     gap: 16px;
   }
 }
@@ -1121,8 +1121,12 @@ progress {
     min-height: 42px;
     font-size: 1rem;
   }
+  /* In one column, the video still comes first. */
   .composer {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .composer aside {
+    order: -1;
   }
   .target {
     grid-template-columns: 18px auto minmax(0, 1fr) auto;

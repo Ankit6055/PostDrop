@@ -332,6 +332,41 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             </button>
           </Head>
           <fieldset className="composer" disabled={busy}>
+            <div className="editor">
+              <ChannelCard
+                key={id + 'instagram'}
+                p="instagram"
+                d={d}
+                edit={edit}
+                accounts={accounts?.accounts ?? []}
+                problem={(extra || video)?.instagram}
+              >
+                {video && (
+                  <div>
+                    {picker(true)}{' '}
+                    {extra && (
+                      <>
+                        <video controls src={'/api/media/' + extra.id} />
+                        <button
+                          className="quiet"
+                          onClick={() => setExtra(null)}
+                        >
+                          Remove {extra.name}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </ChannelCard>
+              <ChannelCard
+                key={id + 'youtube'}
+                p="youtube"
+                d={d}
+                edit={edit}
+                accounts={accounts?.accounts ?? []}
+                problem={video?.youtube}
+              />
+            </div>
             <aside>
               <div
                 className={
@@ -389,41 +424,6 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 )}
               </div>
             </aside>
-            <div className="editor">
-              <ChannelCard
-                key={id + 'instagram'}
-                p="instagram"
-                d={d}
-                edit={edit}
-                accounts={accounts?.accounts ?? []}
-                problem={(extra || video)?.instagram}
-              >
-                {video && (
-                  <div>
-                    {picker(true)}{' '}
-                    {extra && (
-                      <>
-                        <video controls src={'/api/media/' + extra.id} />
-                        <button
-                          className="quiet"
-                          onClick={() => setExtra(null)}
-                        >
-                          Remove {extra.name}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-              </ChannelCard>
-              <ChannelCard
-                key={id + 'youtube'}
-                p="youtube"
-                d={d}
-                edit={edit}
-                accounts={accounts?.accounts ?? []}
-                problem={video?.youtube}
-              />
-            </div>
             {accounts && video && (
               <Publishing
                 key={id}

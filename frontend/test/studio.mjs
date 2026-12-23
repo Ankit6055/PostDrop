@@ -212,6 +212,24 @@ try {
   await visit('History')
   await p.getByRole('link', { name: 'Create a post' }).click()
   await heading('Create')
+  // The video sits right of the text, or above it on a phone.
+  for (const width of [1900, 1200, 800, 375]) {
+    await p.setViewportSize({ width, height: 900 })
+    const [video, text, save] = await p.evaluate(() =>
+      ['.composer aside', '.editor', '.head .secondary'].map((selector) =>
+        document.querySelector(selector).getBoundingClientRect().toJSON(),
+      ),
+    )
+    if (width === 375) assert.ok(video.bottom <= text.top)
+    else {
+      assert.ok(text.right < video.left && text.top === video.top)
+      assert.equal(Math.round(save.right), Math.round(video.right))
+    }
+    assert.equal(await overflow(), 0)
+  }
+  await p.setViewportSize({ width: 1200, height: 930 })
+  if (process.env.SCREENSHOT_CREATE)
+    await p.screenshot({ path: process.env.SCREENSHOT_CREATE })
   await click('Collapse sidebar')
   await p.reload()
   await click('Expand sidebar')
