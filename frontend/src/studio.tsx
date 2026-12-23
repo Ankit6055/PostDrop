@@ -211,7 +211,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     })
   async function depart() {
     leave(true)
-    const failure = await endSession(signOut, '/sign-in')
+    const failure = await endSession(signOut)
     if (!failure) return
     warn(failure)
     leave(false)

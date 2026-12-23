@@ -26,13 +26,11 @@ export function AccountPage({
   async function remove() {
     lock(true)
     setProblem('')
-    const failure = await endSession(
-      () =>
-        api('/users/' + user.id, undefined, 'DELETE').then(
-          () => undefined,
-          (e) => e.message,
-        ),
-      '/',
+    const failure = await endSession(() =>
+      api('/users/' + user.id, undefined, 'DELETE').then(
+        () => undefined,
+        (e) => e.message,
+      ),
     )
     if (!failure) return
     setProblem(failure)

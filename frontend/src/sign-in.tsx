@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft } from 'lucide-react'
-import { Brand } from './brand'
+import { Brand, PlatformIcon } from './brand'
 import { ThemeButton } from './theme'
 import './sign-in.css'
 
@@ -26,9 +26,56 @@ const googleLogo = (
   </svg>
 )
 
+// The top of a film slate. Its arm claps shut when Google opens.
+const sticks = (
+  <svg className="sticks" viewBox="0 -44 460 190" aria-hidden="true">
+    <defs>
+      <pattern
+        id="stripes"
+        width="92"
+        height="44"
+        patternUnits="userSpaceOnUse"
+      >
+        <path d="M24 0h46L46 44H0Z" />
+      </pattern>
+    </defs>
+    <g className="stick" transform="translate(0 102)">
+      <rect x="1.5" y="1.5" width="457" height="44" />
+      <rect x="1.5" y="1.5" width="457" height="44" fill="url(#stripes)" />
+    </g>
+    <g className="stick arm">
+      <g transform="translate(0 100) scale(1 -1)">
+        <rect x="14" y="0" width="444.5" height="44" rx="3" />
+        <rect
+          x="14"
+          y="0"
+          width="444.5"
+          height="44"
+          rx="3"
+          fill="url(#stripes)"
+        />
+      </g>
+    </g>
+    <g className="hinge">
+      <path d="M1.5 146V64q0-8 8-8h24l58 90Z" />
+      <circle cx="22" cy="80" r="6" />
+      <circle cx="22" cy="126" r="6" />
+      <circle cx="56" cy="126" r="6" />
+    </g>
+  </svg>
+)
+
 type StartSignIn = () => Promise<string | undefined>
 
-function SignIn({ failure, start }: { failure: string; start: StartSignIn }) {
+function SignIn({
+  joining,
+  failure,
+  start,
+}: {
+  joining: boolean
+  failure: string
+  start: StartSignIn
+}) {
   const [error, setError] = useState(failure)
   const [busy, setBusy] = useState(false)
 
@@ -51,25 +98,54 @@ function SignIn({ failure, start }: { failure: string; start: StartSignIn }) {
         </a>
         <ThemeButton />
       </header>
-      <div className="sign-in-copy">
-        <h1>
-          Sign in to <br />
-          your studio.
-        </h1>
-        <p>Plan your Reels and Shorts in one place.</p>
-        {error && <p role="alert">{error}</p>}
-        <button className="google" disabled={busy} onClick={connect}>
-          {googleLogo}
-          {busy ? 'Opening Google…' : 'Continue with Google'}
-        </button>
-        <p className="new-creator">
-          New here? Signing in creates your account.
-        </p>
+      <div className={busy ? 'slate clapped' : 'slate'}>
+        {sticks}
+        <div className="board">
+          <h1>{joining ? 'Create your studio' : 'Sign in to your studio'}</h1>
+          <dl>
+            <div>
+              <dt>Roll</dt>
+              <dd>One video</dd>
+            </div>
+            <div>
+              <dt>Take 1</dt>
+              <dd>
+                <PlatformIcon name="instagram" /> Reel
+              </dd>
+            </div>
+            <div>
+              <dt>Take 2</dt>
+              <dd>
+                <PlatformIcon name="youtube" /> Short
+              </dd>
+            </div>
+          </dl>
+          <div className="action">
+            {error && <p role="alert">{error}</p>}
+            <button className="google" disabled={busy} onClick={connect}>
+              {googleLogo}
+              {busy ? 'Opening Google…' : 'Continue with Google'}
+            </button>
+            <p>
+              {joining
+                ? 'Already have an account? This signs you in.'
+                : 'New here? This creates your account too.'}{' '}
+              You connect Instagram and YouTube later.
+            </p>
+          </div>
+        </div>
       </div>
     </section>
   )
 }
 
-export function mountSignIn(el: HTMLElement, failure: string, start: StartSignIn) {
-  createRoot(el).render(<SignIn failure={failure} start={start} />)
+export function mountSignIn(
+  el: HTMLElement,
+  joining: boolean,
+  failure: string,
+  start: StartSignIn,
+) {
+  createRoot(el).render(
+    <SignIn joining={joining} failure={failure} start={start} />,
+  )
 }

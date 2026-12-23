@@ -1,12 +1,17 @@
 import { forget, release } from './keep'
 
 let ending = false
-// Resolves to an error message, or loads a fresh page once the session is over,
+// Another tab may have signed out on purpose, rather than the session expiring.
+function signedOut() {
+  try {
+    return localStorage.getItem('postdrop-session')?.startsWith('ended')
+  } catch {
+    return false
+  }
+}
+// Resolves to an error message, or loads the home page once the session is over,
 // so that nothing from it survives here or in other tabs.
-export async function endSession(
-  end: () => Promise<string | undefined>,
-  path: string,
-) {
+export async function endSession(end: () => Promise<string | undefined>) {
   ending = true
   const failure = await end()
   if (failure) {
@@ -21,7 +26,7 @@ export async function endSession(
   } catch {
     // Other tabs notice on their next request when storage is blocked.
   }
-  location.replace(path)
+  location.replace('/')
 }
 
 export async function api(
@@ -38,7 +43,7 @@ export async function api(
   })
   if (res.status === 401 && !ending) {
     release()
-    location.replace('/sign-in?error=session_ended')
+    location.replace(signedOut() ? '/' : '/sign-in?error=session_ended')
   }
   const data = await res.json().catch(() => null)
   if (!res.ok || data === null)

@@ -20,13 +20,24 @@ const buffer = execFileSync('ffmpeg', [
 ])
 import { chromium } from 'playwright'
 const b = await chromium.launch({ channel: 'chrome' })
-const p = await b.newPage({ viewport: { width: 1200, height: 930 } })
+const p = await (
+  await b.newContext({ viewport: { width: 1200, height: 930 } })
+).newPage()
 p.setDefaultTimeout(6000)
 const errors = []
 p.on('pageerror', (e) => errors.push(e.message))
 p.on('console', (m) => {
   if (/Content Security Policy/.test(m.text())) errors.push(m.text())
 })
+// Signing out leads home, where signing in again is one step away.
+const home = (page = p) =>
+  page.getByRole('heading', { name: /One upload/ }).waitFor()
+const signInAgain = async () => {
+  await home()
+  assert.equal(new URL(p.url()).pathname, '/')
+  await p.getByRole('link', { name: 'Sign in', exact: true }).click()
+  await heading('Sign in to your studio')
+}
 // Coming back to a tab makes it check for news.
 const show = (hidden = false) =>
   p.evaluate((hidden) => {
@@ -172,6 +183,11 @@ try {
   await p.goto('http://localhost:5173/sign-in?error=access_denied')
   await p.getByRole('alert').filter({ hasText: /Google sign-in was canceled/ }).waitFor()
   assert.equal(new URL(p.url()).search, '')
+  await heading('Sign in to your studio')
+  for (const width of [320, 375, 844]) {
+    await p.setViewportSize({ width, height: width === 844 ? 390 : 700 })
+    assert.equal(await overflow(), 0)
+  }
   await click('Switch to light mode')
   await p.route('**/api/auth/sign-in/social', (route) => route.abort(), { times: 1 })
   await click('Continue with Google')
@@ -181,7 +197,7 @@ try {
   await p.getByRole('link', { name: 'Back home' }).click()
   await p.setViewportSize({ width: 1200, height: 930 })
   await click('Get started')
-  await p.getByRole('heading', { name: 'Sign in' }).waitFor()
+  await heading('Create your studio')
   assert.equal(await p.locator('[name=password]').count(), 0)
   await google()
   await heading('Create')
@@ -466,9 +482,24 @@ try {
   await leave()
   await p.getByText(/Can’t reach PostDrop/).waitFor()
   assert.equal(await p.getByLabel('Title').inputValue(), 'Not saved yet')
+  // Other tabs go home too, without claiming that the session ran out.
+  const other = await p.context().newPage()
+  await other.goto('http://localhost:5173')
+  await other.getByRole('heading', { name: 'Create', level: 1 }).waitFor()
   await leave()
-  await p.getByRole('heading', { name: 'Sign in' }).waitFor()
+  await home(other)
+  assert.equal(new URL(other.url()).pathname, '/')
+  await other.close()
+  await signInAgain()
   assert.equal(await p.getByRole('alert').count(), 0)
+  await google()
+  await heading('Create')
+  // The same when a tab only finds out from its next request.
+  await p.waitForLoadState('networkidle')
+  await p.context().clearCookies()
+  await p.evaluate(() => localStorage.setItem('postdrop-session', 'ended x'))
+  await show()
+  await signInAgain()
   await google()
   await heading('Create')
   // Problems stay visible until they're over. A hidden tab asks for nothing.
@@ -506,7 +537,7 @@ try {
   await p.setViewportSize({ width: 375, height: 800 })
   await p.getByRole('link', { name: 'Test Studio · Account' }).click()
   await click('Sign out')
-  await p.getByRole('heading', { name: 'Sign in' }).waitFor()
+  await signInAgain()
   await google()
   await heading('Create')
   await visit('History')

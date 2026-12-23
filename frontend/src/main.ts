@@ -43,20 +43,24 @@ function describeError(error: {
 
 function renderAuth() {
   const failure = new URLSearchParams(location.search).get('error')
-  if (location.pathname + location.search !== '/sign-in')
-    history.replaceState(null, '', '/sign-in')
+  const joining = location.pathname === '/sign-up'
+  if (location.search) history.replaceState(null, '', location.pathname)
+  document.title = (joining ? 'Create your studio' : 'Sign in') + ' • PostDrop'
 
-  mountSignIn(app, failure ? describeError({ code: failure }) : '', async () => {
+  const message = failure ? describeError({ code: failure }) : ''
+  mountSignIn(app, joining, message, async () => {
+    sessionStorage.setItem('postdrop-signing-in', '1')
     // On success the client navigates to Google, which returns to '/'.
     const { error } = await authClient.signIn
       .social({
         provider: 'google',
         callbackURL: '/',
-        errorCallbackURL: '/sign-in',
+        errorCallbackURL: location.pathname,
       })
       .catch(offline)
-    if (error) return describeError(error)
-    sessionStorage.setItem('postdrop-signing-in', '1')
+    if (!error) return
+    sessionStorage.removeItem('postdrop-signing-in')
+    return describeError(error)
   })
 }
 
