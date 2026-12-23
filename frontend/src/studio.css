@@ -77,10 +77,6 @@
   width: 20px;
   height: 20px;
 }
-/* Browser controls sit on a black frame in both themes. */
-.studio video {
-  color-scheme: dark;
-}
 .studio :focus-visible,
 .studio .picker:focus-within {
   outline: 2px solid var(--accent);
@@ -533,53 +529,441 @@
   display: grid;
   gap: 16px;
 }
-/* The frame has the shape a Reel or Short needs. */
-.preview {
+.editor,
+.publishing {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.publishing {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.composer aside {
   display: grid;
   justify-items: center;
-  align-content: center;
-  gap: 6px;
-  aspect-ratio: 9/16;
-  padding: 20px;
+  gap: 12px;
   text-align: center;
-  border: 1px dashed color-mix(in srgb, var(--ink) 24%, transparent);
-  border-radius: calc(var(--radius) + 4px);
-  background: var(--surface);
 }
-.preview.dragging {
-  border-color: var(--accent);
-  background: var(--tint);
-}
-.preview.loaded {
-  aspect-ratio: auto;
-  align-content: start;
-  padding: 10px;
-  border: 1px solid var(--line);
-}
-.preview > .lucide {
-  width: 24px;
-  height: 24px;
-  margin-bottom: 8px;
-  color: var(--muted);
-}
-.preview video {
-  display: block;
-  width: 100%;
-  aspect-ratio: 9/16;
-  object-fit: contain;
-  margin-bottom: 6px;
-  border-radius: var(--radius);
-  background: #000;
-}
-.preview small:last-child:not(b + small) {
-  margin-top: 6px;
-}
-.preview b {
+.composer aside > div:not([class]) {
+  display: grid;
   max-width: 100%;
 }
-.preview progress {
+.look {
+  position: relative;
   width: 100%;
-  margin-top: 8px;
+}
+.look .platform {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.studio .look select:not([type]) {
+  padding-left: 37px;
+  font-weight: 520;
+  text-overflow: ellipsis;
+}
+
+/* The phone is a black device in both themes, and so are the apps on it.
+   Sizes inside follow its width. */
+.phone {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  padding: 9px;
+  color: #fff;
+  text-align: left;
+  background: #050506;
+  border-radius: 46px;
+  box-shadow:
+    inset 0 0 0 1px #000,
+    inset 0 0 0 3px #55565b,
+    inset 0 0 0 4px #1d1d20,
+    0 0 0 1px #ffffff1f,
+    0 14px 30px -12px #00000059;
+}
+/* Side buttons */
+.phone::before,
+.phone::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 4px;
+  border-radius: 2px;
+  background: #55565b;
+}
+.phone::before {
+  top: 19%;
+  left: -3px;
+  height: 7%;
+  box-shadow: 0 54px #55565b;
+}
+.phone::after {
+  top: 23%;
+  right: -3px;
+  height: 12%;
+}
+.composer aside {
+  isolation: isolate;
+}
+.screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 9/19.3;
+  overflow: hidden;
+  border-radius: 37px;
+  background: #000;
+  font-size: 4.25cqw;
+  line-height: 1.35;
+}
+.dragging .screen {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.feed {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  cursor: pointer;
+}
+.vacant .feed {
+  cursor: default;
+  background: linear-gradient(#2a2b2f, #17181a);
+}
+.feed::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0006, #0000 17% 62%, #000a);
+  pointer-events: none;
+}
+.feed video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.feed video.fills {
+  object-fit: cover;
+}
+.studio .screen .lucide {
+  width: 1.95em;
+  height: 1.95em;
+  stroke-width: 1.9;
+}
+.studio .screen .paused {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  width: 3.8em;
+  height: 3.8em;
+  opacity: 0.85;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.unplayable {
+  position: absolute;
+  top: 30%;
+  inset-inline: 2em 2em;
+  color: #fff;
+  font-size: max(1em, 12px);
+  text-align: center;
+}
+.prompt {
+  position: absolute;
+  top: 17%;
+  inset-inline: 1em;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  font-size: 0.875rem;
+  text-align: center;
+}
+.prompt :is(h2, p) {
+  color: #fff;
+}
+.prompt p {
+  opacity: 0.72;
+}
+.prompt .picker {
+  margin-top: 9px;
+}
+.studio .prompt .picker .lucide {
+  width: 16px;
+  height: 16px;
+}
+.status-bar {
+  position: absolute;
+  top: 1em;
+  inset-inline: 2em 1.7em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  pointer-events: none;
+}
+.status-bar i {
+  position: absolute;
+  left: 50%;
+  width: 6.6em;
+  height: 1.95em;
+  border-radius: 1em;
+  background: #000;
+  transform: translateX(calc(-50% - 0.15em));
+}
+.status-bar svg {
+  width: 3.7em;
+}
+.app-top {
+  position: absolute;
+  top: 3.8em;
+  inset-inline: 1.1em;
+  display: flex;
+  align-items: center;
+  gap: 1.1em;
+  pointer-events: none;
+}
+.youtube .app-top {
+  justify-content: flex-end;
+}
+.app-top b {
+  margin: 0 auto;
+  padding-right: 2em;
+  font-size: 1.25em;
+}
+.app-top b span {
+  margin-left: 0.5em;
+  opacity: 0.6;
+}
+.rail {
+  position: absolute;
+  right: 0.8em;
+  bottom: 6em;
+  display: grid;
+  justify-items: center;
+  gap: 1.35em;
+  pointer-events: none;
+}
+.rail span {
+  display: grid;
+  justify-items: center;
+  font-size: 0.8em;
+  font-weight: 600;
+}
+.studio .rail span .lucide {
+  width: 2.4em;
+  height: 2.4em;
+}
+.sound {
+  width: 2em;
+  height: 2em;
+  border: 0.14em solid #fff;
+  border-radius: 0.5em;
+  background: linear-gradient(135deg, #7a7b82, #35363a);
+}
+.byline {
+  isolation: isolate;
+  position: absolute;
+  bottom: 5.4em;
+  left: 1em;
+  right: 4.2em;
+  display: grid;
+  gap: 0.6em;
+}
+.byline > div {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  min-width: 0;
+}
+.byline b {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.face {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.2em;
+  height: 2.2em;
+  border-radius: 50%;
+  background: #6b6c73;
+  font-style: normal;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.who {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+.who > span {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  font-size: 0.82em;
+  white-space: nowrap;
+}
+.studio .who .lucide {
+  width: 1.05em;
+  height: 1.05em;
+}
+.follow {
+  flex: none;
+  padding: 0.25em 0.75em;
+  border: 1px solid #ffffffa6;
+  border-radius: 0.6em;
+  font-size: 0.92em;
+  font-weight: 600;
+}
+.youtube .follow {
+  border-color: #fff;
+  border-radius: 2em;
+  color: #0f0f0f;
+  background: #fff;
+}
+.studio .words {
+  overflow: hidden;
+  margin: 0;
+  color: #fff;
+  font-size: 1em;
+  font-weight: 450;
+  text-align: left;
+}
+.studio .words.unset {
+  opacity: 0.65;
+}
+.youtube .words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.instagram .words {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio .instagram button.words:hover:enabled {
+  color: #fff;
+}
+.open::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -4em -5em -1em -1em;
+  background: linear-gradient(#0000, #000b 4em);
+  pointer-events: none;
+}
+.instagram .open .words {
+  max-height: 16em;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+.line {
+  height: 0.2em;
+  background: #ffffff40;
+}
+.line i {
+  display: block;
+  height: 100%;
+  background: #fff;
+}
+.youtube .line i {
+  background: #f03;
+}
+.tabs {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-around;
+  height: 4.6em;
+  padding: 0.75em 0.4em 0;
+}
+.youtube .tabs {
+  padding-top: 0.55em;
+  background: #0f0f0f;
+}
+.tabs span {
+  display: grid;
+  justify-items: center;
+  width: 4.4em;
+  font-size: 0.7em;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.studio .tabs span .lucide {
+  width: 2.4em;
+  height: 2.4em;
+}
+.studio .tabs .add {
+  width: 2.2em;
+  height: 2.2em;
+  padding: 0.3em;
+  border-radius: 50%;
+  background: #ffffff26;
+}
+.studio .tabs .here {
+  fill: #fff;
+  stroke: #000;
+}
+.tabs::after {
+  content: '';
+  position: absolute;
+  bottom: 0.45em;
+  left: 50%;
+  width: 8.5em;
+  height: 0.3em;
+  border-radius: 1em;
+  background: #fff;
+  transform: translateX(-50%);
+}
+.playback {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.playback button {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius);
+  color: var(--muted);
+}
+.playback button:hover {
+  background: var(--soft);
+}
+.studio .playback input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+.studio .playback input[type='range']:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.playback small {
+  font-variant-numeric: tabular-nums;
+}
+.uploading {
+  width: 100%;
+}
+.uploading progress {
+  width: 100%;
 }
 progress {
   accent-color: var(--action);
@@ -589,9 +973,6 @@ progress {
   display: inline-flex;
   align-items: center;
   overflow: hidden;
-}
-.preview .picker {
-  margin-top: 12px;
 }
 .picker input {
   position: absolute;
@@ -605,12 +986,6 @@ progress {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-.channel video {
-  flex-basis: 100%;
-  max-height: 190px;
-  border-radius: var(--radius);
-  background: #000;
 }
 .destination {
   cursor: pointer;
@@ -1010,6 +1385,13 @@ progress {
     gap: 16px;
   }
 }
+/* Keep the phone in view beside a long form, where all of it fits. */
+@media (min-width: 741px) and (min-height: 880px) {
+  .composer aside {
+    position: sticky;
+    top: 76px;
+  }
+}
 @media (max-width: 740px) {
   .studio {
     display: block;
@@ -1152,17 +1534,32 @@ progress {
   .deliveries .foot button {
     flex: 1;
   }
-  .preview {
+  .phone {
+    max-width: 272px;
+  }
+  .playback button {
+    width: 42px;
+    height: 42px;
+  }
+  /* Before there's a video, a whole phone would only push the form away. */
+  .phone.vacant {
+    max-width: none;
+    padding: 0;
+    border-radius: calc(var(--radius) + 4px);
+  }
+  .vacant :is(.status-bar, .app-top, .rail, .byline, .line, .tabs),
+  .phone.vacant::before,
+  .phone.vacant::after {
+    display: none;
+  }
+  .vacant .screen {
     aspect-ratio: auto;
-    min-height: 230px;
+    height: 230px;
+    border-radius: inherit;
   }
-  .preview.loaded {
-    min-height: 0;
-  }
-  .preview video {
-    width: auto;
-    max-width: 100%;
-    height: 380px;
+  .vacant .prompt {
+    top: 50%;
+    transform: translateY(-50%);
   }
   .record {
     grid-template-columns: auto minmax(0, 1fr);

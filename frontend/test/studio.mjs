@@ -253,19 +253,68 @@ try {
     if (parts.length === 3) await resumed
     return route.continue()
   })
+  const phone = p.locator('.phone')
+  const look = p.getByLabel('Preview as', { exact: true })
+  await phone.getByText('Add your video').waitFor()
+  await p.locator('input[type=file]').first().setInputFiles({
+    name: 'photo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('no video'),
+  })
+  await p.getByText('Choose an MP4 or MOV video.').waitFor()
+  assert.equal(await phone.locator('video').count(), 0)
   await p.locator('input[type=file]').first().setInputFiles(file)
   await p.getByText(/Upload interrupted/).waitFor({ timeout: 15000 })
+  // A failed upload leaves nothing behind that looks ready to post.
+  await phone.getByText('Add your video').waitFor()
   await p.reload()
   await p.locator('input[type=file]').first().setInputFiles(file)
   await click('Sign out')
   await p.getByRole('heading', { name: /during the upload/ }).waitFor()
   await click('Stay signed in')
+  // The preview plays from this device and works before the upload is over.
+  const paused = (is) =>
+    p.waitForFunction(
+      (is) => document.querySelector('.phone video').paused === is,
+      is,
+    )
+  await phone.locator('video[src^="blob:"]').waitFor()
+  await paused(false)
+  await look.selectOption({ label: 'YouTube Short' })
+  await phone.getByText('Subscribe', { exact: true }).waitFor()
+  await click('Pause video')
+  await paused(true)
   resume()
-  await p
-    .locator('video[src^="/api/media/"]')
-    .first()
-    .waitFor({ timeout: 15000 })
+  await p.getByText('reel.mp4').waitFor({ timeout: 15000 })
   assert.deepEqual(parts, [1, 2, 2])
+  assert.equal(await phone.locator('video[src^="blob:"]').count(), 1)
+  // It follows the text being written, and the platforms that are left.
+  await p.getByPlaceholder('Write your Reel caption…').fill('First line\nSecond line')
+  await phone.getByText('First line').waitFor()
+  assert.equal(await look.inputValue(), 'instagram')
+  await phone.getByRole('button', { name: 'First line' }).click()
+  await phone.locator('.open').waitFor()
+  await p.getByRole('checkbox', { name: 'Instagram Reel' }).uncheck()
+  assert.equal(await look.inputValue(), 'youtube')
+  await look.selectOption({ label: 'Instagram Reel' })
+  await p.getByText('This post isn’t going to Instagram.').waitFor()
+  await p.getByRole('checkbox', { name: 'Instagram Reel' }).check()
+  await p.getByPlaceholder('Write your Reel caption…').fill('')
+  await p.getByLabel('Title').fill('My test draft')
+  await phone.getByText('My test draft').waitFor()
+  // It doesn't play on behind another page.
+  await click('Play video')
+  await paused(false)
+  await visit('Drafts')
+  await paused(true)
+  await visit('Create')
+  // When the file on this device is gone, the uploaded copy takes over.
+  const breakVideo = () =>
+    phone
+      .locator('video')
+      .evaluate((v) => v.dispatchEvent(new Event('error')))
+  await breakVideo()
+  await phone.locator('video[src^="/api/media/"]').waitFor()
   await p.getByLabel('Title').fill('My test draft')
   await p.getByLabel('Visibility').selectOption('private')
   await p.getByLabel('Made for kids?').selectOption('general')
@@ -279,9 +328,22 @@ try {
   await p.reload()
   await p.getByText('Your unsaved changes are back.').waitFor()
   assert.equal(await p.getByLabel('Title').inputValue(), 'Unsaved title')
+  // A saved video can be large, so it waits for a tap.
+  await phone.locator('video[src^="/api/media/"]').waitFor()
+  await paused(true)
+  // A format this browser can't show gets an explanation.
+  await breakVideo()
+  await phone.getByText(/This browser can’t play this video/).waitFor()
+  assert.ok(
+    await p.evaluate(() => {
+      const text = document.querySelector('.unplayable').getBoundingClientRect()
+      const screen = document.querySelector('.feed').getBoundingClientRect()
+      return text.top > screen.top && text.bottom < screen.bottom
+    }),
+  )
   await visit('Drafts')
   await p.getByRole('button', { name: 'Delete My test draft' }).waitFor()
-  await p.getByText('My test draft').first().click()
+  await p.getByRole('button', { name: /^My test draft/ }).click()
   await heading('Edit draft')
   assert.equal(await p.getByLabel('Title').inputValue(), 'Unsaved title')
   await click('New draft')
@@ -292,7 +354,7 @@ try {
   await heading('Create')
   assert.equal(await p.getByLabel('Title').inputValue(), '')
   await visit('Drafts')
-  await p.getByText('My test draft').first().click()
+  await p.getByRole('button', { name: /^My test draft/ }).click()
   await heading('Edit draft')
   assert.equal(await p.getByLabel('Title').inputValue(), 'My test draft')
   await p.waitForFunction(() => document.querySelector('video')?.readyState > 0)

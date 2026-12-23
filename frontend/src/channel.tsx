@@ -94,7 +94,8 @@ export function ChannelCard({
 }: {
   p: Platform
   d: Draft
-  edit: (next: Partial<Draft>) => void
+  // Names the account when the change is to its own text.
+  edit: (next: Partial<Draft>, id?: string) => void
   accounts: Account[]
   problem?: string
   children?: ReactNode
@@ -113,19 +114,23 @@ export function ChannelCard({
   const live = picked.filter((c) => !lost.includes(c))
   const allCustom = live.length > 0 && live.every((c) => c.custom)
   const all = mine.every((a) => picked.some((c) => c.id === a.id))
-  const change = (next: Channel[]) =>
-    edit({
-      channels: [...d.channels.filter((c) => c.provider !== p), ...next],
-    })
+  const change = (next: Channel[], id?: string) =>
+    edit(
+      { channels: [...d.channels.filter((c) => c.provider !== p), ...next] },
+      id,
+    )
   const customize = (id: string, custom: Channel['custom']) =>
-    change(picked.map((c) => (c.id === id ? { ...c, custom } : c)))
+    change(
+      picked.map((c) => (c.id === id ? { ...c, custom } : c)),
+      id,
+    )
   const add = (id: string): Channel => ({
     provider: p,
     id,
     custom: remembered.current[id] ?? null,
   })
   function toggle(id: string, on: boolean) {
-    if (on) return change([...picked, add(id)])
+    if (on) return change([...picked, add(id)], id)
     remembered.current[id] = picked.find((c) => c.id === id)?.custom ?? null
     change(picked.filter((c) => c.id !== id))
   }
@@ -262,7 +267,13 @@ export function ChannelCard({
           {!allCustom && live.some((c) => c.custom) && (
             <small>The other accounts use this text.</small>
           )}
-          {!allCustom && <Fields p={p} value={d} edit={(next) => edit(next)} />}
+          {!allCustom && (
+            <Fields
+              p={p}
+              value={d}
+              edit={(next) => edit(next, live.find((c) => !c.custom)?.id)}
+            />
+          )}
           {children}
         </div>
       )}

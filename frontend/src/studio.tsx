@@ -6,9 +6,17 @@ import { go, Sidebar, toTop, useView } from './sidebar'
 import { Empty, Head } from './page'
 import { DraftRow } from './drafts'
 import { isActive, Publishing, startsSoon, type Job } from './delivery'
-import { Connections, ending, expired, type Accounts } from './accounts'
+import {
+  Connections,
+  ending,
+  expired,
+  type Accounts,
+  type Platform,
+} from './accounts'
 import { ChannelCard } from './channel'
-import { empty, settle, type Draft, type Post } from './draft'
+import { Phone, targetFor, targetsFor, type Look } from './phone'
+import { PlatformIcon } from './brand'
+import { empty, platformName, settle, type Draft, type Post } from './draft'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect, useRef } from 'react'
 import { api, endSession, upload } from './api'
@@ -81,13 +89,13 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const [d, set] = useState(restored?.d ?? empty)
   // The version of the draft being edited, or 0 for a new one.
   const [base, setBase] = useState(restored?.base ?? 0)
-  const [preview, showPreview] = useState('')
-  useEffect(
-    () => () => {
-      if (preview) URL.revokeObjectURL(preview)
-    },
-    [preview],
-  )
+  // The file being uploaded, played from this device.
+  const [preview, showPreview] = useState<{ url: string; alt: boolean }>()
+  // Files picked since the page opened keep playing from here once uploaded.
+  const [local, setLocal] = useState<Record<string, string>>({})
+  const [look, setLook] = useState<Look>({
+    p: d.instagram || !d.youtube ? 'instagram' : 'youtube',
+  })
   const [video, setVideo] = useState(restored?.video ?? null),
     [extra, setExtra] = useState(restored?.extra ?? null)
   const [kept, keep] = useState(() => restored?.kept ?? content(empty))
@@ -123,7 +131,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       conflicted.current = false
       lock(false)
       report(-1)
-      showPreview('')
+      showPreview(undefined)
     }
   }
   function edit(next: Partial<Draft>) {
@@ -135,6 +143,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     const draft = { ...empty, ...p?.draft }
     setId(key || crypto.randomUUID())
     set(draft)
+    setLook({ p: draft.instagram || !draft.youtube ? 'instagram' : 'youtube' })
     setVideo(p?.video || null)
     setExtra(p?.extra || null)
     setBase(p?.updated ?? 0)
@@ -236,16 +245,43 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const [dragging, drag] = useState(false)
   function selectFile(f: File | undefined, alt = false) {
     if (!f || busy) return
+    if (
+      !['video/mp4', 'video/quicktime'].includes(f.type) &&
+      !/\.(mp4|mov)$/i.test(f.name)
+    )
+      return warn('Choose an MP4 or MOV video.')
     run(async () => {
-      if (!alt) showPreview(URL.createObjectURL(f))
+      const url = URL.createObjectURL(f)
+      showPreview({ url, alt })
+      if (alt) setLook({ p: 'instagram', id: target.id })
       report(0)
-      const v = await upload(f, report)
+      const v = await upload(f, report).catch((e) => {
+        URL.revokeObjectURL(url)
+        throw e
+      })
+      setLocal((all) => ({ ...all, [v.id]: url }))
       if (alt) setExtra(v)
       else {
         setVideo(v)
         setExtra(null)
       }
     })
+  }
+  const targets = targetsFor(d, accounts?.accounts)
+  const target = targetFor(targets, look)
+  // Instagram gets its own export when there is one.
+  const playing = target.p === 'instagram' ? extra || video : video
+  const fresh = preview && (!preview.alt || target.p === 'instagram')
+  const source = fresh
+    ? preview.url
+    : playing
+      ? (local[playing.id] ?? '/api/media/' + playing.id)
+      : ''
+  // The preview follows whatever is being edited.
+  const editing = (p: Platform) => (next: Partial<Draft>, id?: string) => {
+    edit(next)
+    const other = p === 'instagram' ? 'youtube' : 'instagram'
+    setLook({ p: next[p] === false && d[other] ? other : p, id })
   }
   function picker(alt = false) {
     const current = alt ? extra : video
@@ -331,13 +367,14 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               Save draft
             </button>
           </Head>
-          <fieldset className="composer" disabled={busy}>
-            <div className="editor">
+          <div className="composer">
+            {/* The preview stays usable while a video uploads. */}
+            <fieldset className="editor" disabled={busy}>
               <ChannelCard
                 key={id + 'instagram'}
                 p="instagram"
                 d={d}
-                edit={edit}
+                edit={editing('instagram')}
                 accounts={accounts?.accounts ?? []}
                 problem={(extra || video)?.instagram}
               >
@@ -346,7 +383,6 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     {picker(true)}{' '}
                     {extra && (
                       <>
-                        <video controls src={'/api/media/' + extra.id} />
                         <button
                           className="quiet"
                           onClick={() => setExtra(null)}
@@ -362,100 +398,127 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 key={id + 'youtube'}
                 p="youtube"
                 d={d}
-                edit={edit}
+                edit={editing('youtube')}
                 accounts={accounts?.accounts ?? []}
                 problem={video?.youtube}
               />
-            </div>
-            <aside>
-              <div
-                className={
-                  'preview' +
-                  (dragging ? ' dragging' : '') +
-                  (video || preview ? ' loaded' : '')
-                }
-                onDragOver={(e) => {
-                  e.preventDefault()
-                  if (!busy) drag(true)
-                }}
-                onDragLeave={(e) => {
-                  if (
-                    !(e.relatedTarget instanceof Node) ||
-                    !e.currentTarget.contains(e.relatedTarget)
-                  )
-                    drag(false)
-                }}
-                onDrop={(e) => {
-                  e.preventDefault()
+            </fieldset>
+            <aside
+              className={dragging ? 'dragging' : ''}
+              onDragOver={(e) => {
+                e.preventDefault()
+                if (!busy) drag(true)
+              }}
+              onDragLeave={(e) => {
+                if (
+                  !(e.relatedTarget instanceof Node) ||
+                  !e.currentTarget.contains(e.relatedTarget)
+                )
                   drag(false)
-                  selectFile(e.dataTransfer.files[0])
+              }}
+              onDrop={(e) => {
+                e.preventDefault()
+                drag(false)
+                selectFile(e.dataTransfer.files[0])
+              }}
+            >
+              <div className="look">
+                <PlatformIcon name={target.p} />
+                <select
+                  aria-label="Preview as"
+                  value={target.value}
+                  onChange={(e) =>
+                    setLook(targets.find((t) => t.value === e.target.value)!)
+                  }
+                >
+                  {targets.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <Phone
+                key={source}
+                target={target}
+                src={source}
+                shown={view === 'create'}
+                broken={() => {
+                  // The file may have moved since. The uploaded copy hasn't.
+                  if (fresh || !playing || !local[playing.id]) return false
+                  setLocal(({ [playing.id]: _, ...rest }) => rest)
+                  return true
                 }}
               >
-                {preview ? (
-                  <video controls playsInline src={preview} />
-                ) : video ? (
-                  <>
-                    <video
-                      controls
-                      playsInline
-                      src={'/api/media/' + video.id}
-                    />
-                    <b>{video.name}</b>
-                    <small>
-                      {video.width} × {video.height} ·{' '}
-                      {video.duration.toFixed(1)}s
-                    </small>
-                  </>
-                ) : (
-                  <>
-                    <FileVideo />
-                    <h2>{dragging ? 'Drop to upload' : 'Add your video'}</h2>
-                    <p>Drop an MP4 or MOV here</p>
-                  </>
-                )}
+                <FileVideo />
+                <h2>{dragging ? 'Drop to upload' : 'Add your video'}</h2>
+                <p>Drop an MP4 or MOV here</p>
                 {picker()}
-                {progress >= 0 ? (
-                  <>
-                    <progress value={progress} max={100} />
-                    {progress === 100 ? 'Checking video…' : progress + '%'}
-                  </>
-                ) : (
-                  <small>Select the same file to resume an upload.</small>
-                )}
-              </div>
+              </Phone>
+              {!d[target.p] && (
+                <small>
+                  This post isn’t going to {platformName[target.p]}.
+                </small>
+              )}
+              {progress >= 0 ? (
+                <div className="uploading">
+                  <progress value={progress} max={100} />
+                  <small>
+                    {progress === 100
+                      ? 'Checking video…'
+                      : 'Uploading ' + progress + '%'}
+                  </small>
+                </div>
+              ) : playing ? (
+                <>
+                  <div>
+                    <b>{playing.name}</b>
+                    <small>
+                      {playing.width} × {playing.height} ·{' '}
+                      {playing.duration.toFixed(1)}s
+                    </small>
+                  </div>
+                  {/* Replaces the video on the screen. */}
+                  {picker(playing === extra)}
+                </>
+              ) : (
+                <small>Select the same file to resume an upload.</small>
+              )}
             </aside>
             {accounts && video && (
-              <Publishing
-                key={id}
-                post={id}
-                snapshot={{
-                  ...settled,
-                  original: video.id,
-                  alternate: extra?.id ?? null,
-                }}
-                accounts={accounts.accounts}
-                jobs={jobs.filter((j) => j.post === id)}
-                problems={{
-                  instagram: (extra || video).instagram,
-                  youtube: video.youtube,
-                }}
-                demo={accounts.mode === 'demo'}
-                unsaved={unsaved}
-                submit={(fn, skipSave) =>
-                  run(async () => {
-                    if (!skipSave) await save()
-                    let done
-                    try {
-                      done = await fn()
-                    } finally {
-                      await reload()
-                    }
-                    say(done)
-                  })
-                }
-              />
+              <fieldset className="publishing" disabled={busy}>
+                <Publishing
+                  key={id}
+                  post={id}
+                  snapshot={{
+                    ...settled,
+                    original: video.id,
+                    alternate: extra?.id ?? null,
+                  }}
+                  accounts={accounts.accounts}
+                  jobs={jobs.filter((j) => j.post === id)}
+                  problems={{
+                    instagram: (extra || video).instagram,
+                    youtube: video.youtube,
+                  }}
+                  demo={accounts.mode === 'demo'}
+                  unsaved={unsaved}
+                  submit={(fn, skipSave) =>
+                    run(async () => {
+                      if (!skipSave) await save()
+                      let done
+                      try {
+                        done = await fn()
+                      } finally {
+                        await reload()
+                      }
+                      say(done)
+                    })
+                  }
+                />
+              </fieldset>
             )}
-          </fieldset>
+          </div>
         </section>
         {view === 'scheduled' && (
           <Posts
