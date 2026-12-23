@@ -1,13 +1,12 @@
 import { PlatformIcon } from './brand'
-import {
-  CalendarClock,
-  History as HistoryIcon,
-  ChevronDown,
-} from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { api } from './api'
 import { status, type Job } from './delivery'
 import type { Post } from './studio'
+
+export const isActive = (j: Job) =>
+  ['scheduled', 'uploading', 'processing'].includes(j.status)
 
 function History({ job }: { job: Job }) {
   const [items, set] = useState<
@@ -37,80 +36,76 @@ function History({ job }: { job: Job }) {
     </details>
   )
 }
-export function Dashboard({
+export function Posts({
+  past = false,
   jobs,
   posts,
   open,
   busy,
 }: {
+  past?: boolean
   jobs: Job[]
   posts: Post[]
   open: (post: string) => void
   busy: boolean
 }) {
-  const active = ['scheduled', 'uploading', 'processing']
-  const lists = [
-    jobs.filter((j) => active.includes(j.status)).sort((a, b) => a.due - b.due),
-    jobs.filter((j) => !active.includes(j.status)),
-  ]
+  const rows = jobs.filter((j) => isActive(j) !== past)
+  if (!past) rows.sort((a, b) => a.due - b.due)
   return (
-    <section id="dashboard">
-      {lists.map((rows, i) => (
-        <section key={i}>
-          <h2>
-            {i ? <HistoryIcon /> : <CalendarClock />}
-            {i ? 'History' : 'Upcoming and in progress'}
-          </h2>
-          {!rows.length && (
-            <p>
-              {i
-                ? 'Published, failed and canceled destinations will appear here.'
-                : 'No upcoming posts.'}
-            </p>
-          )}
-          {rows.map((j) => {
-            const post = posts.find((p) => p.id === j.post)
-            return (
-              <article key={j.id} className="record">
-                <PlatformIcon name={j.provider} />
-                <div>
-                  <b>{j.title || post?.name || 'Video'}</b>
-                  <br />
-                  {j.provider === 'instagram' ? 'Instagram' : 'YouTube'} ·{' '}
-                  {j.label || 'Disconnected account'}
-                  <br />
-                  <small>
-                    {i ? 'Updated' : 'Start'}{' '}
-                    {new Date(i ? j.updated : j.due).toLocaleString()}{' '}
-                    {Intl.DateTimeFormat().resolvedOptions().timeZone}
-                  </small>
-                </div>
-                <div>
-                  <strong className={'status ' + j.status}>{status(j)}</strong>{' '}
-                  {j.link && (
-                    <a href={j.link} target="_blank" rel="noreferrer">
-                      View post
-                    </a>
-                  )}
-                  <div>{j.reason}</div>
-                </div>
-                {j.gone ? (
-                  <small>Draft deleted</small>
-                ) : (
-                  <button disabled={busy} onClick={() => open(j.post)}>
-                    {j.status === 'scheduled'
-                      ? 'Edit schedule'
-                      : j.status === 'failed'
-                        ? 'Review and retry'
-                        : 'Open draft'}
-                  </button>
-                )}
-                <History job={j} />
-              </article>
-            )
-          })}
-        </section>
-      ))}
-    </section>
+    <>
+      {!rows.length && (
+        <div className="panel empty">
+          <p>
+            {past
+              ? 'Published, failed and canceled posts will appear here.'
+              : 'Nothing is scheduled. Posts you schedule or publish show their progress here.'}
+          </p>
+          <a className="secondary" href="#create">
+            Create a post
+          </a>
+        </div>
+      )}
+      {rows.map((j) => {
+        const post = posts.find((p) => p.id === j.post)
+        return (
+          <article key={j.id} className="record">
+            <PlatformIcon name={j.provider} />
+            <div>
+              <b>{j.title || post?.name || 'Video'}</b>
+              <br />
+              {j.provider === 'instagram' ? 'Instagram' : 'YouTube'} ·{' '}
+              {j.label || 'Disconnected account'}
+              <br />
+              <small>
+                {past ? 'Updated' : 'Start'}{' '}
+                {new Date(past ? j.updated : j.due).toLocaleString()}{' '}
+                {Intl.DateTimeFormat().resolvedOptions().timeZone}
+              </small>
+            </div>
+            <div>
+              <strong className={'status ' + j.status}>{status(j)}</strong>{' '}
+              {j.link && (
+                <a href={j.link} target="_blank" rel="noreferrer">
+                  View post
+                </a>
+              )}
+              <div>{j.reason}</div>
+            </div>
+            {j.gone ? (
+              <small>Draft deleted</small>
+            ) : (
+              <button disabled={busy} onClick={() => open(j.post)}>
+                {j.status === 'scheduled'
+                  ? 'Edit schedule'
+                  : j.status === 'failed'
+                    ? 'Review and retry'
+                    : 'Open draft'}
+              </button>
+            )}
+            <History job={j} />
+          </article>
+        )
+      })}
+    </>
   )
 }

@@ -1,5 +1,4 @@
 import { PlatformIcon } from './brand'
-import { ChevronDown, Link2 } from 'lucide-react'
 import { useState } from 'react'
 import { api } from './api'
 export type Platform = 'instagram' | 'youtube'
@@ -23,9 +22,6 @@ export function Connections({
   data: Accounts
   refresh: () => Promise<void>
 }) {
-  const [expanded, expand] = useState(
-    !!data.pending.length || location.hash === '#connections',
-  )
   const [busy, set] = useState(false),
     [error, say] = useState(
       location.search.includes('connection=failed')
@@ -46,19 +42,13 @@ export function Connections({
     }
   }
   return (
-    <details
-      id="connections"
-      open={expanded}
-      onToggle={(e) => expand(e.currentTarget.open)}
-    >
-      <summary>
-        <Link2 />
-        <span>
-          Connected accounts · {data.accounts.length}/2{' '}
-          {data.mode === 'demo' && <small>Demo — no live publishing</small>}
-        </span>
-        <ChevronDown />
-      </summary>
+    <div id="connections" className="panel">
+      {data.mode === 'demo' && (
+        <p>
+          Demo — no live publishing. These connect sample accounts, and nothing
+          is posted.
+        </p>
+      )}
       {platforms.map((p) => {
         const a = data.accounts.find((a) => a.provider === p)
         return (
@@ -92,14 +82,20 @@ export function Connections({
         )
       })}
       {data.pending.map((a) => (
-        <div key={a.id} className="bar">
-          Use {a.label} ({a.external}) for {a.provider}?
-          <button disabled={busy} onClick={() => act('/confirm', { id: a.id })}>
+        <div key={a.id} className="bar pending">
+          <span>
+            Use {a.label} ({a.external}) for {a.provider}?
+          </span>
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => act('/confirm', { id: a.id })}
+          >
             Confirm connection
           </button>
         </div>
       ))}
       <span role="alert">{error}</span>
-    </details>
+    </div>
   )
 }

@@ -4,6 +4,7 @@ import { useState, useRef } from 'react'
 import { type Account, type Platform } from './accounts'
 import type { Draft } from './studio'
 import { api } from './api'
+import { go } from './sidebar'
 export type Job = {
   title: string
   id: string
@@ -236,21 +237,7 @@ export function Delivery({
           )}
           {reason &&
             (!account && !problem ? (
-              <button
-                onClick={() => {
-                  const panel =
-                    document.querySelector<HTMLDetailsElement>('#connections')
-                  if (panel) {
-                    panel.open = true
-                    panel.scrollIntoView({ block: 'center' })
-                    panel
-                      .querySelector('summary')
-                      ?.focus({ preventScroll: true })
-                  }
-                }}
-              >
-                {reason}
-              </button>
+              <button onClick={() => go('connections')}>{reason}</button>
             ) : (
               <small>{reason}</small>
             ))}

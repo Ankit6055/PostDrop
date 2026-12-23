@@ -1,57 +1,179 @@
 #app:has(.studio) {
   background: var(--paper);
-  padding-bottom: 92px;
   min-height: 100svh;
 }
 .studio {
-  width: min(1100px, 92%);
-  margin-inline: auto;
+  display: flex;
+  align-items: flex-start;
   overflow-wrap: anywhere;
 }
-.studio header {
-  padding: 20px 0;
-  border-bottom: 1px solid var(--line);
+.view {
+  flex: 1;
+  min-width: 0;
+  padding: 40px clamp(20px, 4vw, 56px) 92px;
 }
-.studio header nav,
-.profile,
-.studio h2,
-.delivery > b,
-.destination,
-#connections summary,
-.record summary,
-.record .status {
+.view > section {
+  max-width: 1080px;
+  margin-inline: auto;
+}
+.view h1 {
+  font-size: clamp(1.8rem, 3vw, 2.3rem);
+  margin-bottom: 26px;
+}
+.sidebar {
+  flex: none;
+  position: sticky;
+  top: 0;
+  width: 256px;
+  height: 100svh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 26px 16px 18px;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+}
+.side-top {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  padding-left: 10px;
 }
-.studio header nav {
-  margin-left: auto;
-  gap: 24px;
-  color: var(--muted);
-  font-size: 0.94rem;
+.side-top .brand {
+  font-size: 1.4rem;
+}
+.sidebar nav {
+  display: grid;
+  gap: 4px;
+}
+.sidebar nav small {
+  padding: 20px 12px 6px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.sidebar nav a,
+.profile {
+  position: relative;
+  justify-content: flex-start;
+  gap: 14px;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: 13px;
+  font-size: 0.98rem;
+  font-weight: 520;
+}
+.sidebar nav a:hover,
+.profile:hover {
+  background: var(--soft);
+  color: inherit;
+}
+.sidebar a[aria-current] {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 650;
 }
 .profile {
-  font-size: 0.95rem;
-  max-width: 26%;
-  border-radius: 30px;
-  padding: 10px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  font-weight: 620;
+}
+.sidebar i {
+  font-style: normal;
+}
+.profile i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.88rem;
 }
 .profile span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.studio .intro {
-  margin: 38px 0 26px;
+.badge {
+  margin-left: auto;
+  min-width: 24px;
+  padding: 2px 7px;
+  border-radius: 20px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 650;
+  text-align: center;
+}
+.badge.alert {
+  background: var(--danger);
+  color: var(--paper);
+}
+.sidebar .theme-button {
+  margin-top: auto;
+}
+.panel {
+  max-width: 760px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+}
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: 18px;
+}
+.account dl {
+  margin: 0 0 24px;
+}
+.account dl > div {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.account dl > div:first-child {
+  padding-top: 0;
+}
+.account dt {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.account dd {
+  margin: 0;
+  font-weight: 650;
+}
+.studio .account .remove {
+  color: var(--danger);
+}
+.account .review label {
+  display: block;
+  margin-top: 18px;
+}
+.account .review input {
+  margin-top: 8px;
+}
+.studio h2,
+.delivery > b,
+.destination,
+.record summary,
+.record .status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.view .intro {
+  margin-bottom: 26px;
+}
+.view .intro h1 {
+  margin: 0;
 }
 .studio .secondary {
   min-height: 44px;
   padding-inline: 17px;
-}
-.studio .intro h1 {
-  font-size: clamp(1.8rem, 3vw, 2.45rem);
 }
 .composer,
 .deliveries,
@@ -81,7 +203,6 @@
 }
 .channel,
 .delivery,
-#connections,
 .record,
 .studio .row,
 .preview {
@@ -180,30 +301,33 @@ progress {
   width: 90%;
   accent-color: var(--accent);
 }
-#connections {
-  margin-top: 18px;
-  padding: 19px;
-}
 .studio summary {
   list-style: none;
   font-weight: 650;
   font-size: 0.93rem;
 }
-#connections summary svg:first-child,
 .studio h2 svg {
   color: var(--accent);
-}
-#connections summary svg:last-child {
-  margin-left: auto;
 }
 .studio details[open] > summary svg:last-child {
   transform: rotate(180deg);
 }
 #connections .bar {
-  padding-top: 15px;
+  padding-block: 18px;
+  gap: 10px 18px;
+}
+#connections .bar + .bar,
+#connections p + .bar {
   border-top: 1px solid var(--line);
-  margin-top: 15px;
-  gap: 10px;
+}
+#connections .bar:first-child {
+  padding-top: 0;
+}
+#connections .bar:not(:has(~ .bar)) {
+  padding-bottom: 0;
+}
+#connections p {
+  padding-bottom: 18px;
 }
 #connections .bar > span {
   display: flex;
@@ -353,11 +477,6 @@ progress {
   min-height: 30px;
   width: 30px;
 }
-#connections summary small {
-  display: block;
-  font-size: 0.86rem;
-  font-weight: 500;
-}
 .record,
 .studio .row {
   margin-bottom: 10px;
@@ -429,9 +548,86 @@ progress {
   margin-left: auto;
   font-weight: 500;
 }
-#dashboard,
-#drafts {
-  scroll-margin-top: 30px;
+@media (min-width: 741px) {
+  .sidebar.narrow {
+    width: 76px;
+    padding-inline: 14px;
+  }
+  .sidebar.narrow .side-top {
+    flex-direction: column;
+    gap: 14px;
+    padding: 0;
+  }
+  .sidebar.narrow .brand span,
+  .sidebar.narrow .profile span,
+  .sidebar.narrow nav span,
+  .sidebar.narrow nav small {
+    display: none;
+  }
+  .sidebar.narrow nav a,
+  .sidebar.narrow .profile {
+    justify-content: center;
+    padding: 0;
+  }
+  .sidebar.narrow .theme-button {
+    align-self: center;
+  }
+  .sidebar.narrow .profile i {
+    margin: 0;
+  }
+  .sidebar.narrow nav a:last-child {
+    margin-top: 14px;
+  }
+  .sidebar.narrow .badge {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    min-width: 19px;
+    padding: 1px 5px;
+    font-size: 0.66rem;
+  }
+}
+@media (min-width: 741px) and (max-width: 1000px) {
+  .sidebar {
+    width: 76px;
+    padding-inline: 14px;
+  }
+  .sidebar .side-top {
+    flex-direction: column;
+    gap: 14px;
+    padding: 0;
+  }
+  .sidebar .brand span,
+  .sidebar .profile span,
+  .sidebar nav span,
+  .sidebar nav small {
+    display: none;
+  }
+  .sidebar nav a,
+  .sidebar .profile {
+    justify-content: center;
+    padding: 0;
+  }
+  .sidebar .theme-button {
+    align-self: center;
+  }
+  .sidebar .profile i {
+    margin: 0;
+  }
+  .sidebar nav a:last-child {
+    margin-top: 14px;
+  }
+  .sidebar .badge {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    min-width: 19px;
+    padding: 1px 5px;
+    font-size: 0.66rem;
+  }
+  .collapse {
+    display: none;
+  }
 }
 @media (max-width: 900px) {
   .composer {
@@ -441,39 +637,106 @@ progress {
   .channel,
   .delivery,
   .preview,
-  #connections,
   .record {
     padding: 16px;
-  }
-  .studio header,
-  .studio header nav {
-    gap: 14px;
   }
 }
 @media (max-width: 740px) {
   .studio {
-    width: 91%;
+    display: block;
   }
-  .studio header {
-    display: grid;
-    grid-template-columns: 1fr auto auto;
-    gap: 6px;
-    padding: 15px 0;
+  .view {
+    padding: 22px 16px calc(100px + env(safe-area-inset-bottom));
   }
-  .profile {
-    max-width: 135px;
-    padding: 8px 12px;
+  .view h1 {
+    margin-bottom: 18px;
   }
-  .studio header nav {
-    grid-column: 1/-1;
-    grid-row: 2;
-    margin: 6px 0 0;
-    justify-content: center;
-    gap: 32px;
-  }
-  .studio .intro {
-    margin: 24px 0 18px;
+  .view .intro {
+    margin-bottom: 18px;
     gap: 8px;
+  }
+  /* The sidebar becomes a top bar, and its links a tab bar. */
+  .sidebar,
+  .sidebar.narrow {
+    position: static;
+    width: auto;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 16px;
+    overflow: visible;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .side-top {
+    padding: 0;
+    margin-right: auto;
+  }
+  .collapse,
+  .sidebar nav small {
+    display: none;
+  }
+  .sidebar .side-top .brand span {
+    display: inline;
+  }
+  .sidebar .theme-button {
+    order: 1;
+    margin: 0;
+  }
+  .sidebar .profile {
+    order: 2;
+    min-height: 44px;
+    padding: 0 6px;
+  }
+  .sidebar .profile i {
+    margin: 0;
+  }
+  .profile span {
+    display: none;
+  }
+  .sidebar nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 4;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .sidebar nav a,
+  .sidebar.narrow nav a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
+    padding: 0;
+    font-size: 0.72rem;
+  }
+  .sidebar nav a[aria-current] {
+    background: none;
+  }
+  .sidebar nav a span,
+  .sidebar.narrow nav a span {
+    display: inline;
+  }
+  .sidebar nav svg {
+    width: 21px;
+    height: 21px;
+  }
+  .sidebar nav .badge {
+    position: absolute;
+    top: 0;
+    left: 54%;
+    margin: 0;
+    min-width: 19px;
+    padding: 1px 5px;
+    font-size: 0.66rem;
+  }
+  .studio [role='status'] {
+    right: 16px;
+    bottom: calc(78px + env(safe-area-inset-bottom));
   }
   .studio .secondary {
     min-height: 38px;
@@ -522,19 +785,10 @@ progress {
   .choices {
     grid-template-columns: 1fr;
   }
-  .profile {
-    max-width: 104px;
-  }
 }
 @media (max-width: 360px) {
-  .profile span {
-    display: none;
-  }
   .channel .destination {
     font-size: 1rem;
-  }
-  .studio .intro h1 {
-    font-size: 1.55rem;
   }
 }
 .review {

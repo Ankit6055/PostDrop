@@ -26,6 +26,18 @@ const errors = []
 p.on('pageerror', (e) => errors.push(e.message))
 const click = async (name) =>
   p.getByRole('button', { name, exact: true }).click()
+// Sidebar links also name their badge, as in "Drafts, 1 saved".
+const visit = async (view) => {
+  await p
+    .getByRole('navigation', { name: 'Studio' })
+    .getByRole('link', { name: new RegExp('^' + view + '(,|$)') })
+    .click()
+  await p.waitForFunction((v) => document.title === v + ' • PostDrop', view)
+}
+const overflow = () =>
+  p.evaluate(() => document.body.scrollWidth - innerWidth)
+const heading = (name) =>
+  p.getByRole('heading', { name, exact: true, level: 1 }).waitFor()
 // Stand in for Google: its redirect back leaves a session cookie.
 const user = createUser('Test Studio')
 async function google() {
@@ -136,8 +148,18 @@ try {
   await p.getByRole('heading', { name: 'Sign in' }).waitFor()
   assert.equal(await p.locator('[name=password]').count(), 0)
   await google()
-  await p.getByText('Composer', { exact: true }).waitFor()
-  await p.getByText(/Demo — no live publishing/).waitFor()
+  await heading('Create')
+  await visit('Scheduled')
+  await p.getByText(/Nothing is scheduled/).waitFor()
+  await visit('Drafts')
+  await p.getByText(/No drafts yet/).waitFor()
+  await visit('History')
+  await p.getByRole('link', { name: 'Create a post' }).click()
+  await heading('Create')
+  await click('Collapse sidebar')
+  await p.reload()
+  await click('Expand sidebar')
+  await p.getByRole('button', { name: 'Collapse sidebar' }).waitFor()
   assert.equal(await scheme(), 'dark')
   await click('Switch to light mode')
   assert.equal(await scheme(), 'light')
@@ -168,22 +190,32 @@ try {
   await p.getByLabel('Made for kids?').selectOption('general')
   await click('Save draft')
   await p.getByText('Draft saved.').waitFor()
+  await p.getByLabel('Title').fill('Unsaved title')
+  await visit('Drafts')
+  await visit('Create')
+  assert.equal(await p.getByLabel('Title').inputValue(), 'Unsaved title')
   await p.reload()
+  await visit('Drafts')
   await p.getByRole('button', { name: 'Delete My test draft' }).waitFor()
   await p.getByText('My test draft').first().click()
+  await heading('Edit draft')
+  assert.equal(await p.getByLabel('Title').inputValue(), 'My test draft')
   await p.waitForFunction(() => document.querySelector('video')?.readyState > 0)
   await p.setViewportSize({ width: 375, height: 800 })
   assert.equal(
     await p.evaluate(() => document.body.scrollWidth - innerWidth),
     0,
   )
+  await p.getByRole('button', { name: 'Connect Instagram' }).click()
+  await heading('Connected accounts')
+  await p.getByText(/Demo — no live publishing/).waitFor()
   for (const name of ['instagram', 'youtube']) {
-    if (!(await p.locator('#connections').evaluate((el) => el.open)))
-      await p.locator('#connections summary').click()
     await click('Connect ' + name)
     await click('Confirm connection')
+    await p.getByRole('button', { name: 'Reconnect ' + name }).waitFor()
   }
-  await p.locator('#connections summary').filter({ hasText: '2/2' }).waitFor()
+  assert.equal(await overflow(), 0)
+  await visit('Create')
   const ig = p.locator('.delivery').filter({ hasText: 'Instagram Reel' })
   const tomorrow = new Date(Date.now() + 86400000)
   await ig
@@ -199,7 +231,9 @@ try {
     .getByText(/Publishing starts/)
     .waitFor()
   await click('Go back')
+  await visit('Scheduled')
   assert.equal(await p.locator('.record').count(), 0)
+  await visit('Create')
   await p.getByLabel('Simulate a failure on instagram').check()
   for (const name of ['Instagram', 'YouTube']) {
     await p
@@ -219,17 +253,23 @@ try {
     await click('Confirm')
     await p.getByText('Destination submitted.').waitFor()
   }
+  await visit('History')
   await p.locator('.record .failed').waitFor({ timeout: 12000 })
   await p.locator('.record .published').waitFor({ timeout: 12000 })
   assert.equal(
     await p.evaluate(() => document.body.scrollWidth - innerWidth),
     0,
   )
+  await p.getByRole('link', { name: 'History, 1 to review' }).waitFor()
+  await click('Review and retry')
+  await heading('Edit draft')
   await click('Retry instagram')
   await click('Confirm')
+  await visit('History')
   await p.locator('.record .published').nth(1).waitFor({ timeout: 12000 })
   if (process.env.SCREENSHOT)
     await p.screenshot({ path: process.env.SCREENSHOT, fullPage: true })
+  await visit('Drafts')
   await click('Delete My test draft')
   await click('Keep draft')
   assert.equal(await p.locator('.draft').count(), 1)
@@ -237,16 +277,20 @@ try {
   await click('Delete draft')
   await p.getByText('Draft deleted.').waitFor()
   assert.equal(await p.locator('.draft').count(), 0)
+  await visit('Create')
+  await heading('Create')
   assert.equal(await p.getByLabel('Title').inputValue(), '')
+  await visit('History')
   assert.equal(await p.locator('.record .published').count(), 2)
   assert.equal(await p.getByText('Draft deleted', { exact: true }).count(), 2)
-  await click('Test Studio · Account')
+  await p.getByRole('link', { name: 'Test Studio · Account' }).click()
   await click('Sign out')
   await p.getByRole('heading', { name: 'Sign in' }).waitFor()
   await google()
-  await p.getByText('Composer', { exact: true }).waitFor()
+  await heading('Create')
+  await visit('History')
   await p.locator('.record .published').nth(1).waitFor()
-  await click('Test Studio · Account')
+  await p.getByRole('link', { name: 'Test Studio · Account' }).click()
   await click('Delete account')
   const remove = p.getByRole('dialog')
   const confirm = remove.getByRole('button', { name: 'Delete account' })
