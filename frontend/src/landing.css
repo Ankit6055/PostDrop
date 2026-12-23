@@ -1,12 +1,12 @@
+.landing {
+  --walk: #fff2e5;
+  --hover: #eedccf;
+}
 [data-theme='dark'] .landing {
   --slate-print: none;
   --camera-print: url('#night-print');
-  --camera-blend: normal;
   --frame-ink: #ff8359;
   --walk: #1e1a18;
-  --rule: var(--line);
-  --halo: var(--tint);
-  --pill: var(--soft);
   --hover: #403936;
 }
 .wrap {
@@ -37,7 +37,7 @@
 .top .actions a,
 .watch {
   border-radius: 999px;
-  background: var(--pill, var(--line));
+  background: var(--soft);
   font-size: inherit;
   letter-spacing: -0.03em;
 }
@@ -56,7 +56,7 @@
   letter-spacing: -0.035em;
 }
 .top nav > *:hover {
-  background: var(--hover, var(--surface));
+  background: var(--hover);
 }
 .top .actions {
   gap: 0.72em;
@@ -146,7 +146,7 @@
   padding: 0 1.55em;
 }
 .watch:hover:enabled {
-  background: var(--hover, #dbdbdb);
+  background: var(--hover);
   color: var(--ink);
 }
 .artwork {
@@ -173,8 +173,7 @@
   height: auto;
   width: var(--camera-width);
   margin-inline: auto 3.6%;
-  filter: var(--camera-print, contrast(1.045));
-  mix-blend-mode: var(--camera-blend, multiply);
+  filter: var(--camera-print, url('#light-print'));
 }
 .artwork::after {
   content: '';
@@ -433,7 +432,7 @@
   padding-block: clamp(68px, 7vw, 110px);
 }
 .walk {
-  background: var(--walk, #fff9f5);
+  background: var(--walk);
   overflow: clip;
 }
 .walk-grid {
@@ -468,7 +467,7 @@
   top: calc(var(--number) + 10px);
   bottom: calc(10px - var(--space));
   left: calc(var(--number) / 2);
-  border-left: 1px solid var(--rule, #e6d9d1);
+  border-left: 1px solid var(--line);
 }
 .step-number {
   display: grid;
@@ -478,7 +477,7 @@
   border-radius: 50%;
   background: var(--surface);
   color: var(--headline);
-  box-shadow: 0 0 0 1px var(--rule, #e9dbd2);
+  box-shadow: 0 0 0 1px var(--line);
   font-size: 1rem;
   transition:
     background-color 0.2s,
@@ -490,7 +489,7 @@
 .step-list [aria-pressed='true'] .step-number {
   color: var(--paper);
   background: var(--accent);
-  box-shadow: 0 0 0 5px var(--halo, #ffe6d9);
+  box-shadow: 0 0 0 5px var(--tint);
 }
 .step-copy b {
   color: var(--ink);
@@ -751,7 +750,7 @@
   .step-list button:not(:last-child)::before {
     display: block;
     border: none;
-    border-top: 1px solid var(--rule, #e6d9d1);
+    border-top: 1px solid var(--line);
     top: calc(var(--number) / 2);
     left: calc(50% + 24px);
     width: calc(100% - 48px);

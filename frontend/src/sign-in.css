@@ -1,17 +1,15 @@
 .sign-in {
-  --sky: #fff8ef;
   --landscape: url('/daybreak.webp');
   --gutter: clamp(28px, 5vw, 112px);
   isolation: isolate;
   position: relative;
-  background: var(--sky);
+  background: var(--paper);
   min-height: 100svh;
   min-height: 100dvh;
   display: grid;
   grid-template-rows: auto 1fr;
 }
 [data-theme='dark'] .sign-in {
-  --sky: var(--paper);
   --landscape: url('/dusk.webp');
 }
 .sign-in::before {
@@ -21,6 +19,10 @@
   z-index: -1;
   /* The camera sits at 74% of the panorama. Anchor it when cropping. */
   background: var(--landscape) 74% 54% / cover no-repeat;
+}
+/* Clear the grey smudge the daybreak print has beside the copy. */
+:root:not([data-theme='dark']) .sign-in::before {
+  mask-image: linear-gradient(to right, transparent 28%, black 62%);
 }
 .sign-in header {
   display: flex;
@@ -110,7 +112,7 @@
     --gutter: 5vw;
     grid-template-rows: auto auto 1fr;
   }
-  .sign-in::before {
+  :root .sign-in.sign-in::before {
     position: relative;
     grid-row: 3;
     background-position: 96% 58%;

@@ -93,6 +93,33 @@ async function checkHero() {
     )
   }
 }
+// Themes may only change colors: every visible box must stay where it was.
+const checkThemes = async () => {
+  const size = p.viewportSize()
+  for (const width of [1200, 768, 375]) {
+    await p.setViewportSize({ width, height: 800 })
+    const boxes = () =>
+      p.evaluate(() =>
+        [...document.querySelectorAll('.studio *:not(.theme-button *)')].map(
+          (el) => {
+            const { x, y, width, height } = el.getBoundingClientRect()
+            const { borderWidth, borderRadius } = getComputedStyle(el)
+            return [
+              el.tagName + '.' + el.getAttribute('class'),
+              [x, y, width, height].map(Math.round).join(),
+              borderWidth,
+              borderRadius,
+            ].join(' ')
+          },
+        ),
+      )
+    const before = await boxes()
+    await p.locator('.theme-button:visible').click()
+    assert.deepEqual(await boxes(), before, 'Themes differ at ' + width + 'px')
+    await p.locator('.theme-button:visible').click()
+  }
+  await p.setViewportSize(size)
+}
 try {
   await p.goto('http://localhost:5173')
   await p.getByRole('heading', { name: /One upload/ }).waitFor()
@@ -289,6 +316,17 @@ try {
   await p.locator('.record .failed').waitFor({ timeout: 12000 })
   await p.locator('.record .published').waitFor({ timeout: 12000 })
   assert.equal(await overflow(), 0)
+  await checkThemes()
+  const size = p.viewportSize()
+  await p.setViewportSize({ width: 1200, height: 800 })
+  const starts = await p
+    .locator('.record .status')
+    .evaluateAll((tags) =>
+      tags.map((tag) => Math.round(tag.getBoundingClientRect().x)),
+    )
+  assert.equal(starts.length, 2)
+  assert.equal(new Set(starts).size, 1, 'Status tags must line up')
+  await p.setViewportSize(size)
   await p.getByRole('link', { name: 'History, 1 to review' }).waitFor()
   await click('Review and retry')
   await heading('Edit draft')
@@ -367,6 +405,13 @@ try {
   await p
     .getByLabel('Filter by account')
     .selectOption({ label: 'Sample channel' })
+  assert.equal(
+    await p
+      .locator('.head select')
+      .evaluate((el) => getComputedStyle(el).paddingRight),
+    '32px',
+    'The filter text must clear its arrow',
+  )
   assert.equal(await p.locator('.record').count(), 1)
   assert.equal(await overflow(), 0)
   if (process.env.SCREENSHOT)

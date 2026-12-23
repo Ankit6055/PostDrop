@@ -1,16 +1,15 @@
-/* One layout, two surface treatments. Light follows Cloudflare: a grey canvas,
-   white cards and thin outlines. Dark follows Linear: near-black, with lighter
-   surfaces for whatever sits closer. Orange marks only the next step. */
+/* One design in two palettes. Themes only swap colors, never sizes or layout:
+   the canvas is the darkest, and whatever sits closer is lighter. Orange marks
+   only the next step. */
 :root:has(.studio) {
-  --paper: #fbfbfb;
-  --main: #fbfbfb;
+  --paper: #eeeeef;
+  --main: #f8f8f9;
   --surface: #fff;
-  --strip: #f7f7f7;
   --control: #fff;
-  --soft: #f2f2f2;
+  --soft: #0000000d;
   --ink: #171717;
   --headline: #171717;
-  --muted: #696969;
+  --muted: #636363;
   --line: #0000001a;
   --accent: #b93815;
   --action: #cf4218;
@@ -20,15 +19,13 @@
   --danger: #b42318;
   --lift: 0 1px 2px #00000012;
   --shadow: 0 0 0 1px var(--line), 0 12px 32px #0000001f;
-  --inset: 0px;
-  --radius: 8px;
+  --radius: 10px;
   --display: 'Inter Variable', system-ui, sans-serif;
 }
 :root[data-theme='dark']:has(.studio) {
   --paper: #08090a;
   --main: #0f1011;
   --surface: #151617;
-  --strip: #151617;
   --control: #1b1c1e;
   --soft: #ffffff0f;
   --ink: #f7f8f8;
@@ -43,8 +40,6 @@
   --danger: #ff9086;
   --lift: 0 1px 1px #0000004d;
   --shadow: 0 0 0 1px var(--line), 0 16px 40px #000000a6;
-  --inset: 8px;
-  --radius: 10px;
 }
 .studio {
   display: flex;
@@ -81,6 +76,10 @@
 .studio .platform {
   width: 20px;
   height: 20px;
+}
+/* Browser controls sit on a black frame in both themes. */
+.studio video {
+  color-scheme: dark;
 }
 .studio :focus-visible,
 .studio .picker:focus-within {
@@ -172,7 +171,8 @@
 .studio textarea {
   min-height: 62px;
 }
-.studio select {
+/* :not() only outranks the padding above, leaving room for the arrow. */
+.studio select:not([type]) {
   appearance: none;
   padding-right: 32px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -215,10 +215,6 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px;
-  border-right: 1px solid var(--line);
-}
-[data-theme='dark'] .sidebar {
-  border-color: transparent;
 }
 .side-top {
   display: flex;
@@ -320,11 +316,9 @@
 .view {
   flex: 1;
   min-width: 0;
-  margin: var(--inset) var(--inset) var(--inset) 0;
+  margin: 8px 8px 8px 0;
   overflow-y: auto;
   background: var(--main);
-}
-[data-theme='dark'] .view {
   border: 1px solid var(--line);
   border-radius: 12px;
 }
@@ -366,7 +360,6 @@
   gap: 10px;
   min-height: 44px;
   padding: 8px 16px;
-  background: var(--strip);
   font-weight: 580;
 }
 .strip:not(:last-child) {
@@ -419,10 +412,14 @@
 }
 .record {
   display: grid;
-  grid-template-columns: auto minmax(0, 1.5fr) minmax(0, 1fr) auto;
+  /* Every row is its own grid, so a fixed last column keeps them aligned. */
+  grid-template-columns: auto minmax(0, 1.5fr) minmax(0, 1fr) 140px;
   align-items: center;
   gap: 4px 14px;
   padding: 12px 16px;
+}
+.record > :is(button, small) {
+  justify-self: end;
 }
 .record > div:nth-of-type(2) {
   display: flex;
@@ -705,6 +702,9 @@ progress {
 .studio .error {
   color: var(--danger);
 }
+.pick > div > .error:last-child {
+  padding-right: 7px;
+}
 .own {
   display: grid;
   gap: 14px;
@@ -753,7 +753,6 @@ progress {
   gap: 8px;
   padding: 10px 16px;
   border-top: 1px solid var(--line);
-  background: var(--strip);
 }
 .deliveries .foot small {
   margin-right: auto;
@@ -818,7 +817,6 @@ progress {
 }
 .account .foot {
   padding: 12px 16px;
-  background: var(--strip);
 }
 .studio .account .remove,
 .studio .account .remove:hover:enabled {
@@ -1019,8 +1017,7 @@ progress {
     min-height: 100svh;
     background: var(--main);
   }
-  .view,
-  [data-theme='dark'] .view {
+  .view {
     margin: 0;
     overflow: visible;
     border: 0;

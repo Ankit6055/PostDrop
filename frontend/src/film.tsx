@@ -41,6 +41,16 @@ export function Film() {
                0    0   -1.18 1.15  0"
           />
         </filter>
+        {/* The same cut-out in burnt orange, for light paper. */}
+        <filter id="light-print" colorInterpolationFilters="sRGB">
+          <feColorMatrix
+            values="
+              .95 0    0    0    -.1
+              .35 .45  0    0    -.17
+              .1  .45  0    0    -.09
+              0   0   -1.18 1.15  0"
+          />
+        </filter>
         <pattern
           id="screen"
           width="3.5"
@@ -50,13 +60,13 @@ export function Film() {
         >
           <circle cx="1.75" cy="1.75" r="1.38" fill="var(--action)" />
         </pattern>
-        {/* Map the slate's charcoal and coral inks to white and burnt orange. */}
+        {/* Map the slate's charcoal and coral inks to cream and burnt orange. */}
         <filter id="day-print" colorInterpolationFilters="sRGB">
           <feColorMatrix
             values="
               -.21 0 0 0 1.02
-              -.87 0 0 0 1.08
-              -1.03 0 0 0 1.10
+              -.85 0 0 0 1.05
+              -.99 0 0 0 1.04
                0 0 0 1 0"
           />
         </filter>
