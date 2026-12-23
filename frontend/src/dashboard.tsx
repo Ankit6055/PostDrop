@@ -1,7 +1,12 @@
 import { PlatformIcon } from './brand'
-import { ChevronDown } from 'lucide-react'
+import {
+  CalendarClock,
+  ChevronDown,
+  History as HistoryIcon,
+} from 'lucide-react'
 import { useState } from 'react'
 import { api } from './api'
+import { Empty, when } from './page'
 import { status, type Job } from './delivery'
 import type { Post } from './studio'
 
@@ -28,9 +33,12 @@ function History({ job }: { job: Job }) {
       {error}
       {items.length === 0 && <small>No recorded attempts.</small>}
       {items.map((a, i) => (
-        <p key={i}>
-          {new Date(a.at).toLocaleString()} · v{a.version} · {a.status}{' '}
-          {a.reason}
+        <p key={i} className="meta">
+          <span>{when(a.at)}</span>
+          <span>Version {a.version}</span>
+          <span>
+            {a.status} {a.reason}
+          </span>
         </p>
       ))}
     </details>
@@ -51,20 +59,18 @@ export function Posts({
 }) {
   const rows = jobs.filter((j) => isActive(j) !== past)
   if (!past) rows.sort((a, b) => a.due - b.due)
+  if (!rows.length)
+    return past ? (
+      <Empty icon={HistoryIcon} title="No history yet">
+        Published, failed and canceled posts appear here.
+      </Empty>
+    ) : (
+      <Empty icon={CalendarClock} title="Nothing is scheduled">
+        Posts you schedule or publish show their progress here.
+      </Empty>
+    )
   return (
-    <>
-      {!rows.length && (
-        <div className="panel empty">
-          <p>
-            {past
-              ? 'Published, failed and canceled posts will appear here.'
-              : 'Nothing is scheduled. Posts you schedule or publish show their progress here.'}
-          </p>
-          <a className="secondary" href="#create">
-            Create a post
-          </a>
-        </div>
-      )}
+    <div className="card list">
       {rows.map((j) => {
         const post = posts.find((p) => p.id === j.post)
         return (
@@ -72,14 +78,14 @@ export function Posts({
             <PlatformIcon name={j.provider} />
             <div>
               <b>{j.title || post?.name || 'Video'}</b>
-              <br />
-              {j.provider === 'instagram' ? 'Instagram' : 'YouTube'} ·{' '}
-              {j.label || 'Disconnected account'}
-              <br />
-              <small>
-                {past ? 'Updated' : 'Start'}{' '}
-                {new Date(past ? j.updated : j.due).toLocaleString()}{' '}
-                {Intl.DateTimeFormat().resolvedOptions().timeZone}
+              <small className="meta">
+                <span>
+                  {j.provider === 'instagram' ? 'Instagram' : 'YouTube'}
+                </span>
+                <span>{j.label || 'Disconnected account'}</span>
+                <span>
+                  {past ? 'Updated' : 'Starts'} {when(past ? j.updated : j.due)}
+                </span>
               </small>
             </div>
             <div>
@@ -89,12 +95,16 @@ export function Posts({
                   View post
                 </a>
               )}
-              <div>{j.reason}</div>
+              {j.reason && <small>{j.reason}</small>}
             </div>
             {j.gone ? (
               <small>Draft deleted</small>
             ) : (
-              <button disabled={busy} onClick={() => open(j.post)}>
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => open(j.post)}
+              >
                 {j.status === 'scheduled'
                   ? 'Edit schedule'
                   : j.status === 'failed'
@@ -106,6 +116,6 @@ export function Posts({
           </article>
         )
       })}
-    </>
+    </div>
   )
 }

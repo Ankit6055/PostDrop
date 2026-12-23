@@ -47,7 +47,7 @@ export function AccountPage({
     }
   }
   return (
-    <div className="panel account">
+    <div className="card account">
       <dl>
         <div>
           <dt>Name</dt>
@@ -69,12 +69,12 @@ export function AccountPage({
         </div>
       </dl>
       {error && <p role="alert">{error}</p>}
-      <div className="bar">
+      <div className="bar foot">
         <button className="secondary" disabled={busy} onClick={out}>
           Sign out
         </button>
         <button
-          className="remove"
+          className="quiet remove"
           disabled={busy}
           onClick={() => {
             type('')
@@ -115,7 +115,7 @@ export function AccountPage({
             Keep account
           </button>
           <button
-            className="primary"
+            className="primary danger"
             disabled={busy || typed.trim().toLowerCase() !== 'delete'}
             onClick={remove}
           >

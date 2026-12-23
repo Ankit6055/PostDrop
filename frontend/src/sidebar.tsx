@@ -34,6 +34,11 @@ const current = (): View => {
 export const go = (view: View) => {
   location.hash = view
 }
+// The view scrolls on its own on wide screens, and the page does on phones.
+export function toTop() {
+  document.querySelector('.view')?.scrollTo(0, 0)
+  scrollTo(0, 0)
+}
 export function useView() {
   const [view, set] = useState(current)
   useEffect(() => {
@@ -45,7 +50,7 @@ export function useView() {
     document.title = views[view] + ' • PostDrop'
     // Views stay mounted, so a hidden video would keep playing.
     document.querySelectorAll('video').forEach((v) => v.pause())
-    scrollTo(0, 0)
+    toTop()
   }, [view])
   return view
 }

@@ -42,59 +42,78 @@ export function Connections({
     }
   }
   return (
-    <div id="connections" className="panel">
+    <div id="connections">
       {data.mode === 'demo' && (
-        <p>
+        <p className="note">
           Demo — no live publishing. These connect sample accounts, and nothing
           is posted.
         </p>
       )}
-      {platforms.map((p) => {
-        const a = data.accounts.find((a) => a.provider === p)
-        return (
-          <div key={p} className="bar">
-            <span>
-              <PlatformIcon name={p} />
-              {p === 'instagram' ? 'Instagram' : 'YouTube'}{' '}
-              {a && (
-                <b>
-                  {a.label} ({a.external})
-                </b>
-              )}
-              {a &&
-                (a.problem || (p === 'instagram' && a.expires < Date.now())) &&
-                ' · Permission expired. Reconnect.'}
-            </span>
-            <div>
-              <button disabled={busy} onClick={() => act('/connect/' + p)}>
-                {a ? 'Reconnect' : 'Connect'} {p}
-              </button>{' '}
-              {a && (
+      <div className="card list">
+        {platforms.map((p) => {
+          const a = data.accounts.find((a) => a.provider === p)
+          return (
+            <div key={p} className="bar">
+              <span>
+                <PlatformIcon name={p} />
+                <span>
+                  <b>{p === 'instagram' ? 'Instagram' : 'YouTube'}</b>
+                  <small className="meta">
+                    {a ? (
+                      <>
+                        <span>{a.label}</span>
+                        <span>{a.external}</span>
+                      </>
+                    ) : (
+                      'Not connected'
+                    )}
+                  </small>
+                  {a &&
+                    (a.problem ||
+                      (p === 'instagram' && a.expires < Date.now())) && (
+                      <small className="error">
+                        Permission expired. Reconnect.
+                      </small>
+                    )}
+                </span>
+              </span>
+              <div>
                 <button
+                  className="secondary"
                   disabled={busy}
-                  onClick={() => act('/connect/' + p, undefined, 'DELETE')}
+                  aria-label={(a ? 'Reconnect ' : 'Connect ') + p}
+                  onClick={() => act('/connect/' + p)}
                 >
-                  Disconnect
+                  {a ? 'Reconnect' : 'Connect'}
                 </button>
-              )}
+                {a && (
+                  <button
+                    className="quiet"
+                    disabled={busy}
+                    onClick={() => act('/connect/' + p, undefined, 'DELETE')}
+                  >
+                    Disconnect
+                  </button>
+                )}
+              </div>
             </div>
+          )
+        })}
+        {data.pending.map((a) => (
+          <div key={a.id} className="bar pending">
+            <span>
+              Use {a.label} ({a.external}) for {a.provider}?
+            </span>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => act('/confirm', { id: a.id })}
+            >
+              Confirm connection
+            </button>
           </div>
-        )
-      })}
-      {data.pending.map((a) => (
-        <div key={a.id} className="bar pending">
-          <span>
-            Use {a.label} ({a.external}) for {a.provider}?
-          </span>
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() => act('/confirm', { id: a.id })}
-          >
-            Confirm connection
-          </button>
-        </div>
-      ))}
+        ))}
+      </div>
       <span role="alert">{error}</span>
     </div>
   )

@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { FileVideo, Trash2 } from 'lucide-react'
 import { PlatformIcon } from './brand'
 import type { Post } from './studio'
+import { when } from './page'
 
 export function DraftRow({
   post,
@@ -23,9 +24,11 @@ export function DraftRow({
       <button className="row" disabled={busy} onClick={open}>
         <FileVideo />
         <span>{title}</span>
-        {post.draft.instagram && <PlatformIcon name="instagram" />}
-        {post.draft.youtube && <PlatformIcon name="youtube" />}
-        <small>{new Date(post.updated).toLocaleString()}</small>
+        <span className="targets">
+          {post.draft.instagram && <PlatformIcon name="instagram" />}
+          {post.draft.youtube && <PlatformIcon name="youtube" />}
+        </span>
+        <small>Edited {when(post.updated)}</small>
       </button>
       <button
         className="menu"
@@ -54,7 +57,7 @@ export function DraftRow({
           {!active && (
             <button
               type="button"
-              className="primary"
+              className="primary danger"
               onClick={() => {
                 dialog.current?.close()
                 remove()

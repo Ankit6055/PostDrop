@@ -1,8 +1,10 @@
 import { PlatformIcon } from './brand'
-import { CloudUpload, Plus, Save, X } from 'lucide-react'
+import { CloudUpload, FileVideo, Plus, X } from 'lucide-react'
+import '@fontsource-variable/inter'
 import { isActive, Posts } from './dashboard'
 import { AccountPage, type SignOut, type User } from './account'
-import { go, Sidebar, useView } from './sidebar'
+import { go, Sidebar, toTop, useView } from './sidebar'
+import { Empty, Head } from './page'
 import { DraftRow } from './drafts'
 import { Delivery, type Job } from './delivery'
 import { platforms } from './accounts'
@@ -97,7 +99,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     set(p?.draft || empty)
     setVideo(p?.video || null)
     setExtra(p?.extra || null)
-    window.scrollTo(0, 0)
+    toTop()
   }
   const reopen = (key: string) =>
     run(async () => {
@@ -132,7 +134,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   function picker(alt = false) {
     const current = alt ? extra : video
     return (
-      <label className="picker">
+      <label className={current || alt ? 'picker secondary' : 'picker primary'}>
         <CloudUpload />
         {current
           ? 'Replace video'
@@ -191,17 +193,25 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       />
       <div className="view">
         <section hidden={view !== 'create'}>
-          <div className="bar intro">
-            <h1>{posts.some((p) => p.id === id) ? 'Edit draft' : 'Create'}</h1>
+          <Head
+            title={posts.some((p) => p.id === id) ? 'Edit draft' : 'Create'}
+          >
             <button
-              className="secondary"
+              className="quiet"
               disabled={busy}
               onClick={() => run(() => open())}
             >
               <Plus />
               New draft
             </button>
-          </div>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => run(save)}
+            >
+              Save draft
+            </button>
+          </Head>
           <fieldset className="composer" disabled={busy}>
             <aside>
               <div
@@ -244,11 +254,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                   </>
                 ) : (
                   <>
-                    <div aria-hidden className="mini-fan">
-                      <span className="still photo0" />
-                      <span className="still photo2" />
-                      <span className="still photo1" />
-                    </div>
+                    <FileVideo />
                     <h2>{dragging ? 'Drop to upload' : 'Add your video'}</h2>
                     <p>Drop an MP4 or MOV here</p>
                   </>
@@ -265,8 +271,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               </div>
             </aside>
             <div className="editor">
-              <section className="channel">
-                <label className="destination">
+              <section className="card channel">
+                <label className="strip destination">
                   <input
                     type="checkbox"
                     checked={d.instagram}
@@ -276,7 +282,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                   Instagram Reel
                 </label>
                 {d.instagram && (
-                  <>
+                  <div className="body">
                     <label>
                       Caption
                       <textarea
@@ -294,18 +300,21 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                         {extra && (
                           <>
                             <video controls src={'/api/media/' + extra.id} />
-                            <button onClick={() => setExtra(null)}>
+                            <button
+                              className="quiet"
+                              onClick={() => setExtra(null)}
+                            >
                               Remove {extra.name}
                             </button>
                           </>
                         )}
                       </div>
                     )}
-                  </>
+                  </div>
                 )}
               </section>
-              <section className="channel">
-                <label className="destination">
+              <section className="card channel">
+                <label className="strip destination">
                   <input
                     type="checkbox"
                     checked={d.youtube}
@@ -315,7 +324,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                   YouTube Short
                 </label>
                 {d.youtube && (
-                  <>
+                  <div className="body">
                     <strong role="alert">{video?.youtube}</strong>
                     <label>
                       Title
@@ -361,13 +370,9 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                         </select>
                       </label>
                     </div>
-                  </>
+                  </div>
                 )}
               </section>
-              <button className="save" onClick={() => run(save)}>
-                <Save />
-                Save draft
-              </button>
             </div>
             {accounts && video && (
               <div className="deliveries">
@@ -412,57 +417,55 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         </section>
         {view === 'scheduled' && (
           <section>
-            <h1>Scheduled</h1>
+            <Head title="Scheduled" />
             <Posts jobs={jobs} posts={posts} busy={busy} open={reopen} />
           </section>
         )}
         {view === 'history' && (
           <section>
-            <h1>History</h1>
+            <Head title="History" />
             <Posts past jobs={jobs} posts={posts} busy={busy} open={reopen} />
           </section>
         )}
         {view === 'drafts' && (
           <section>
-            <h1>Drafts</h1>
-            {posts.length === 0 && (
-              <div className="panel empty">
-                <p>
-                  No drafts yet. Save a video as a draft to finish it later.
-                </p>
-                <a className="secondary" href="#create">
-                  Create a post
-                </a>
+            <Head title="Drafts" />
+            {posts.length ? (
+              <div className="card list">
+                {posts.map((p) => (
+                  <DraftRow
+                    key={p.id}
+                    post={p}
+                    busy={busy}
+                    active={jobs.some((j) => j.post === p.id && isActive(j))}
+                    open={() => reopen(p.id)}
+                    remove={() =>
+                      run(async () => {
+                        await api('/posts/' + p.id, undefined, 'DELETE')
+                        if (p.id === id) await open()
+                        await Promise.all([load(), reload()])
+                        say('Draft deleted.')
+                      })
+                    }
+                  />
+                ))}
               </div>
+            ) : (
+              <Empty icon={FileVideo} title="No drafts yet">
+                Save a video as a draft to finish it later.
+              </Empty>
             )}
-            {posts.map((p) => (
-              <DraftRow
-                key={p.id}
-                post={p}
-                busy={busy}
-                active={jobs.some((j) => j.post === p.id && isActive(j))}
-                open={() => reopen(p.id)}
-                remove={() =>
-                  run(async () => {
-                    await api('/posts/' + p.id, undefined, 'DELETE')
-                    if (p.id === id) await open()
-                    await Promise.all([load(), reload()])
-                    say('Draft deleted.')
-                  })
-                }
-              />
-            ))}
           </section>
         )}
         {view === 'connections' && (
           <section>
-            <h1>Connected accounts</h1>
+            <Head title="Connected accounts" />
             {accounts && <Connections data={accounts} refresh={refresh} />}
           </section>
         )}
         {view === 'account' && (
           <section>
-            <h1>Your account</h1>
+            <Head title="Your account" />
             <AccountPage user={user} signOut={signOut} />
           </section>
         )}

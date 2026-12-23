@@ -5,6 +5,7 @@ import { type Account, type Platform } from './accounts'
 import type { Draft } from './studio'
 import { api } from './api'
 import { go } from './sidebar'
+import { when } from './page'
 export type Job = {
   title: string
   id: string
@@ -132,7 +133,7 @@ export function Delivery({
               : 'Publish now'
   const platform = p === 'youtube' ? 'YouTube Short' : 'Instagram Reel'
   return (
-    <section className="delivery">
+    <section className="card delivery">
       <dialog className="review" ref={dialog} aria-label={label}>
         <div className="bar">
           <b>
@@ -151,10 +152,7 @@ export function Delivery({
           <p>Continue the original saved post with the reconnected account.</p>
         ) : (
           <>
-            <p>
-              Publishing starts{' '}
-              {later ? new Date(due).toLocaleString() + ' · ' + zone : 'now'}.
-            </p>
+            <p>Publishing starts {later ? when(due) + ', ' + zone : 'now'}.</p>
             {p === 'youtube' && (
               <p>
                 Visibility · {snapshot.privacy}
@@ -197,82 +195,95 @@ export function Delivery({
           </button>
         </div>
       </dialog>
-      <b>
+      <div className="strip">
         <PlatformIcon name={p} />
-        {platform}
-        {job || account ? ' · ' : ''}
-        {job?.label || account?.label}
-      </b>
-      {job && (
-        <div>
-          {status(job)} {job.reason}{' '}
-          {job.link && <a href={job.link}>View post</a>}
-        </div>
-      )}
-      {waiting && (
-        <>
-          <small>
-            Starts {new Date(job.due).toLocaleString()} {zone}. Draft edits
-            apply only when you update this job.
-          </small>
-          <button onClick={() => review('cancel')}>Cancel schedule</button>
-        </>
-      )}
-      {job?.status === 'attention' && job.reason?.startsWith('Reconnect') && (
-        <button onClick={() => review('resume')}>
-          Resume after reconnecting
-        </button>
-      )}
-      {(!job || waiting || retry || canceled) && (
-        <>
-          {demo && !job && (
-            <label className="destination">
-              <input
-                type="checkbox"
-                checked={simulateFailure}
-                onChange={(e) => fail(e.target.checked)}
-              />
-              Simulate a failure on {p}
-            </label>
-          )}
-          {reason &&
-            (!account && !problem ? (
-              <button onClick={() => go('connections')}>{reason}</button>
-            ) : (
-              <small>{reason}</small>
-            ))}
-          <button
-            className="now"
-            disabled={!!reason}
-            onClick={() => review('now')}
-          >
-            <Send />
-            {retry ? 'Retry ' + p : demo ? 'Simulate now' : 'Publish now'}
+        <b>{platform}</b>
+        <small>{job?.label || account?.label}</small>
+        {job && (
+          <strong className={'status ' + job.status}>{status(job)}</strong>
+        )}
+      </div>
+      <div className="body">
+        {(job?.reason || job?.link) && (
+          <div>
+            {job.reason}{' '}
+            {job.link && (
+              <a className="link" href={job.link}>
+                View post
+              </a>
+            )}
+          </div>
+        )}
+        {waiting && (
+          <>
+            <small>
+              Starts {when(job.due)} {zone}. Draft edits apply only when you
+              update this job.
+            </small>
+            <button className="secondary" onClick={() => review('cancel')}>
+              Cancel schedule
+            </button>
+          </>
+        )}
+        {job?.status === 'attention' && job.reason?.startsWith('Reconnect') && (
+          <button className="primary" onClick={() => review('resume')}>
+            Resume after reconnecting
           </button>
-          {!retry && (
-            <>
-              <label>
-                Start publishing · {zone}
+        )}
+        {(!job || waiting || retry || canceled) && (
+          <>
+            {demo && !job && (
+              <label className="check">
                 <input
-                  type="datetime-local"
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
+                  type="checkbox"
+                  checked={simulateFailure}
+                  onChange={(e) => fail(e.target.checked)}
                 />
+                Simulate a failure on {p}
               </label>
-              {time && !(due > Date.now()) && (
-                <small>Choose a future time.</small>
-              )}
-              <button
-                disabled={!!reason || !(due > Date.now())}
-                onClick={() => review('schedule')}
-              >
-                <CalendarClock />
-                {waiting ? 'Update schedule' : 'Schedule'}
-              </button>
-            </>
-          )}
-        </>
-      )}
+            )}
+            {reason &&
+              (!account && !problem ? (
+                <button className="primary" onClick={() => go('connections')}>
+                  {reason}
+                </button>
+              ) : (
+                <small>{reason}</small>
+              ))}
+            <button
+              className="primary now"
+              disabled={!!reason}
+              onClick={() => review('now')}
+            >
+              <Send />
+              {retry ? 'Retry ' + p : demo ? 'Simulate now' : 'Publish now'}
+            </button>
+            {!retry && (
+              <>
+                <label>
+                  Start publishing · {zone}
+                  <input
+                    type="datetime-local"
+                    value={time}
+                    onChange={(e) => setTime(e.target.value)}
+                  />
+                </label>
+                {time && !(due > Date.now()) && (
+                  <small>Choose a future time.</small>
+                )}
+                <button
+                  className="secondary"
+                  disabled={!!reason || !(due > Date.now())}
+                  onClick={() => review('schedule')}
+                >
+                  <CalendarClock />
+                  {waiting ? 'Update schedule' : 'Schedule'}
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </div>
     </section>
   )
 }
