@@ -23,6 +23,8 @@ export type Job = {
   version: number
   due: number
   reason: string
+  // What lets a post that needs attention continue.
+  fix: 'reconnect' | 'resume' | null
   link: string
   remote: string
   updated: number
@@ -32,6 +34,9 @@ export type Job = {
 }
 export const isActive = (j: Job) =>
   ['scheduled', 'uploading', 'processing'].includes(j.status)
+// Whether its state may change within the next minute.
+export const startsSoon = (j: Job) =>
+  isActive(j) && (j.status !== 'scheduled' || j.due < Date.now() + 60000)
 export const status = (j: Job) =>
   j.status === 'attention'
     ? 'Needs attention'
@@ -224,7 +229,7 @@ export function Publishing({
       : 'Schedule post',
     update: 'Update scheduled posts',
     cancel: 'Cancel schedule',
-    resume: 'Resume saved post',
+    resume: 'Continue this post',
   }[action]
   return (
     <div className="deliveries">
@@ -238,8 +243,8 @@ export function Publishing({
               job && !r.account && isActive(job)
                 ? 'This account is disconnected. '
                 : ''
-            const reconnect =
-              job?.status === 'attention' && job.reason?.startsWith('Reconnect')
+            const stopped = job?.status === 'attention' ? job.fix : null
+            const reconnect = stopped === 'reconnect'
             return (
               <div key={r.key} className="target">
                 {open(r) ? (
@@ -344,14 +349,16 @@ export function Publishing({
                       Retry
                     </button>
                   )}
-                  {reconnect && r.account && !expired(r.account) ? (
+                  {stopped && r.account && !expired(r.account) ? (
                     <button
                       type="button"
                       className="primary"
-                      aria-label={'Resume ' + r.label}
+                      aria-label={
+                        (reconnect ? 'Resume ' : 'Check again on ') + r.label
+                      }
                       onClick={() => ask('resume', [r])}
                     >
-                      Resume
+                      {reconnect ? 'Resume' : 'Check again'}
                     </button>
                   ) : (
                     (reconnect ||
@@ -456,7 +463,10 @@ export function Publishing({
           <p>The draft and your other accounts will stay unchanged.</p>
         )}
         {action === 'resume' && (
-          <p>Continue the original saved post with the reconnected account.</p>
+          <p>
+            PostDrop checks what already happened, then continues the original
+            post. It’s never published twice.
+          </p>
         )}
         {action === 'publish' && <p>Publishing starts now.</p>}
         {action === 'update' && (

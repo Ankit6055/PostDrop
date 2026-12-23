@@ -10,13 +10,16 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
-    "test": "node --import tsx --test test/recovery.mjs test/contracts.mjs test/google.mjs test/delete.mjs test/retention.mjs test/remove.mjs test/several.mjs"
+    "test": "pnpm test:unit && pnpm test:publishing && pnpm test:accounts",
+    "test:unit": "node --import tsx --test test/contracts.mjs test/google.mjs test/retention.mjs test/limits.mjs test/delivery.mjs",
+    "test:publishing": "node --import tsx --test test/recovery.mjs",
+    "test:accounts": "node --import tsx --test --test-concurrency=1 test/delete.mjs test/remove.mjs test/several.mjs"
   },
   "dependencies": {
     "aws4fetch": "^1.0.20",
     "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.16",
+    "hono": "^4.13.28",
     "mediabunny": "^1.66.8",
     "zod": "^4.6.7"
   },
@@ -26,6 +29,6 @@
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
-    "wrangler": "^4.110.0"
+    "wrangler": "^4.177.0"
   }
 }

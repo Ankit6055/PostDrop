@@ -28,5 +28,7 @@
   },
   "workflows":[{"name":"postdrop-publish","binding":"PUBLISH","class_name":"PublishWorkflow"}],
   "triggers":{"crons":["*/5 * * * *"]},
+  // Changes one creator can make per minute.
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "6055", "simple": { "limit": 60, "period": 60 } }],
   "r2_buckets" : [{"binding":"MEDIA","bucket_name":"postdrop-private"}]
 }

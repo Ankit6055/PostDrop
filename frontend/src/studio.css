@@ -836,6 +836,9 @@ progress {
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
 }
+.studio [role='status']:empty {
+  display: none;
+}
 .studio .review::backdrop {
   backdrop-filter: none;
   background: #00000059;

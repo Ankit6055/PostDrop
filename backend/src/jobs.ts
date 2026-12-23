@@ -4,8 +4,14 @@ import { z } from 'zod'
 import type { AppEnv } from './index'
 import { mode, provider, connection, access } from './accounts'
 import { asset, contentFor, draft, type Content, type Draft } from './media'
-import { check, input } from './shared'
-import { advance, revoked, uncertain, type Job } from './providers'
+import { check, input, lostAccess, report } from './shared'
+import {
+  advance,
+  halted,
+  revoked,
+  type Checkpoint,
+  type Job,
+} from './providers'
 
 type Env = CloudflareBindings
 type Row = Pick<Job, 'id' | 'provider'> & {
@@ -21,6 +27,44 @@ function same(p: string, a: Content, b: Content) {
       : [d.original, d.title, d.description, d.privacy, d.audience]
   return JSON.stringify(parts(a)) === JSON.stringify(parts(b))
 }
+const day = 86400000
+// Posts one creator may start per day. YouTube allows the whole app 100.
+export const daily = { instagram: 50, youtube: 20 }
+async function room(
+  e: Env,
+  owner: string,
+  p: 'instagram' | 'youtube',
+  start: number,
+  id = '',
+) {
+  const from = start - (start % day)
+  const n = await e.DB.prepare(
+    `SELECT count(*) AS n FROM publish_jobs WHERE owner=? AND mode=? AND provider=? AND due>=? AND due<? AND id!=? AND status!='canceled'`,
+  )
+    .bind(owner, mode(e), p, from, from + day, id)
+    .first<number>('n')
+  check(
+    n! < daily[p],
+    `You can start up to ${daily[p]} ${p === 'youtube' ? 'YouTube' : 'Instagram'} posts a day. Choose another day.`,
+    409,
+  )
+}
+// Whether the provider may already hold something for this job.
+const begun = (checkpoint: string) =>
+  Object.keys(JSON.parse(checkpoint)).some((k) => k !== 'simulateFailure')
+// Starts a due job. Resolves to whether it runs, or to how long it's early.
+export async function begin(e: Env, id: string, version: number) {
+  if (await claim(e, id, version)) return true
+  const j = await e.DB.prepare(
+    "SELECT status,due FROM publish_jobs WHERE id=? AND version=? AND mode=? AND status IN ('scheduled','uploading','processing')",
+  )
+    .bind(id, version, mode(e))
+    .first<Pick<Job, 'status' | 'due'>>()
+  if (!j) return false
+  // A step can replay after D1 committed but before its result was recorded.
+  if (j.status !== 'scheduled') return true
+  return Math.max(1000, j.due - Date.now())
+}
 export async function claim(e: Env, id: string, version: number) {
   return e.DB.prepare(
     `UPDATE publish_jobs SET status='uploading',updated=?,started=? WHERE id=? AND version=? AND mode=? AND status='scheduled' AND due<=? RETURNING *`,
@@ -35,7 +79,8 @@ export async function tick(e: Env, id: string, version: number) {
     .bind(id, version, mode(e))
     .first<Job>()
   if (!j) return false
-  const cp = JSON.parse(j.checkpoint)
+  const cp: Checkpoint = JSON.parse(j.checkpoint)
+  const reached = cp.at ?? 0
   let previous = j.checkpoint
   const save = async () => {
     const r = await e.DB.prepare(
@@ -59,7 +104,7 @@ export async function tick(e: Env, id: string, version: number) {
           ? { status: 'processing' }
           : { status: 'published', remote: 'sample-' + j.id }
     } else if (e.ALLOW_PUBLISH !== 'true')
-      result = { status: 'attention', reason: 'Live publishing disabled.' }
+      result = halted(cp, 'Publishing is switched off right now. Try later.')
     else
       result = await advance(
         e,
@@ -70,13 +115,16 @@ export async function tick(e: Env, id: string, version: number) {
         save,
       )
   } catch (error) {
-    result =
-      error instanceof Error && error.message.startsWith('Reconnect')
-        ? revoked
-        : { status: j.status }
+    if (lostAccess(error)) result = revoked
+    else {
+      report('publish', error, { job: id, tries: j.tries })
+      result = { status: j.status }
+    }
   }
-  if (j.tries >= 480 && ['processing', 'uploading'].includes(result.status))
-    result = uncertain
+  // Only steps that got nowhere count, however large the video is.
+  const tries = (cp.at ?? 0) > reached ? 0 : j.tries + 1
+  if (tries > 480 && ['processing', 'uploading'].includes(result.status))
+    result = halted(cp, 'This is taking longer than expected.')
   if (result === revoked) {
     await e.DB.prepare(
       "UPDATE connected_accounts SET problem='reconnect' WHERE owner=? AND provider=? AND external=? AND mode=? AND updated<=?",
@@ -86,20 +134,22 @@ export async function tick(e: Env, id: string, version: number) {
   }
   await e.DB.batch([
     e.DB.prepare(
-      'UPDATE publish_jobs SET status=?,reason=?,link=?,remote=coalesce(?,remote),tries=tries+1,updated=? WHERE id=? AND version=? AND status=?',
+      'UPDATE publish_jobs SET status=?,reason=?,fix=?,link=?,remote=coalesce(?,remote),tries=?,updated=? WHERE id=? AND version=? AND status=?',
     ).bind(
       result.status,
       result.reason ?? null,
+      result.fix ?? null,
       result.link ?? null,
       result.remote ?? cp.video ?? null,
+      tries,
       Date.now(),
       j.id,
       version,
       j.status,
     ),
     e.DB.prepare(
-      `INSERT INTO publish_attempts(job,version,at,status,reason) SELECT id,version,updated,status,reason FROM publish_jobs WHERE id=? AND version=? AND changes()=1`,
-    ).bind(j.id, version),
+      `INSERT INTO publish_attempts(job,version,at,status,reason) SELECT id,version,updated,status,reason FROM publish_jobs WHERE id=? AND version=? AND status!=? AND changes()=1`,
+    ).bind(j.id, version, j.status),
   ])
   return ['processing', 'uploading'].includes(result.status)
 }
@@ -158,12 +208,12 @@ export function jobRoutes(app: Hono<AppEnv>) {
   })
   app.get('/api/jobs', async (c) => {
     const { results } = await c.env.DB.prepare(
-      `SELECT j.id,j.post,j.provider,j.external,j.label,j.status,j.version,j.due,j.reason,j.remote,j.link,j.updated,p.deleted IS NOT NULL AS gone,
+      `SELECT j.id,j.post,j.provider,j.external,j.label,j.status,j.version,j.due,j.reason,j.fix,j.remote,j.link,j.updated,p.deleted IS NOT NULL AS gone,
  CASE WHEN j.provider='youtube' THEN json_extract(j.metadata,'$.title') ELSE a.name END AS title,
  CASE WHEN j.status='scheduled' THEN j.metadata END AS metadata,CASE WHEN j.status='scheduled' THEN p.draft END AS draft,c.id AS account
  FROM publish_jobs j JOIN media_assets a ON a.id=j.asset JOIN posts p ON p.id=j.post
  LEFT JOIN connected_accounts c ON c.owner=j.owner AND c.provider=j.provider AND c.mode=j.mode AND c.external=j.external
- WHERE j.owner=? AND j.mode=? ORDER BY j.updated DESC`,
+ WHERE j.owner=? AND j.mode=? ORDER BY j.status IN ('scheduled','uploading','processing') DESC,j.updated DESC LIMIT 500`,
     )
       .bind(c.var.user.id, mode(c.env))
       .all<Row>()
@@ -219,6 +269,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     const id = crypto.randomUUID(),
       now = Date.now()
     check(!due || due > now, 'Choose a future start time')
+    await room(e, owner, p, due ?? now)
     const r = await e.DB.prepare(
       `INSERT INTO publish_jobs(id,owner,post,provider,mode,asset,external,label,metadata,status,due,updated,checkpoint)
  SELECT ?,?,?,?,?,?,?,?,?,'scheduled',?,?,? WHERE EXISTS(SELECT 1 FROM posts WHERE id=? AND deleted IS NULL) ON CONFLICT(post,provider,mode,external) WHERE external!='' DO NOTHING`,
@@ -243,12 +294,22 @@ export function jobRoutes(app: Hono<AppEnv>) {
       .run()
     if (r.meta.changes) c.executionCtx.waitUntil(start(e, id, 1, due ?? now))
     const job = await e.DB.prepare(
-      'SELECT id FROM publish_jobs WHERE post=? AND provider=? AND owner=? AND mode=? AND external=?',
+      'SELECT * FROM publish_jobs WHERE post=? AND provider=? AND owner=? AND mode=? AND external=?',
     )
       .bind(post, p, owner, mode(e), external)
-      .first()
+      .first<Job>()
     check(job, 'Draft not found', 404)
-    return c.json(job)
+    // Sending the same request twice is fine. A different one didn't happen.
+    check(
+      job.id === id ||
+        (job.metadata === metadata &&
+          job.asset === a.id &&
+          (due ? job.due === due : job.due <= Date.now()) &&
+          !['failed', 'canceled'].includes(job.status)),
+      'This draft already has a post for this account. Refresh to see it.',
+      409,
+    )
+    return c.json({ id: job.id })
   })
 
   app.patch('/api/jobs/:id', async (c) => {
@@ -285,17 +346,20 @@ export function jobRoutes(app: Hono<AppEnv>) {
     )
     // A resumed job can be canceled after the provider already has its video.
     check(
-      job.status !== 'canceled' ||
-        Object.keys(JSON.parse(job.checkpoint)).every(
-          (k) => k === 'simulateFailure',
-        ),
+      job.status !== 'canceled' || !begun(job.checkpoint),
       'This post may already have started. Check the provider, then use a new draft.',
+      409,
+    )
+    // It continues with the content the provider already has.
+    check(
+      action !== 'edit' || !begun(job.checkpoint),
+      'This post has already started, so it can’t be changed.',
       409,
     )
     if (resume) {
       check(
-        job.reason === revoked.reason,
-        'Check the provider manually. Automatic retry is unsafe.',
+        job.fix,
+        'Check the provider, then use a new draft to post again.',
         409,
       )
       await connection(e, owner, job.provider, job.external)
@@ -306,6 +370,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     const time = due ?? Date.now()
     if (!cancel && !resume) {
       check(!due || due > Date.now(), 'Choose a future start time')
+      await room(e, owner, provider.parse(job.provider), time, id)
       const next = await validate(
         e,
         owner,
@@ -323,7 +388,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
       target = next.account
     }
     const r = await e.DB.prepare(
-      `UPDATE publish_jobs SET status=?,asset=?,metadata=?,external=?,label=?,due=?,version=version+1,updated=?,dispatched=NULL,checkpoint=?,started=NULL,reason=NULL,tries=0
+      `UPDATE publish_jobs SET status=?,asset=?,metadata=?,external=?,label=?,due=?,version=version+1,updated=?,dispatched=NULL,checkpoint=?,started=NULL,reason=NULL,fix=NULL,tries=0
  WHERE id=? AND owner=? AND version=? AND status=? AND EXISTS(SELECT 1 FROM posts WHERE posts.id=publish_jobs.post AND deleted IS NULL)`,
     )
       .bind(

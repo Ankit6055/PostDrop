@@ -12,8 +12,10 @@
 The hosted demo uses real sessions, D1, private R2 and Cloudflare Workflows.
 Instagram and YouTube use sample accounts and simulated responses. With
 `MODE=demo` and no R2 signing keys, the authenticated API streams parts into
-the private bucket. This path caps each file at 64 MiB and reserves up to
-1 GiB across the demo, including incomplete uploads and saved drafts.
+the private bucket. With signing keys, browsers send parts straight to R2. Either
+way the hosted demo allows 64 MB per file, 256 MB per creator and 1 GB in total,
+including incomplete uploads and saved drafts. Live mode allows 4 GB per file and
+20 GB per creator. The numbers are in `limits` in `backend/src/media.ts`.
 Use generated clips for testing. Saved drafts retain their media.
 
 On 2026-12-17 the hosted Chrome check passed signup, session reload, a
@@ -55,11 +57,17 @@ then save. Simulate a failure for Instagram and submit both destinations.
 Retry Instagram and compare the other destination's history before and after.
 
 ```sh
-(cd backend && pnpm typecheck && pnpm test)
-(cd frontend && pnpm build && pnpm test)
+./check.sh
 ```
 
-These tests create disposable local records and media. Backend tests use
+This type checks, builds, starts both Workers on a throwaway database and runs
+every test in about half a minute. It needs ports 5173 and 8787 to be free. GitHub
+runs the same script on every push to main. Security headers are in
+`frontend/public/_headers`; the test says what to change when the inline script in
+`index.html` does.
+
+`pnpm test` in either folder runs its tests against servers you started. These
+create disposable local records and media. Backend tests use
 127.0.0.1:8787 and write sessions straight into its local D1, so they need no
 Google credentials. Set `D1_STATE` if Wrangler runs with `--persist-to`. Frontend tests drive Chrome via Vite on localhost:5173.
 Demo identities and jobs have a separate mode in D1. A demo job never calls a
@@ -132,7 +140,7 @@ for each provider. Use Instagram Login with basic and content publish access
 and Google offline upload plus read-only access for channel and processing
 checks. Tokens are encrypted with a separate AES-GCM key. Keep that key stable.
 Disconnect removes local grants. Remove access at the provider to revoke upstream.
-Instagram requires reconnect on expiry. Google refreshes on use.
+Instagram access is extended before it expires. Google refreshes on use.
 
 Unverified gates — confirm exact professional handle and owned channel with
 app testers, reject personal Instagram accounts and denied scopes, revoke and
@@ -174,12 +182,13 @@ The API test compared the successful job before and after the sibling retry.
 
 The dashboard shows each destination independently. A failed job can use a
 replacement export from the composer. A disconnected job resumes its original
-snapshot and checkpoint after the original identity returns. Unknown outcomes have no retry button.
+snapshot and checkpoint after the original identity returns. An unknown outcome can
+only be checked again, which never publishes a second time.
 Attempts contain status, time, version, job ID and fixed messages only.
 
 Cleanup runs with the five-minute recovery sweep. It expires pending OAuth
 grants after ten minutes and reserves up to ten unreferenced assets older
-than 72 hours per run. It keeps every draft reference and every job reference
+than 24 hours per run. It keeps every draft reference and every job reference
 except published and canceled ones. Removed files leave a database record
 for history. Configure a bucket lifecycle rule for incomplete multipart
 uploads that never reached D1, with a window longer than the resume period.
@@ -220,6 +229,23 @@ as a different account while reconnecting offers to add that one instead. Google
 default allowance is 100 video uploads a day for the whole app, across all
 creators and channels. Apply migration 0008 before deploying this code. Real
 sign-ins with several accounts have only run against mocks.
+
+#### Limits, recovery and unsaved work
+A creator can start 50 Instagram and 20 YouTube posts a day (`daily` in `jobs.ts`)
+and make 60 changes a minute (`LIMITER` in `wrangler.jsonc`). Problems are logged as
+JSON with a `where` field; `report` removes addresses and anything token-like.
+
+A job that needs attention has a `fix`: `reconnect` or `resume`. Both continue from
+its checkpoint. A job becomes `failed`, and so can start over, only while the
+provider can't have the video. Instagram's answer to a publish call is awaited for
+five minutes. Large YouTube videos move 32 MB per step, and only steps without
+progress count towards the time limit. Instagram access is extended by the cron
+during its last 30 days.
+
+The composer keeps unsaved work in the tab's session storage. Saving sends the
+version the edit started from, so a draft changed elsewhere is never overwritten.
+Apply migration 0009 before deploying this code. Provider behavior is still only
+verified against mocks, as is the signed size of direct uploads against real R2.
 
 #### Release evidence and outstanding checks
 

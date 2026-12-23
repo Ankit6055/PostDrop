@@ -24,6 +24,15 @@ const p = await b.newPage({ viewport: { width: 1200, height: 930 } })
 p.setDefaultTimeout(6000)
 const errors = []
 p.on('pageerror', (e) => errors.push(e.message))
+p.on('console', (m) => {
+  if (/Content Security Policy/.test(m.text())) errors.push(m.text())
+})
+// Coming back to a tab makes it check for news.
+const show = (hidden = false) =>
+  p.evaluate((hidden) => {
+    Object.defineProperty(document, 'hidden', { value: hidden, configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
 const click = async (name) =>
   p.getByRole('button', { name, exact: true }).click()
 // Sidebar links also name their badge, as in "Drafts, 1 saved".
@@ -205,9 +214,23 @@ try {
   await visit('Drafts')
   await visit('Create')
   assert.equal(await p.getByLabel('Title').inputValue(), 'Unsaved title')
+  // Unsaved work survives a reload, and is only given up on purpose.
   await p.reload()
+  await p.getByText('Your unsaved changes are back.').waitFor()
+  assert.equal(await p.getByLabel('Title').inputValue(), 'Unsaved title')
   await visit('Drafts')
   await p.getByRole('button', { name: 'Delete My test draft' }).waitFor()
+  await p.getByText('My test draft').first().click()
+  await heading('Edit draft')
+  assert.equal(await p.getByLabel('Title').inputValue(), 'Unsaved title')
+  await click('New draft')
+  await click('Keep editing')
+  assert.equal(await p.getByLabel('Title').inputValue(), 'Unsaved title')
+  await click('New draft')
+  await click('Discard changes')
+  await heading('Create')
+  assert.equal(await p.getByLabel('Title').inputValue(), '')
+  await visit('Drafts')
   await p.getByText('My test draft').first().click()
   await heading('Edit draft')
   assert.equal(await p.getByLabel('Title').inputValue(), 'My test draft')
@@ -311,6 +334,7 @@ try {
   await p.getByText(/Not selected above, but still scheduled/).waitFor()
   await include.check()
   assert.equal(await own.inputValue(), 'Better title')
+  await click('Customize Sample channel')
   await visit('Scheduled')
   await p.locator('.record').getByText('Better title').waitFor()
   await visit('Accounts')
@@ -328,6 +352,13 @@ try {
   await p.getByText(/no longer connected/).waitFor()
   await click('Remove')
   await p.getByText(/no longer connected/).waitFor({ state: 'detached' })
+  // The only account left has its own text. It can't be unticked, only shared.
+  assert.equal(
+    await p.getByRole('checkbox', { name: 'Sample channel', exact: true }).count(),
+    0,
+  )
+  await click('Use shared text for Sample channel')
+  assert.equal(await p.locator('.picks').count(), 0)
   await click('Cancel schedule for ' + second)
   await click('Confirm')
   await p.getByText('Schedule canceled for 1 account.').waitFor()
@@ -340,7 +371,27 @@ try {
   assert.equal(await overflow(), 0)
   if (process.env.SCREENSHOT)
     await p.screenshot({ path: process.env.SCREENSHOT, fullPage: true })
+  // The same draft is saved in another tab meanwhile.
+  await visit('Create')
+  await click('Save draft')
+  await p.getByText('Draft saved.').waitFor()
+  await p.evaluate(async () => {
+    const [{ id, draft }] = await (await fetch('/api/posts')).json()
+    await fetch('/api/posts/' + id, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...draft, description: 'Other tab' }),
+    })
+  })
+  await p.getByLabel('Title').fill('My copy')
+  await click('Save draft')
+  await dialog.getByText(/changed in another tab/).waitFor()
+  await click('Save as new draft')
+  await p.getByText('Draft saved.').waitFor()
   await visit('Drafts')
+  await click('Delete My copy')
+  await click('Delete draft')
+  await p.getByText('Draft deleted.').waitFor()
   await click('Delete My test draft')
   await click('Keep draft')
   assert.equal(await p.locator('.draft').count(), 1)
@@ -375,11 +426,38 @@ try {
   assert.equal(await p.getByRole('alert').count(), 0)
   await google()
   await heading('Create')
-  // The session ends elsewhere, as on expiry.
+  // Problems stay visible until they're over. A hidden tab asks for nothing.
+  await p.waitForLoadState('networkidle')
+  let asked = 0
+  await p.route('**/api/jobs', (route) => {
+    asked++
+    return route.abort()
+  })
+  await show(true)
+  assert.equal(asked, 0)
+  await show()
+  await p.getByRole('status').getByText(/Can’t reach PostDrop/).waitFor()
+  await p.unroute('**/api/jobs')
+  await show()
+  await p.getByText(/Can’t reach PostDrop/).waitFor({ state: 'detached' })
+  // The session ends elsewhere, as on expiry, without losing any work.
+  await p.getByLabel('Title').fill('Kept')
   await p.context().clearCookies()
+  await show()
   await p.getByText(/Your session ended/).waitFor()
   await google()
-  await heading('Create')
+  await p.getByText('Your unsaved changes are back.').waitFor()
+  assert.equal(await p.getByLabel('Title').inputValue(), 'Kept')
+  await click('New draft')
+  await click('Discard changes')
+  await p.waitForFunction(() => !sessionStorage.getItem('postdrop-work'))
+  await p.goto('http://localhost:5173/?connection=personal#connections')
+  await p.getByText(/personal Instagram account/).waitFor()
+  assert.equal(new URL(p.url()).search, '')
+  await p.reload()
+  await heading('Connected accounts')
+  assert.equal(await p.getByText(/personal Instagram account/).count(), 0)
+  await visit('Create')
   await p.setViewportSize({ width: 375, height: 800 })
   await p.getByRole('link', { name: 'Test Studio · Account' }).click()
   await click('Sign out')

@@ -1,3 +1,4 @@
+import { report } from './shared'
 // Reserve orphans in the same statement that checks references. A saved draft
 // must only acquire ready assets. Keep job history even after deleting bytes.
 export const reserve = `UPDATE media_assets SET status='removing' WHERE id IN (
@@ -14,19 +15,25 @@ export async function cleanup(e: CloudflareBindings) {
 export async function sweep(e: CloudflareBindings) {
   const now = Date.now()
   const rows = await e.DB.prepare(reserve)
-    .bind(now - 3 * 86400000)
+    .bind(now - 86400000)
     .all<{ id: string; upload: string }>()
   for (const { id, upload } of rows.results) {
     try {
       if (await e.MEDIA.head(id)) await e.MEDIA.delete(id)
-      else await e.MEDIA.resumeMultipartUpload(id, upload).abort()
+      // An upload that can't be aborted has expired, or the bucket drops it
+      // after 7 days.
+      else
+        await e.MEDIA.resumeMultipartUpload(id, upload)
+          .abort()
+          .catch((error) => report('abort', error, { asset: id }))
       await e.DB.prepare(
         "UPDATE media_assets SET status='removed',parts='{}' WHERE id=? AND status='removing'",
       )
         .bind(id)
         .run()
-    } catch {
-      // Delay retries so an expired multipart ID can't starve other candidates.
+    } catch (error) {
+      report('cleanup', error, { asset: id })
+      // Delay retries so one that keeps failing can't starve the others.
       await e.DB.prepare('UPDATE media_assets SET updated=? WHERE id=?')
         .bind(now, id)
         .run()

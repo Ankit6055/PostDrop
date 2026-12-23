@@ -1,27 +1,48 @@
 import type { jobs } from './db/schema'
 import { graph, seal, unseal } from './accounts'
 import { signed, type Asset, type Content } from './media'
+import { report } from './shared'
 
 export type Job = typeof jobs.$inferSelect
-type Checkpoint = {
+export type Checkpoint = {
+  // Instagram: the prepared Reel, and when its publish call was sent.
   container?: string
-  sending?: boolean
+  sending?: number | boolean
+  // YouTube: the upload address, the bytes received, and whether the last ones
+  // were sent.
   session?: string
+  at?: number
+  last?: boolean
   video?: string
+  simulateFailure?: boolean
 }
 type Outcome = {
   status: 'published' | 'attention' | 'failed' | 'processing' | 'uploading'
   reason?: string
+  fix?: 'reconnect' | 'resume'
   link?: string
   remote?: string
 }
+// Continuing is safe after any of these: a saved checkpoint is checked with the
+// provider first, and never published twice.
 export const uncertain: Outcome = {
   status: 'attention',
-  reason: 'Outcome unknown. Check the provider before taking any action.',
+  fix: 'resume',
+  reason:
+    'The provider didn’t confirm this post. Look for it there first. Check again to update this status.',
 }
 export const revoked: Outcome = {
   status: 'attention',
+  fix: 'reconnect',
   reason: 'Reconnect the original account to continue.',
+}
+// Stops a job for a reason outside the provider. Starting over is only safe
+// while the provider can't have the video.
+export function halted(cp: Checkpoint, reason: string): Outcome {
+  if (cp.sending) return uncertain
+  return cp.session || cp.video
+    ? { status: 'attention', fix: 'resume', reason }
+    : { status: 'failed', reason }
 }
 const failed: Outcome = {
   status: 'failed',
@@ -33,22 +54,40 @@ const limited: Outcome = {
   status: 'failed',
   reason: 'YouTube upload limit reached. Retry this destination tomorrow.',
 }
+const full: Outcome = {
+  status: 'failed',
+  reason: 'Instagram’s daily posting limit reached. Retry this tomorrow.',
+}
+// How long a publish call without a clear answer is given to show up.
+const grace = 300000
 // Status codes alone are ambiguous: Instagram reports expired tokens and rate
 // limits as 400, and YouTube reports an exhausted quota as 403.
-async function wait(r: Response): Promise<Outcome> {
+async function wait(r: Response): Promise<Outcome & { unclear?: boolean }> {
   const error = (await r.json<any>().catch(() => null))?.error
   const reasons: string[] = (error?.errors ?? []).map((x: any) => x.reason)
   const has = (...list: string[]) => reasons.some((x) => list.includes(x))
+  report('provider', 'HTTP ' + r.status, {
+    code: error?.code,
+    subcode: error?.error_subcode,
+    reasons,
+  })
   if (has('quotaExceeded', 'dailyLimitExceeded', 'uploadLimitExceeded'))
     return limited
+  if (error?.code === 9) return full
+  // The request may still have worked.
+  if (r.status === 408 || r.status >= 500 || [1, 2].includes(error?.code))
+    return { ...processing, unclear: true }
   if (
     r.status === 429 ||
-    r.status >= 500 ||
     has('rateLimitExceeded', 'userRateLimitExceeded') ||
-    [1, 2, 4, 17, 32, 613].includes(error?.code)
+    [4, 17, 32, 613].includes(error?.code)
   )
     return processing
-  if (r.status === 401 || r.status === 403 || [10, 190, 200].includes(error?.code))
+  if (
+    r.status === 401 ||
+    r.status === 403 ||
+    [10, 190, 200].includes(error?.code)
+  )
     return revoked
   return failed
 }
@@ -87,21 +126,35 @@ export async function advance(
       await save()
       return processing
     }
+    // Checkpoints from before this was a time count as long past.
+    const settling = Date.now() - Number(cp.sending || 0) < grace
     const r = await get(base + cp.container + '?fields=status_code')
-    if (!r.ok) return cp.sending ? uncertain : wait(r)
+    if (!r.ok) {
+      const o = await wait(r)
+      if (!cp.sending || o === revoked) return o
+      return settling ? processing : uncertain
+    }
     const status = (await data(r)).status_code
     if (status === 'PUBLISHED') return { status: 'published' }
-    if (cp.sending) return uncertain
+    // Instagram reports both only for a Reel it didn't publish.
     if (['ERROR', 'EXPIRED'].includes(status)) return failed
+    if (cp.sending) return settling ? processing : uncertain
     if (status !== 'FINISHED') return processing
     // Persist intent before the only non-idempotent publish call.
-    cp.sending = true
+    cp.sending = Date.now()
     await save()
     const published = await get(base + j.external + '/media_publish', {
       method: 'POST',
       body: new URLSearchParams({ creation_id: cp.container }),
     })
-    if (!published.ok) return processing
+    if (!published.ok) {
+      const o = await wait(published)
+      if (o.unclear) return processing
+      // Refused, so nothing was published and it can be sent again.
+      delete cp.sending
+      await save()
+      return o
+    }
     const id = (await data(published)).id
     if (!id) return processing
     cp.video = id
@@ -144,6 +197,7 @@ export async function advance(
     )
       return {
         status: 'attention',
+        fix: 'resume',
         reason: 'YouTube processing failed. Check YouTube Studio.',
       }
     return processing
@@ -185,11 +239,22 @@ export async function advance(
     headers: { 'Content-Range': 'bytes */' + a.size },
     body: '',
   })
-  if (r.status === 308) {
+  let refused = !cp.last
+  for (let n = 0; r.status === 308; n++) {
     const range = r.headers.get('range')
     const start = range ? Number(range.match(/^bytes=0-(\d+)$/)?.[1]) + 1 : 0
     if (!Number.isSafeInteger(start) || start >= a.size) return uncertain
+    const moved = start !== (cp.at ?? 0)
+    cp.at = start
     const length = Math.min(8 * 1024 ** 2, a.size - start)
+    cp.last = start + length === a.size
+    // Several chunks per step, so a large video doesn't take hours.
+    if (n === 4 || (n > 0 && !moved)) {
+      cp.last = false
+      await save()
+      return uploading
+    }
+    if (moved || cp.last) await save()
     const part = await e.MEDIA.get(a.id, { range: { offset: start, length } })
     if (!part) return failed
     r = await get(url, {
@@ -200,14 +265,16 @@ export async function advance(
       },
       body: await part.arrayBuffer(),
     })
-    if (r.status === 308) return uploading
+    refused = true
   }
-  if (!r.ok)
-    return [401, 403].includes(r.status)
-      ? await wait(r)
-      : r.status >= 500 || r.status === 429
-        ? uploading
-        : uncertain
+  if (!r.ok) {
+    const o = await wait(r)
+    if (o === revoked) return revoked
+    if (o.status === 'processing') return uploading
+    // An answer to the last chunk is clear. A later one may only mean that the
+    // finished upload is no longer listed.
+    return refused ? o : uncertain
+  }
   cp.video = (await data(r)).id
   if (!cp.video) return uncertain
   await save()

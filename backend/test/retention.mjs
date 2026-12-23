@@ -89,6 +89,8 @@ test('an outage changes nothing, a refusal asks to reconnect', async (t) => {
   })
   await retain(w.e)
   assert.equal(w.account().problem, null)
+  // An hour later.
+  w.db.exec('UPDATE connected_accounts SET attempted=NULL')
   status = 400
   await retain(w.e)
   assert.equal(w.account().problem, 'reconnect')

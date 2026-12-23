@@ -28,27 +28,11 @@ test('login, reload, owner checks, origin, logout and replay', async () => {
     b = await creator()
   assert.equal((await request('/me')).status, 401)
   const path = '/users/' + b.id
-  assert.equal((await request(path, a.cookie)).status, 404)
-  assert.equal(
-    (await request(path, a.cookie, { name: 'bad' }, 'PATCH')).status,
-    404,
-  )
-  assert.equal(
-    (
-      await request(
-        path,
-        b.cookie,
-        { name: 'bad' },
-        'PATCH',
-        'https://example.org',
-      )
-    ).status,
-    403,
-  )
-  assert.equal(
-    (await (await request(path, b.cookie)).json()).user.name,
-    'Creator',
-  )
+  const remove = (cookie, origin) =>
+    request(path, cookie, undefined, 'DELETE', origin)
+  assert.equal((await remove(a.cookie)).status, 404)
+  assert.equal((await remove(b.cookie, 'https://example.org')).status, 403)
+  assert.equal((await (await request('/me', b.cookie)).json()).user.id, b.id)
   assert.equal((await request('/auth/sign-out', a.cookie, {})).status, 200)
   assert.equal((await request('/me', a.cookie)).status, 401)
   const cookie = cookieFor(a.id)

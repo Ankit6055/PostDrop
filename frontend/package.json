@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "deploy": "pnpm build && wrangler deploy",
     "cf-typegen": "wrangler types worker/worker-configuration.d.ts",
-    "test": "node test/studio.mjs"
+    "test": "node test/headers.mjs && node --no-warnings test/studio.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
@@ -17,7 +17,7 @@
     "playwright": "^1.66.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
-    "wrangler": "4.169.1"
+    "wrangler": "4.177.0"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

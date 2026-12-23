@@ -75,8 +75,13 @@ test('lost Reel response reconciles container or stays unknown, never republishe
       },
     )
   await assert.rejects(run)
-  assert.equal(saved, true)
-  assert.equal((await run()).status, 'attention')
+  assert.ok(saved)
+  // The answer may only be late, so keep looking for a while.
+  assert.equal((await run()).status, 'processing')
+  cp.sending -= 300000
+  const lost = await run()
+  assert.equal(lost.status, 'attention')
+  assert.equal(lost.fix, 'resume')
   state = 'PUBLISHED'
   assert.equal((await run()).status, 'published')
   assert.equal(sends, 1)

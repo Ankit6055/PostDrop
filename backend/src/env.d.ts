@@ -12,4 +12,5 @@ interface CloudflareBindings {
   YT_CLIENT_ID?: string
   YT_CLIENT_SECRET?: string
   ALLOW_PUBLISH?: string
+  LIMITER?: RateLimit
 }

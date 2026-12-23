@@ -1,3 +1,5 @@
+import { forget, release } from './keep'
+
 let ending = false
 // Resolves to an error message, or loads a fresh page once the session is over,
 // so that nothing from it survives here or in other tabs.
@@ -11,8 +13,11 @@ export async function endSession(
     ending = false
     return failure
   }
+  forget()
+  release()
   try {
-    localStorage.setItem('postdrop-session', crypto.randomUUID())
+    // Other tabs forget their unsaved work too.
+    localStorage.setItem('postdrop-session', 'ended ' + crypto.randomUUID())
   } catch {
     // Other tabs notice on their next request when storage is blocked.
   }
@@ -28,12 +33,19 @@ export async function api(
     method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+  }).catch(() => {
+    throw Error('Can’t reach PostDrop. Check your connection, then try again.')
   })
-  if (res.status === 401 && !ending)
+  if (res.status === 401 && !ending) {
+    release()
     location.replace('/sign-in?error=session_ended')
+  }
   const data = await res.json().catch(() => null)
   if (!res.ok || data === null)
-    throw Error(data?.error || 'PostDrop is unavailable. Try again shortly.')
+    throw Object.assign(
+      Error(data?.error || 'PostDrop is unavailable. Try again shortly.'),
+      { status: res.status },
+    )
   return data
 }
 

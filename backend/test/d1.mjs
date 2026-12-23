@@ -9,7 +9,10 @@ export function database() {
   const statement = (sql, args = []) => ({
     bind: (...next) => statement(sql, next),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
-    first: async () => db.prepare(sql).get(...args) ?? null,
+    first: async (column) => {
+      const row = db.prepare(sql).get(...args) ?? null
+      return column && row ? row[column] : row
+    },
     run: async () => ({ meta: db.prepare(sql).run(...args) }),
     raw: async () => {
       const s = db.prepare(sql)

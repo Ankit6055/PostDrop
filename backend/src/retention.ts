@@ -1,15 +1,17 @@
-import { access, channel, detach, mode } from './accounts'
+import { access, channel, detach, extend, mode } from './accounts'
 import type { connections } from './db/schema'
+import { lostAccess, report } from './shared'
 
 type Env = CloudflareBindings
 const day = 86400000
+const hour = 3600000
 // YouTube API data has to be deleted within 7 days of a disconnect and
 // refreshed or deleted every 30 days. These limits leave time for retries.
 const erase = `UPDATE publish_jobs SET external='',label='',remote=NULL,link=NULL,
  checkpoint=CASE checkpoint WHEN '{}' THEN '{}' ELSE '{"erased":true}' END,
  reason=CASE status WHEN 'scheduled' THEN 'YouTube was disconnected. Schedule this again.'
  WHEN 'attention' THEN 'YouTube was disconnected. Check YouTube before posting this again.' ELSE reason END,
- version=version+(status='scheduled'),
+ fix=NULL,version=version+(status='scheduled'),
  status=CASE status WHEN 'scheduled' THEN 'canceled' ELSE status END
  WHERE provider='youtube' AND mode='live' AND external!='' AND detached<? AND status NOT IN ('uploading','processing')`
 
@@ -17,6 +19,7 @@ export async function retain(e: Env) {
   if (mode(e) !== 'live') return
   const now = Date.now()
   await refresh(e, now)
+  await renew(e, now)
   await e.DB.batch([
     // Unconfirmed for three weeks: access was revoked or can't be verified.
     e.DB.prepare(
@@ -28,13 +31,35 @@ export async function retain(e: Env) {
     e.DB.prepare(erase).bind(now - 6 * day),
   ])
 }
-async function refresh(e: Env, now: number) {
+// Failing accounts go to the back of the queue and are retried hourly.
+const attempt = (e: Env, id: string, now: number) =>
+  e.DB.prepare('UPDATE connected_accounts SET attempted=? WHERE id=?')
+    .bind(now, id)
+    .run()
+// Instagram access can only be extended before it runs out.
+async function renew(e: Env, now: number) {
   const due = await e.DB.prepare(
-    "SELECT * FROM connected_accounts WHERE provider='youtube' AND mode='live' AND problem IS NULL AND coalesce(checked,updated)<? ORDER BY coalesce(checked,updated) LIMIT 5",
+    "SELECT * FROM connected_accounts WHERE provider='instagram' AND mode='live' AND problem IS NULL AND expires>? AND expires<? AND coalesce(attempted,0)<? ORDER BY attempted LIMIT 5",
   )
-    .bind(now - 7 * day)
+    .bind(now, now + 30 * day, now - hour)
     .all<typeof connections.$inferSelect>()
   for (const a of due.results) {
+    await attempt(e, a.id, now)
+    // Current access still works after a refusal, so nothing is flagged. The
+    // accounts page warns when it's about to end.
+    await extend(e, a).catch((error) =>
+      report('renew', error, { account: a.id }),
+    )
+  }
+}
+async function refresh(e: Env, now: number) {
+  const due = await e.DB.prepare(
+    "SELECT * FROM connected_accounts WHERE provider='youtube' AND mode='live' AND problem IS NULL AND coalesce(checked,updated)<? AND coalesce(attempted,0)<? ORDER BY attempted LIMIT 5",
+  )
+    .bind(now - 7 * day, now - hour)
+    .all<typeof connections.$inferSelect>()
+  for (const a of due.results) {
+    await attempt(e, a.id, now)
     const flag = () =>
       e.DB.prepare(
         "UPDATE connected_accounts SET problem='reconnect' WHERE id=?",
@@ -46,8 +71,8 @@ async function refresh(e: Env, now: number) {
       token = await access(e, a)
     } catch (error) {
       // Anything else is an outage, retried on the next run.
-      if (error instanceof Error && error.message.startsWith('Reconnect'))
-        await flag()
+      if (lostAccess(error)) await flag()
+      else report('refresh', error, { account: a.id })
       continue
     }
     try {
@@ -68,8 +93,8 @@ async function refresh(e: Env, now: number) {
           'UPDATE publish_jobs SET remote=NULL,link=NULL WHERE id IN (SELECT value FROM json_each(?))',
         ).bind(JSON.stringify(missing)),
       ])
-    } catch {
-      // Retried on the next run.
+    } catch (error) {
+      report('refresh', error, { account: a.id })
     }
   }
 }

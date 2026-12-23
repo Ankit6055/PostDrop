@@ -2,9 +2,10 @@ import { sweep } from './cleanup'
 import { AwsClient } from 'aws4fetch'
 import { CustomSource, Input, MP4, QTFF } from 'mediabunny'
 import { z } from 'zod'
+import { mode } from './accounts'
 import type { Hono } from 'hono'
 import type { AppEnv } from './index'
-import { check, input } from './shared'
+import { check, input, report } from './shared'
 import type { assets } from './db/schema'
 
 export const chunk = 16 * 1024 * 1024
@@ -53,6 +54,8 @@ export function contentFor(d: Draft, id?: string): Content {
   const { channels, ...shared } = d
   return { ...shared, ...channels?.find((c) => c.id === id)?.custom }
 }
+const partSize = (a: Asset, part: number) =>
+  Math.min(chunk, a.size - (part - 1) * chunk)
 export async function signed(env: CloudflareBindings, a: Asset, part?: number) {
   const {
     R2_ACCOUNT_ID: account,
@@ -74,28 +77,55 @@ export async function signed(env: CloudflareBindings, a: Asset, part?: number) {
     'https://' + account + '.r2.cloudflarestorage.com/postdrop-private/' + a.id,
   )
   url.searchParams.set('X-Amz-Expires', part ? '900' : '3600')
+  const headers: Record<string, string> = {}
   if (part) {
+    // Signed too, so the link can't store more than was reserved.
+    headers['Content-Length'] = String(partSize(a, part))
     url.searchParams.set('partNumber', String(part))
     url.searchParams.set('uploadId', a.upload)
   }
   return (
     await client.sign(url, {
       method: part ? 'PUT' : 'GET',
-      aws: { signQuery: true },
+      headers,
+      aws: { signQuery: true, allHeaders: true },
     })
   ).url
 }
 async function inspect(env: CloudflareBindings, a: Asset) {
+  let outage: unknown
+  try {
+    return await measure(env, a, (e) => (outage = e))
+  } catch (e) {
+    // The video is fine, so the upload stays open for another try.
+    if (outage) {
+      report('inspect', outage, { asset: a.id })
+      check(false, 'Couldn’t check the video. Select it again to retry.', 503)
+    }
+    report('inspect', e, { asset: a.id })
+    return null
+  }
+}
+async function measure(
+  env: CloudflareBindings,
+  a: Asset,
+  failed: (e: unknown) => void,
+) {
   const source = new CustomSource({
     getSize: () => a.size,
     prefetchProfile: 'fileSystem',
     read: async (start, end) => {
       check(end - start <= 16 * 1024 * 1024, 'Metadata too large')
-      const data = await env.MEDIA.get(a.id, {
-        range: { offset: start, length: end - start },
-      })
-      check(data, 'Media missing')
-      return new Uint8Array(await data.arrayBuffer())
+      try {
+        const data = await env.MEDIA.get(a.id, {
+          range: { offset: start, length: end - start },
+        })
+        check(data, 'Media missing')
+        return new Uint8Array(await data.arrayBuffer())
+      } catch (e) {
+        failed(e)
+        throw e
+      }
     },
   })
   const file = new Input({ source, formats: [MP4, QTFF] })
@@ -165,6 +195,14 @@ export const proxyUpload = (env: CloudflareBindings) =>
   (env.BETTER_AUTH_URL.startsWith('http://localhost:')
     ? env.LOCAL_UPLOAD === 'true'
     : !env.R2_ACCESS_KEY_ID)
+const mib = 1024 ** 2
+const size = (n: number) =>
+  n < 1024 * mib ? n / mib + ' MB' : n / 1024 / mib + ' GB'
+// Bytes per file, per creator and, for the public demo, for everyone together.
+export const limits = (env: CloudflareBindings) =>
+  mode(env) === 'demo' && env.BETTER_AUTH_URL.startsWith('https://')
+    ? { file: 64 * mib, owner: 256 * mib, total: 1024 * mib }
+    : { file: 4096 * mib, owner: 20480 * mib, total: 0 }
 export function mediaRoutes(app: Hono<AppEnv>) {
   app.post('/api/uploads', async (c) => {
     const body = await input(
@@ -180,25 +218,31 @@ export function mediaRoutes(app: Hono<AppEnv>) {
     )
     const owner = c.var.user.id,
       db = c.env.DB
-    const hostedDemo = proxyUpload(c.env) && c.env.BETTER_AUTH_URL.startsWith('https://')
-    check(!hostedDemo || body.size <= 64 * 1024 ** 2, 'Choose a video up to 64 MiB for this demo.')
+    const max = limits(c.env)
+    check(
+      body.size <= max.file,
+      `Choose a video up to ${size(max.file)}${mode(c.env) === 'demo' ? ' for this demo' : ''}.`,
+    )
+    // The same file continues where it stopped, or is reused once it's stored.
     let a = await db
       .prepare(
-        "SELECT * FROM media_assets WHERE owner=? AND fingerprint=? AND size=? AND status='uploading' ORDER BY updated DESC LIMIT 1",
+        `UPDATE media_assets SET updated=? WHERE status IN ('uploading','ready') AND id=(SELECT id FROM media_assets
+ WHERE owner=? AND fingerprint=? AND size=? AND status IN ('uploading','ready') ORDER BY status='ready' DESC,updated DESC LIMIT 1) RETURNING *`,
       )
-      .bind(owner, body.fingerprint, body.size)
+      .bind(Date.now(), owner, body.fingerprint, body.size)
       .first<Asset>()
     if (!a) {
       const id = crypto.randomUUID()
       const upload = await c.env.MEDIA.createMultipartUpload(id, {
         httpMetadata: { contentType: 'video/mp4' },
       })
-      // Reserve the declared bytes atomically across concurrent demo uploads.
+      // Reserve the declared bytes atomically across concurrent uploads.
       const inserted = await db
         .prepare(
           `INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status)
-           SELECT ?,?,?,?,?,?,?,'uploading'
-           WHERE ? = 0 OR (SELECT COALESCE(SUM(size),0) FROM media_assets WHERE status!='removed') + ? <= 1073741824`,
+ SELECT ?1,?2,?3,?4,?5,?6,?7,'uploading'
+ WHERE (SELECT coalesce(sum(size),0) FROM media_assets WHERE owner=?2 AND status!='removed')+?5<=?8
+ AND (?9=0 OR (SELECT coalesce(sum(size),0) FROM media_assets WHERE status!='removed')+?5<=?9)`,
         )
         .bind(
           id,
@@ -208,12 +252,23 @@ export function mediaRoutes(app: Hono<AppEnv>) {
           body.size,
           upload.uploadId,
           body.fingerprint,
-          Number(hostedDemo),
-          body.size,
+          max.owner,
+          max.total,
         )
         .run()
       if (!inserted.meta.changes) {
-        await upload.abort()
+        await upload.abort().catch((e) => report('upload', e))
+        const used = await db
+          .prepare(
+            "SELECT coalesce(sum(size),0) AS used FROM media_assets WHERE owner=? AND status!='removed'",
+          )
+          .bind(owner)
+          .first<number>('used')
+        check(
+          used! + body.size <= max.owner,
+          `This video doesn’t fit in your ${size(max.owner)} of storage. Delete drafts you no longer need, then try again. Videos not saved in a draft are removed after a day.`,
+          409,
+        )
         check(false, 'Demo storage is full. Try again later.', 503)
       }
       a = await asset(c.env, owner, id)
@@ -244,7 +299,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
         part > 0 &&
         part <= Math.ceil(a.size / chunk) &&
         Number(c.req.header('Content-Length')) ===
-          Math.min(chunk, a.size - (part - 1) * chunk) &&
+          partSize(a, part) &&
         c.req.raw.body,
       'Invalid part',
     )
@@ -266,9 +321,11 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       'Invalid part',
     )
     await c.env.DB.prepare(
-      "UPDATE media_assets SET updated=?,parts=json_set(parts,?,?) WHERE id=? AND owner=? AND status='uploading'",
+      // Only a new part keeps an unfinished upload from expiring.
+      `UPDATE media_assets SET updated=CASE WHEN json_extract(parts,?1) IS NULL THEN ?2 ELSE updated END,
+ parts=json_set(parts,?1,?3) WHERE id=?4 AND owner=?5 AND status='uploading'`,
     )
-      .bind(Date.now(), '$."' + part + '"', etag, a.id, a.owner)
+      .bind('$."' + part + '"', Date.now(), etag, a.id, a.owner)
       .run()
     return c.json({ ok: true })
   })
@@ -289,12 +346,19 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       (await c.env.MEDIA.head(a.id)) ??
       (await c.env.MEDIA.resumeMultipartUpload(a.id, a.upload).complete(list))
     const info =
-      obj.size === a.size ? await inspect(c.env, a).catch(() => null) : null
+      obj.size === a.size ? await inspect(c.env, a) : null
     a.info = JSON.stringify(info)
     await c.env.DB.prepare(
       "UPDATE media_assets SET updated=?,status=?,info=? WHERE owner=? AND id=? AND status='uploading'",
     )
-      .bind(Date.now(), info ? 'ready' : 'invalid', a.info, a.owner, a.id)
+      // Nothing can use an invalid video, so the next cleanup removes it.
+      .bind(
+        info ? Date.now() : 0,
+        info ? 'ready' : 'invalid',
+        a.info,
+        a.owner,
+        a.id,
+      )
       .run()
     check(info, 'Cannot verify this video. Select a valid MP4 or MOV export.')
     return c.json(view(a))
@@ -337,14 +401,15 @@ export function mediaRoutes(app: Hono<AppEnv>) {
   app.get('/api/posts/:id', async (c) => {
     const owner = c.var.user.id
     const row = await c.env.DB.prepare(
-      'SELECT draft FROM posts WHERE owner=? AND id=? AND deleted IS NULL',
+      'SELECT draft,updated FROM posts WHERE owner=? AND id=? AND deleted IS NULL',
     )
       .bind(owner, c.req.param('id'))
-      .first<{ draft: string }>()
+      .first<{ draft: string; updated: number }>()
     check(row, 'Draft not found', 404)
     const d = JSON.parse(row.draft)
     return c.json({
       draft: d,
+      updated: row.updated,
       video: view(await asset(c.env, owner, d.original)),
       extra: d.alternate ? view(await asset(c.env, owner, d.alternate)) : null,
     })
@@ -354,6 +419,15 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       id = c.req.param('id'),
       d = await input(c, draft)
     check(z.uuid().safeParse(id).success, 'Invalid draft ID')
+    // The version this edit started from, or 0 for a new draft.
+    const base = z.coerce
+      .number()
+      .int()
+      .optional()
+      .safeParse(c.req.query('base'))
+    check(base.success, 'Invalid draft version')
+    const now = Date.now(),
+      raw = JSON.stringify(d)
     for (const key of [d.original, d.alternate])
       if (key)
         check(
@@ -364,13 +438,14 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       `INSERT INTO posts(id,updated,owner,draft,original,alternate)
  SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM media_assets WHERE id=? AND owner=? AND status='ready')
  AND (? IS NULL OR EXISTS(SELECT 1 FROM media_assets WHERE id=? AND owner=? AND status='ready'))
- ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,draft=excluded.draft,original=excluded.original,alternate=excluded.alternate WHERE owner=excluded.owner AND deleted IS NULL`,
+ ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,draft=excluded.draft,original=excluded.original,alternate=excluded.alternate WHERE owner=excluded.owner AND deleted IS NULL
+ AND (? IS NULL OR posts.updated=? OR posts.draft=excluded.draft)`,
     )
       .bind(
         id,
-        Date.now(),
+        now,
         owner,
-        JSON.stringify(d),
+        raw,
         d.original,
         d.alternate,
         d.original,
@@ -378,10 +453,20 @@ export function mediaRoutes(app: Hono<AppEnv>) {
         d.alternate,
         d.alternate,
         owner,
+        base.data ?? null,
+        base.data ?? null,
       )
       .run()
-    check(result.meta.changes, 'Draft not found', 404)
-    return c.json({ id })
+    if (!result.meta.changes) {
+      const live = await c.env.DB.prepare(
+        'SELECT 1 FROM posts WHERE id=? AND owner=? AND deleted IS NULL',
+      )
+        .bind(id, owner)
+        .first()
+      check(!live, 'This draft was changed in another tab or device.', 409)
+      check(false, 'Draft not found', 404)
+    }
+    return c.json({ id, updated: now })
   })
   app.delete('/api/posts/:id', async (c) => {
     const owner = c.var.user.id,

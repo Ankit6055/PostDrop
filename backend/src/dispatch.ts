@@ -1,6 +1,7 @@
 import { mode } from './accounts'
+import { report } from './shared'
+import type { Params } from './run'
 type Env = CloudflareBindings
-type Params = { id: string; version: number; due: number }
 export async function start(e: Env, id: string, version: number, due: number) {
   const instance = id + '-v' + version
   try {
@@ -10,16 +11,16 @@ export async function start(e: Env, id: string, version: number, due: number) {
     try {
       const existing = await e.PUBLISH.get(instance)
       const state = await existing.status()
-      // Claims and checkpoints are durable, so a crashed run can start over.
-      if (['errored', 'terminated'].includes(state.status))
+      // Claims and checkpoints are durable, so a crashed run can start over, as
+      // can one that ended while its job was still open.
+      if (['errored', 'terminated', 'complete'].includes(state.status))
         await existing.restart()
       else if (
-        !['running', 'queued', 'waiting', 'paused', 'complete'].includes(
-          state.status,
-        )
+        !['running', 'queued', 'waiting', 'paused'].includes(state.status)
       )
         return
-    } catch {
+    } catch (error) {
+      report('dispatch', error, { job: id, version })
       return
     }
   }

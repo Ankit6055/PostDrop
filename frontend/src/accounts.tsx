@@ -3,6 +3,8 @@ import { useRef, useState } from 'react'
 import { api } from './api'
 import { platformName, platforms } from './draft'
 import { isActive, type Job } from './delivery'
+import { release } from './keep'
+import { when } from './page'
 export type Platform = 'instagram' | 'youtube'
 export type Account = {
   id: string
@@ -25,6 +27,31 @@ export type Accounts = {
 export const expired = (a: Account) =>
   !!a.problem || (a.provider === 'instagram' && a.expires < Date.now())
 
+// Instagram access is extended weeks ahead, so this means it isn't working.
+export const ending = (a: Account) =>
+  a.provider === 'instagram' &&
+  !expired(a) &&
+  a.expires < Date.now() + 7 * 86400000
+
+const problems: Record<string, string> = {
+  denied: 'The connection was canceled. No account was added.',
+  expired: 'The connection took too long. Connect again.',
+  permissions: 'Connect again and allow all requested permissions.',
+  personal:
+    'That’s a personal Instagram account. Switch it to a Creator or Business account in Instagram, then connect again.',
+  channel:
+    'That Google account doesn’t have exactly one YouTube channel. Choose another one.',
+  unavailable: 'The provider isn’t responding. Try again in a few minutes.',
+}
+// Why the last connection failed. Shown once, so it leaves the address.
+function takeProblem() {
+  const code = new URLSearchParams(location.search).get('connection')
+  if (!code) return ''
+  history.replaceState(null, '', location.pathname + location.hash)
+  return Object.hasOwn(problems, code)
+    ? problems[code]
+    : 'The account couldn’t be connected. Try again.'
+}
 function question(a: Pending, accounts: Account[]) {
   const known = accounts.some(
     (x) => x.provider === a.provider && x.external === a.external,
@@ -49,11 +76,7 @@ export function Connections({
   refresh: () => Promise<unknown>
 }) {
   const [busy, set] = useState(false),
-    [error, say] = useState(
-      location.search.includes('connection=failed')
-        ? 'Reconnect with a Creator or Business account or an owned YouTube channel. Allow all requested permissions.'
-        : '',
-    )
+    [error, say] = useState(takeProblem)
   const dialog = useRef<HTMLDialogElement>(null)
   const [leaving, leave] = useState<Account>()
   const affected = jobs.filter(
@@ -68,7 +91,11 @@ export function Connections({
     say('')
     try {
       const { url } = await api(path, body, method)
-      if (url) return location.assign(url)
+      if (url) {
+        // Unsaved work is kept for when the browser returns.
+        release()
+        return location.assign(url)
+      }
     } catch (e) {
       say((e as Error).message)
     }
@@ -139,6 +166,12 @@ export function Connections({
                   <span>
                     <b>{a.label}</b>
                     <small>{a.external}</small>
+                    {ending(a) && (
+                      <small className="error">
+                        Access ends {when(a.expires)}. Reconnect to keep
+                        posting.
+                      </small>
+                    )}
                     {expired(a) && (
                       <small className="error">
                         Permission expired. Reconnect to keep posting.
@@ -147,7 +180,7 @@ export function Connections({
                   </span>
                   <div>
                     <button
-                      className={expired(a) ? 'primary' : 'quiet'}
+                      className={expired(a) || ending(a) ? 'primary' : 'quiet'}
                       disabled={busy}
                       aria-label={'Reconnect ' + a.label}
                       onClick={() => act('/connect/' + p, { account: a.id })}

@@ -22,7 +22,7 @@ const env = {
   TOKEN_KEY: btoa('t'.repeat(32)),
   BETTER_AUTH_URL: 'https://example.org',
 }
-const a = { id: 'original', upload: 'opaque+upload/id=', size: 456 }
+const a = { id: 'original', upload: 'opaque+upload/id=', size: 17 * 1024 * 1024 }
 test('offline signing binds upload session and part, separate expiring fetch URL', async () => {
   const part = new URL(await signed(env, a, 2)),
     video = new URL(await signed(env, a))
@@ -32,6 +32,9 @@ test('offline signing binds upload session and part, separate expiring fetch URL
   assert.equal(video.searchParams.get('X-Amz-Expires'), '3600')
   assert.equal(video.searchParams.has('uploadId'), false)
   assert.ok(part.searchParams.has('X-Amz-Signature'))
+  // R2 refuses a part of any other size, so the link can't store more.
+  assert.equal(part.searchParams.get('X-Amz-SignedHeaders'), 'content-length;host')
+  assert.equal(video.searchParams.get('X-Amz-SignedHeaders'), 'host')
   assert.equal(part.pathname, '/postdrop-private/original')
 })
 test('mock consent checks granted scopes, stores encrypted credentials and exact identities', async (t) => {

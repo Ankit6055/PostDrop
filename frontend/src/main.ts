@@ -5,6 +5,7 @@ import { mountLanding } from './landing'
 import { authClient } from './lib/auth-client.ts'
 
 import { mountStudio } from './studio'
+import { forget, release } from './keep'
 
 // The auth client rejects when the network drops.
 const offline = () => ({
@@ -102,8 +103,13 @@ route()
 
 // A restored snapshot may predate a sign-out in a different tab.
 window.addEventListener('pageshow', (event) => {
-  if (event.persisted) location.reload()
+  if (!event.persisted) return
+  release()
+  location.reload()
 })
 window.addEventListener('storage', (event) => {
-  if (event.key === 'postdrop-session') location.reload()
+  if (event.key !== 'postdrop-session') return
+  if (event.newValue?.startsWith('ended')) forget()
+  release()
+  location.reload()
 })

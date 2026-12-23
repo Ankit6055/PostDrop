@@ -27,7 +27,12 @@ export const assets = sqliteTable(
     parts: text().notNull().default('{}'),
     info: text(),
   },
-  (t) => [index('asset_owner').on(t.owner, t.fingerprint)],
+  (t) => [
+    index('asset_owner').on(t.owner, t.fingerprint),
+    index('stored_assets')
+      .on(t.updated)
+      .where(sql`status!='removed'`),
+  ],
 )
 export const posts = sqliteTable(
   'posts',
@@ -41,7 +46,12 @@ export const posts = sqliteTable(
     // Publishing history still points at a deleted draft, so the row stays.
     deleted: integer(),
   },
-  (t) => [index('post_owner').on(t.owner, t.updated)],
+  (t) => [
+    index('post_owner').on(t.owner, t.updated),
+    // Cleanup asks which videos are still in use.
+    index('post_original').on(t.original),
+    index('post_alternate').on(t.alternate),
+  ],
 )
 const identity = () => ({
   ...owned(),
@@ -59,6 +69,8 @@ export const connections = sqliteTable(
     problem: text(),
     // Last time the provider confirmed this account.
     checked: integer(),
+    // Last time a renewal was tried, so one that fails can't block the others.
+    attempted: integer(),
   },
   (t) => [
     uniqueIndex('connected_identity').on(
@@ -94,6 +106,8 @@ export const jobs = sqliteTable(
     status: text().notNull(),
     checkpoint: text().notNull().default('{}'),
     reason: text(),
+    // What lets a job that needs attention continue: 'reconnect' or 'resume'.
+    fix: text(),
     link: text(),
     remote: text(),
     version: integer().notNull().default(1),
@@ -110,6 +124,9 @@ export const jobs = sqliteTable(
       .on(t.post, t.provider, t.mode, t.external)
       .where(sql`external != ''`),
     index('due_jobs').on(t.status, t.due),
+    index('job_owner').on(t.owner, t.mode, t.updated),
+    index('job_post').on(t.post),
+    index('job_asset').on(t.asset),
   ],
 )
 export const attempts = sqliteTable(

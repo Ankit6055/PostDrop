@@ -1,32 +1,14 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import { request, creator } from './session.mjs'
+import { video } from './video.mjs'
+export { video }
 
 export async function api(path, cookie, body, method) {
   const res = await request(path, cookie, body, method)
   const data = await res.json()
   assert.equal(res.ok, true, path + ' ' + data.error)
   return data
-}
-export function video(duration = 4) {
-  return execFileSync('ffmpeg', [
-    '-loglevel',
-    'error',
-    '-f',
-    'lavfi',
-    '-i',
-    'color=c=blue:s=180x320:r=30',
-    '-t',
-    String(duration),
-    '-c:v',
-    'libx264',
-    '-movflags',
-    'frag_keyframe+empty_moov',
-    '-f',
-    'mp4',
-    'pipe:1',
-  ])
 }
 export async function upload(cookie, bytes) {
   const body = {

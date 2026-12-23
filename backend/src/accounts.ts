@@ -2,13 +2,20 @@ import { z } from 'zod'
 import type { Hono } from 'hono'
 import type { AppEnv } from './index'
 import type { connections } from './db/schema'
-import { check, input } from './shared'
+import { check, input, lostAccess, Refusal, report } from './shared'
 
 type Env = CloudflareBindings
 type Account = typeof connections.$inferSelect
 export const provider = z.enum(['instagram', 'youtube'])
 export const mode = (env: Env) => (env.MODE === 'live' ? 'live' : 'demo')
-const reconnect = 'Reconnect this account and grant all requested permissions.'
+function granted(value: unknown): asserts value {
+  if (!value)
+    throw new Refusal(
+      'reconnect',
+      'Reconnect this account and grant all requested permissions.',
+      409,
+    )
+}
 const google = 'https://oauth2.googleapis.com/token'
 const scopes = {
   instagram: ['instagram_business_basic', 'instagram_business_content_publish'],
@@ -74,12 +81,9 @@ async function json(url: string, init: RequestInit) {
   // Workers reject redirect: 'error'. A manual redirect response is never ok.
   const r = await fetch(url, { ...init, redirect: 'manual' })
   // An outage must not look like a revoked grant.
-  check(
-    r.status !== 429 && r.status < 500,
-    'Provider unavailable. Try again.',
-    503,
-  )
-  check(r.ok, reconnect)
+  if (r.status === 429 || r.status >= 500)
+    throw new Refusal('unavailable', 'Provider unavailable. Try again.', 503)
+  granted(r.ok)
   return await r.json<any>()
 }
 // Mark jobs whose account is no longer connected, and unmark the rest.
@@ -90,10 +94,11 @@ export async function channel(token: string) {
     'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',
     { headers: { Authorization: 'Bearer ' + token } },
   )
-  check(
-    list.items?.length === 1,
-    'Choose a Google identity with one YouTube channel.',
-  )
+  if (list.items?.length !== 1)
+    throw new Refusal(
+      'channel',
+      'Choose a Google identity with one YouTube channel.',
+    )
   const { id, snippet } = list.items[0]
   return {
     external: String(id),
@@ -101,10 +106,11 @@ export async function channel(token: string) {
   }
 }
 export function professional(type: string) {
-  check(
-    ['BUSINESS', 'MEDIA_CREATOR', 'CREATOR'].includes(type),
-    'Choose an Instagram Creator or Business account.',
-  )
+  if (!['BUSINESS', 'MEDIA_CREATOR', 'CREATOR'].includes(type))
+    throw new Refusal(
+      'personal',
+      'Choose an Instagram Creator or Business account.',
+    )
 }
 export async function exchange(
   e: Env,
@@ -124,13 +130,10 @@ export async function exchange(
   )
   // Instagram documents this response wrapped in a data array.
   const result = response.data?.[0] ?? response
-  const granted = String(result.permissions || result.scope || '').split(
+  const allowed = String(result.permissions || result.scope || '').split(
     /[ ,]+/,
   )
-  check(
-    scopes[p].every((s) => granted.includes(s)),
-    reconnect,
-  )
+  granted(scopes[p].every((s) => allowed.includes(s)))
   const token = ig
     ? await json(
         'https://graph.instagram.com/access_token?' +
@@ -142,10 +145,7 @@ export async function exchange(
         {},
       )
     : result
-  check(
-    token.access_token && token.expires_in && (ig || token.refresh_token),
-    reconnect,
-  )
+  granted(token.access_token && token.expires_in && (ig || token.refresh_token))
   const headers = { Authorization: 'Bearer ' + token.access_token }
   let external: string, label: string
   if (ig) {
@@ -155,7 +155,7 @@ export async function exchange(
     )
     professional(profile.account_type)
     external = profile.user_id || profile.id
-    check(profile.username && external, reconnect)
+    granted(profile.username && external)
     label = '@' + profile.username
   } else {
     ;({ external, label } = await channel(token.access_token))
@@ -181,15 +181,15 @@ export async function connection(
   )
     .bind(owner, p, mode(e), external)
     .first<Account>()
-  check(a && !a.problem, reconnect, 409)
+  granted(a && !a.problem)
   return a
 }
 export async function access(e: Env, a: Account): Promise<string> {
-  check(a.mode === 'live' && mode(e) === 'live', reconnect)
+  granted(a.mode === 'live' && mode(e) === 'live')
   const ctx = a.provider + a.external
   const token = await unseal(e, ctx, a.secret)
   if (a.expires > Date.now() + 120000) return token.access
-  check(a.provider === 'youtube' && token.refresh, reconnect)
+  granted(a.provider === 'youtube' && token.refresh)
   const { client_id, client_secret } = config(e, 'youtube')
   const next = await json(google, {
     method: 'POST',
@@ -200,7 +200,7 @@ export async function access(e: Env, a: Account): Promise<string> {
       refresh_token: token.refresh,
     }),
   })
-  check(next.access_token, reconnect)
+  granted(next.access_token)
   token.access = next.access_token
   await e.DB.prepare(
     'UPDATE connected_accounts SET secret=?,expires=? WHERE id=?',
@@ -208,6 +208,31 @@ export async function access(e: Env, a: Account): Promise<string> {
     .bind(await seal(e, ctx, token), Date.now() + next.expires_in * 1000, a.id)
     .run()
   return token.access
+}
+// Instagram access lasts 60 days and can be extended while it's still valid.
+export async function extend(e: Env, a: Account) {
+  const ctx = a.provider + a.external
+  const token = await unseal(e, ctx, a.secret)
+  const next = await json(
+    'https://graph.instagram.com/refresh_access_token?' +
+      new URLSearchParams({
+        grant_type: 'ig_refresh_token',
+        access_token: token.access,
+      }),
+    {},
+  )
+  granted(next.access_token && next.expires_in)
+  // The creator may have reconnected meanwhile, which is newer than this.
+  await e.DB.prepare(
+    'UPDATE connected_accounts SET secret=?,expires=? WHERE id=? AND secret=?',
+  )
+    .bind(
+      await seal(e, ctx, { ...token, access: next.access_token }),
+      Date.now() + next.expires_in * 1000,
+      a.id,
+      a.secret,
+    )
+    .run()
 }
 type Sample = { external: string; label: string }
 // Demo accounts are numbered, so several can be connected.
@@ -302,7 +327,8 @@ export function accountRoutes(app: Hono<AppEnv>) {
         mode(e),
         sample?.external ?? '',
         sample?.label ?? '',
-        Date.now() + 86400000,
+        // Demo accounts don't expire.
+        Date.now() + 3650 * 86400000,
         account ?? null,
       )
       .run()
@@ -314,27 +340,31 @@ export function accountRoutes(app: Hono<AppEnv>) {
       id = c.req.query('state'),
       code = c.req.query('code')
     c.header('Referrer-Policy', 'no-referrer')
-    check(id && mode(e) === 'live', 'Restart the connection')
+    const back = (problem?: string) =>
+      c.redirect((problem ? '/?connection=' + problem : '/') + '#connections')
+    if (!id || mode(e) !== 'live') return back('expired')
     const used = await e.DB.prepare(
       "UPDATE oauth_grants SET stage='exchanging' WHERE id=? AND owner=? AND session=? AND provider=? AND mode='live' AND stage='state' AND updated>?",
     )
       .bind(id, c.var.user.id, c.var.session.id, p, Date.now() - 600000)
       .run()
-    check(
-      used.meta.changes,
-      'Connection expired. Restart from Connected accounts.',
-    )
+    if (!used.meta.changes) return back('expired')
+    if (!code)
+      return back(
+        c.req.query('error') === 'access_denied' ? 'denied' : 'failed',
+      )
     try {
-      check(code, reconnect)
       const a = await exchange(e, p, code)
       await e.DB.prepare(
         "UPDATE oauth_grants SET external=?,label=?,secret=?,expires=?,stage='preview' WHERE id=?",
       )
         .bind(a.external, a.label, a.secret, a.expires, id)
         .run()
-      return c.redirect('/#connections')
-    } catch {
-      return c.redirect('/?connection=failed#connections')
+      return back()
+    } catch (error) {
+      report('connect', error, { provider: p })
+      if (lostAccess(error)) return back('permissions')
+      return back(error instanceof Refusal ? error.code : 'failed')
     }
   })
   app.post('/api/confirm', async (c) => {

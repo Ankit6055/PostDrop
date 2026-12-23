@@ -5,13 +5,14 @@ import { AccountPage, type SignOut, type User } from './account'
 import { go, Sidebar, toTop, useView } from './sidebar'
 import { Empty, Head } from './page'
 import { DraftRow } from './drafts'
-import { isActive, Publishing, type Job } from './delivery'
-import { Connections, expired, type Accounts } from './accounts'
+import { isActive, Publishing, startsSoon, type Job } from './delivery'
+import { Connections, ending, expired, type Accounts } from './accounts'
 import { ChannelCard } from './channel'
 import { empty, settle, type Draft, type Post } from './draft'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect, useRef } from 'react'
 import { api, endSession, upload } from './api'
+import { ask as askToClose, forget, recall, remember } from './keep'
 import './studio.css'
 export type Video = {
   id: string
@@ -26,26 +27,60 @@ export type Video = {
 const content = (d: Draft, video?: Video | null, extra?: Video | null) =>
   JSON.stringify([d, video?.id, extra?.id])
 
+// A choice to make before something is given up.
+type Question = {
+  name: string
+  title: string
+  text: string[]
+  stay: string
+  go: string
+  safe?: boolean
+  act: () => void
+}
+
 function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const view = useView()
   const [accounts, update] = useState<Accounts>()
   const refresh = async () => update(await api('/accounts'))
   const [jobs, setJobs] = useState<Job[]>([])
   const reload = async () => setJobs(await api('/jobs'))
+  // Follow posts closely while one is moving, and not at all in a hidden tab.
+  const moving = jobs.some(startsSoon)
+  const unreachable = useRef(false)
   useEffect(() => {
-    const check = () => reload().catch((e) => say(e.message))
+    const check = () => {
+      if (document.hidden) return
+      reload().then(
+        () => {
+          if (unreachable.current) say('')
+          unreachable.current = false
+        },
+        (e) => {
+          // Once is enough. The next answer clears it.
+          if (!unreachable.current) warn(e.message)
+          unreachable.current = true
+        },
+      )
+    }
     check()
-    const timer = setInterval(check, 5000)
-    return () => clearInterval(timer)
-  }, [])
+    const timer = setInterval(check, moving ? 5000 : 30000)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [moving])
   // A job that loses its grant also flags the account.
   const blocked = jobs.filter((j) => j.status === 'attention').length
   useEffect(() => {
-    if (blocked) refresh().catch((e) => say(e.message))
+    if (blocked) refresh().catch((e) => warn(e.message))
   }, [blocked])
   const [posts, setPosts] = useState<Post[]>([])
-  const [id, setId] = useState(() => crypto.randomUUID() as string)
-  const [d, set] = useState(empty)
+  const [restored] = useState(() => recall(user.id))
+  const [id, setId] = useState(() => restored?.id ?? crypto.randomUUID())
+  const [d, set] = useState(restored?.d ?? empty)
+  // The version of the draft being edited, or 0 for a new one.
+  const [base, setBase] = useState(restored?.base ?? 0)
   const [preview, showPreview] = useState('')
   useEffect(
     () => () => {
@@ -53,30 +88,39 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     },
     [preview],
   )
-  const [video, setVideo] = useState<Video | null>(null),
-    [extra, setExtra] = useState<Video | null>(null)
-  const [kept, keep] = useState(() => content(empty))
+  const [video, setVideo] = useState(restored?.video ?? null),
+    [extra, setExtra] = useState(restored?.extra ?? null)
+  const [kept, keep] = useState(() => restored?.kept ?? content(empty))
   const [busy, lock] = useState(false),
-    [message, say] = useState(''),
+    [message, show] = useState({ text: '', error: false }),
     [progress, report] = useState(-1)
+  const say = (text: string) => show({ text, error: false })
+  const warn = (text: string) => show({ text, error: true })
   useEffect(() => {
-    if (!message) return
+    // Problems stay until they're read.
+    if (!message.text || message.error) return
     const timeout = setTimeout(() => say(''), 8000)
     return () => clearTimeout(timeout)
   }, [message])
   const load = async () => setPosts(await api('/posts'))
   useEffect(() => {
-    refresh().catch((e) => say(e.message))
-    load().catch((e) => say(e.message))
+    refresh().catch((e) => warn(e.message))
+    load().catch((e) => warn(e.message))
+    if (restored) say('Your unsaved changes are back.')
   }, [])
+  // Set while a draft is being saved, the only step another tab can block.
+  const conflicted = useRef(false)
   async function run(fn: () => Promise<void>) {
     lock(true)
     say('')
     try {
       await fn()
     } catch (e) {
-      say((e as Error).message)
+      const { message, status } = e as Error & { status?: number }
+      if (status === 409 && conflicted.current) settleConflict(message)
+      else warn(message)
     } finally {
+      conflicted.current = false
       lock(false)
       report(-1)
       showPreview('')
@@ -93,23 +137,43 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     set(draft)
     setVideo(p?.video || null)
     setExtra(p?.extra || null)
+    setBase(p?.updated ?? 0)
     keep(content(draft, p?.video, p?.extra))
     toTop()
   }
-  const reopen = (key: string) =>
-    run(async () => {
+  // Asks first when the composer has changes that aren't saved.
+  function replace(fn: () => Promise<void>) {
+    if (!unsaved) return run(fn)
+    put({
+      name: 'Discard changes',
+      title: 'Discard your changes?',
+      text: ['The post you’re working on has changes that aren’t saved.'],
+      stay: 'Keep editing',
+      go: 'Discard changes',
+      act: () => run(fn),
+    })
+  }
+  function reopen(key: string) {
+    // It's already open, along with its unsaved changes.
+    if (key === id && unsaved) return go('create')
+    replace(async () => {
       await open(key)
       go('create')
     })
+  }
   const settled = settle(d, accounts?.accounts)
-  async function save() {
+  async function save(key = id, from = base) {
     if (!video || (!d.instagram && !d.youtube))
       throw Error('Choose a video and at least one destination.')
-    await api(
-      '/posts/' + id,
+    conflicted.current = true
+    const { updated } = await api(
+      `/posts/${key}?base=${from}`,
       { ...settled, original: video.id, alternate: extra?.id ?? null },
       'PUT',
     )
+    conflicted.current = false
+    setId(key)
+    setBase(updated)
     set(settled)
     keep(content(settled, video, extra))
     await load()
@@ -118,17 +182,57 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const uploading = progress >= 0
   const unsaved = content(d, video, extra) !== kept
   const [leaving, leave] = useState(false)
-  const farewell = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (unsaved) remember({ user: user.id, id, d, video, extra, kept, base })
+    else forget()
+  }, [unsaved, id, d, video, extra, kept, base])
+  useEffect(() => {
+    if (!unsaved && !uploading) return
+    addEventListener('beforeunload', askToClose)
+    return () => removeEventListener('beforeunload', askToClose)
+  }, [unsaved, uploading])
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [question, setQuestion] = useState<Question>()
+  function put(q: Question) {
+    setQuestion(q)
+    dialog.current?.showModal()
+  }
+  const settleConflict = (title: string) =>
+    put({
+      name: 'Draft conflict',
+      title,
+      text: [
+        'Keep both by saving your version as a new draft. Or close this, then open the draft again to see the other version.',
+      ],
+      stay: 'Not now',
+      go: 'Save as new draft',
+      safe: true,
+      act: () => run(() => save(crypto.randomUUID(), 0)),
+    })
   async function depart() {
-    farewell.current?.close()
     leave(true)
     const failure = await endSession(signOut, '/sign-in')
     if (!failure) return
-    say(failure)
+    warn(failure)
     leave(false)
   }
-  const askToLeave = () =>
-    uploading || unsaved ? farewell.current?.showModal() : depart()
+  function askToLeave() {
+    if (!uploading && !unsaved) return depart()
+    put({
+      name: 'Sign out',
+      title: uploading
+        ? 'Sign out during the upload?'
+        : 'Sign out without saving?',
+      text: [
+        uploading &&
+          'The upload will stop. To resume it, sign in and select the same file again.',
+        unsaved && 'Your unsaved changes to this post will be lost.',
+      ].filter((x) => x !== false),
+      stay: 'Stay signed in',
+      go: 'Sign out',
+      act: depart,
+    })
+  }
   const [dragging, drag] = useState(false)
   function selectFile(f: File | undefined, alt = false) {
     if (!f || busy) return
@@ -172,7 +276,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   ).length
   const accountAlert =
     !!accounts &&
-    (accounts.pending.length > 0 || accounts.accounts.some(expired))
+    (accounts.pending.length > 0 ||
+      accounts.accounts.some((a) => expired(a) || ending(a)))
   return (
     <div className="studio">
       <Sidebar
@@ -213,7 +318,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             <button
               className="quiet"
               disabled={busy}
-              onClick={() => run(() => open())}
+              onClick={() => replace(() => open())}
             >
               <Plus />
               New draft
@@ -221,7 +326,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             <button
               className="secondary"
               disabled={busy}
-              onClick={() => run(save)}
+              onClick={() => run(() => save())}
             >
               Save draft
             </button>
@@ -422,40 +527,44 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           </section>
         )}
       </div>
-      <dialog className="review" ref={farewell} aria-label="Sign out">
-        <h2>
-          {uploading
-            ? 'Sign out during the upload?'
-            : 'Sign out without saving?'}
-        </h2>
-        {uploading && (
-          <p>
-            The upload will stop. To resume it, sign in and select the same file
-            again.
-          </p>
-        )}
-        {unsaved && <p>Your unsaved changes to this post will be lost.</p>}
+      <dialog className="review" ref={dialog} aria-label={question?.name}>
+        <h2>{question?.title}</h2>
+        {question?.text.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
         <div className="bar">
           <button
             type="button"
             className="secondary"
-            onClick={() => farewell.current?.close()}
+            onClick={() => dialog.current?.close()}
           >
-            Stay signed in
+            {question?.stay}
           </button>
-          <button type="button" className="primary danger" onClick={depart}>
-            Sign out
+          <button
+            type="button"
+            // A new button, so it doesn't fade from the last question's color.
+            key={question?.name}
+            className={question?.safe ? 'primary' : 'primary danger'}
+            onClick={() => {
+              dialog.current?.close()
+              question?.act()
+            }}
+          >
+            {question?.go}
           </button>
         </div>
       </dialog>
-      {message && (
-        <div role="status">
-          {message}
-          <button aria-label="Dismiss message" onClick={() => say('')}>
-            <X />
-          </button>
-        </div>
-      )}
+      {/* Always present, since a region added with its text isn't announced. */}
+      <div role="status">
+        {message.text && (
+          <>
+            {message.text}
+            <button aria-label="Dismiss message" onClick={() => say('')}>
+              <X />
+            </button>
+          </>
+        )}
+      </div>
     </div>
   )
 }

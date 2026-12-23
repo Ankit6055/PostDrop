@@ -2,9 +2,6 @@ import { cleanup } from './cleanup'
 import { Hono } from 'hono'
 import { ZodError } from 'zod'
 import { cors } from 'hono/cors'
-import { user } from './db/schema'
-import { eq } from 'drizzle-orm'
-import { createDb } from './db'
 import { getAuth, parseOrigins, type AuthSession } from './lib/auth'
 import { HTTPException } from 'hono/http-exception'
 import { mediaRoutes } from './media'
@@ -13,6 +10,7 @@ import { jobRoutes } from './jobs'
 import { recover } from './dispatch'
 import { retain } from './retention'
 import { removeUser } from './remove'
+import { report } from './shared'
 
 export type AppEnv = {
   Bindings: CloudflareBindings
@@ -23,13 +21,13 @@ export type AppEnv = {
 }
 
 const app = new Hono<AppEnv>()
-app.onError((e, c) =>
-  e instanceof HTTPException
-    ? c.json({ error: e.message }, e.status)
-    : e instanceof ZodError
-      ? c.json({ error: 'Check your input and try again' }, 400)
-      : c.json({ error: 'Request interrupted. Please retry.' }, 500),
-)
+app.onError((e, c) => {
+  if (e instanceof HTTPException) return c.json({ error: e.message }, e.status)
+  if (e instanceof ZodError)
+    return c.json({ error: 'Check your input and try again' }, 400)
+  report('request', e, { method: c.req.method, path: c.req.path })
+  return c.json({ error: 'Request interrupted. Please retry.' }, 500)
+})
 
 // CORS must be registered before the auth routes. Credentials require an
 // explicit origin list (no "*").
@@ -51,6 +49,7 @@ app.on(['GET', 'POST'], '/api/auth/*', (c) => getAuth(c.env).handler(c.req.raw))
 // Deny by default. Only explicitly public handlers belong above this boundary.
 app.use('/api/*', async (c, next) => {
   c.header('Cache-Control', 'private, no-store')
+  c.header('X-Content-Type-Options', 'nosniff')
   if (
     c.req.method !== 'GET' &&
     !parseOrigins(c.env.TRUSTED_ORIGINS).includes(c.req.header('Origin') ?? '')
@@ -60,32 +59,28 @@ app.use('/api/*', async (c, next) => {
   const result = await getAuth(c.env).api.getSession({
     headers: c.req.raw.headers,
   })
-  if (!result) return c.json({ error: 'Sign in again' }, 401)
+  if (!result)
+    // A provider sends the browser here, so an error has to be a page.
+    return /^\/api\/connect\/\w+\/callback$/.test(c.req.path)
+      ? c.redirect('/sign-in?error=session_ended')
+      : c.json({ error: 'Sign in again' }, 401)
+  // Parts of one video need many calls, and only an accepted upload has any.
+  if (
+    c.env.LIMITER &&
+    c.req.method !== 'GET' &&
+    !/^\/api\/uploads\/./.test(c.req.path) &&
+    !(await c.env.LIMITER.limit({ key: result.user.id })).success
+  )
+    return c.json(
+      { error: 'Too many requests. Wait a minute, then try again.' },
+      429,
+    )
   c.set('user', result.user)
   c.set('session', result.session)
   await next()
 })
 
 app.get('/api/me', (c) => c.json({ user: c.var.user }))
-
-app.get('/api/users/:id', (c) =>
-  c.req.param('id') === c.var.user.id
-    ? c.json({ user: c.var.user })
-    : c.json({ error: 'Not found' }, 404),
-)
-
-app.patch('/api/users/:id', async (c) => {
-  if (c.req.param('id') !== c.var.user.id)
-    return c.json({ error: 'Not found' }, 404)
-  const name = (await c.req.json().catch(() => null))?.name
-  if (typeof name !== 'string' || !name.trim() || name.length > 100)
-    return c.json({ error: 'Enter a name of up to 100 characters' }, 400)
-  await createDb(c.env.DB)
-    .update(user)
-    .set({ name: name.trim() })
-    .where(eq(user.id, c.var.user.id))
-  return c.json({ name: name.trim() })
-})
 
 app.delete('/api/users/:id', async (c) => {
   if (c.req.param('id') !== c.var.user.id)
@@ -101,8 +96,8 @@ export { PublishWorkflow } from './workflow'
 export default {
   fetch: app.fetch,
   scheduled: async (_event: ScheduledController, e: CloudflareBindings) => {
-    await recover(e)
-    await cleanup(e)
-    await retain(e)
+    // One failing task must not hold back the others.
+    for (const [name, task] of Object.entries({ recover, cleanup, retain }))
+      await task(e).catch((error) => report(name, error))
   },
 }

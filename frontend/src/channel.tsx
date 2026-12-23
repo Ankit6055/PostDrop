@@ -108,6 +108,8 @@ export function ChannelCard({
     mine.length > 1 ||
     (mine.length > 0 && lost.length > 0) ||
     picked.some((c) => c.custom)
+  // An only account can't be left out. The platform's own checkbox does that.
+  const only = mine.length === 1 && !lost.length
   const live = picked.filter((c) => !lost.includes(c))
   const allCustom = live.length > 0 && live.every((c) => c.custom)
   const all = mine.every((a) => picked.some((c) => c.id === a.id))
@@ -178,14 +180,18 @@ export function ChannelCard({
                 return (
                   <div key={a.id} className="pick">
                     <div>
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={!!c}
-                          onChange={(e) => toggle(a.id, e.target.checked)}
-                        />
-                        <span>{a.label}</span>
-                      </label>
+                      {only ? (
+                        <span className="check">{a.label}</span>
+                      ) : (
+                        <label className="check">
+                          <input
+                            type="checkbox"
+                            checked={!!c}
+                            onChange={(e) => toggle(a.id, e.target.checked)}
+                          />
+                          <span>{a.label}</span>
+                        </label>
+                      )}
                       {expired(a) && (
                         <small className="error">Reconnect needed</small>
                       )}
