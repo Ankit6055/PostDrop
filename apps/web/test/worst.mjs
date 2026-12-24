@@ -73,6 +73,8 @@ async function sweep(views, state, large = false) {
             found.add('stretched: ' + name)
           // These hide what doesn't fit, so a number could lose its end.
           const tight = '.times td, .event .chip > span, .chip.more'
+          const week = el.closest('.hours')?.getBoundingClientRect()
+          if (week && box.left < week.left) found.add('cut off: ' + name)
           if (!large && el.matches(tight) && el.textContent) {
             const range = document.createRange()
             range.selectNodeContents(el)

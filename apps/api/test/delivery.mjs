@@ -368,6 +368,21 @@ test('a different request for the same post is refused, a repeated one isn’t',
   w.db.exec("UPDATE publish_jobs SET status='canceled'")
   assert.equal((await w.send({ due })).status, 409)
 })
+test('a post that has begun can’t be moved', async (t) => {
+  for (const [checkpoint, status] of [
+    [{}, 200],
+    [{ session: 's' }, 409],
+  ]) {
+    const w = await world(t, 'youtube')
+    const due = Date.now() + 3600000
+    w.add({ status: 'scheduled', due, checkpoint })
+    const { id } = w.job()
+    const move = { action: 'move', version: 1, due: due + 1000 }
+    const r = await w.call('/jobs/' + id, move, 'PATCH')
+    assert.equal(r.status, status, JSON.stringify(r.body))
+    assert.equal(w.job().due, status === 200 ? due + 1000 : due)
+  }
+})
 test('publishing needs the draft as it was confirmed', async (t) => {
   const w = await world(t, 'youtube')
   const stale = { ...w.draft, title: 'Older' }

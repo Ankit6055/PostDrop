@@ -124,6 +124,9 @@ try {
   await short.getByLabel('Tags').fill(pasted.join())
   await short.getByText(/can have up to 500 characters/).waitFor()
   assert.equal(await short.locator('.word-list > span').count(), 11)
+  // The three that are left can be corrected without being added halfway.
+  for (let i = 0; i < 40; i++) await p.keyboard.press('Backspace')
+  assert.equal(await short.locator('.word-list > span').count(), 11)
   await short.getByLabel('Tags').fill('')
   // Removing one leads to the next, and the last one to the field.
   for (const x of pasted.slice(0, 9)) await button('Remove ' + x).click()
@@ -203,6 +206,11 @@ try {
   await visit('Drafts')
   await p.locator('.row').first().click()
   await planned.waitFor()
+  // Neither does the time get lost with the page.
+  p.once('dialog', (d) => d.accept())
+  await p.reload()
+  await said('Your unsaved changes are back.')
+  await planned.waitFor()
   assert.equal(await p.getByLabel('Caption').inputValue(), 'Up earlier #hike')
   await click('Schedule')
   assert.equal(await start.inputValue(), field(16))
@@ -267,10 +275,29 @@ try {
   await dialog.getByText(/on 1 account/).waitFor()
   await click('Confirm')
   await said('Schedule canceled.')
+  // The entry had the focus and is gone, but the focus isn't.
+  await p.waitForFunction(() => document.activeElement !== document.body)
   assert.deepEqual(
     (await jobs()).map((j) => j.provider + ' ' + j.status).sort(),
     ['instagram scheduled', 'youtube canceled'],
   )
+
+  // Planning a post that is scheduled already leads to its Change time.
+  await visit('Drafts')
+  await p.locator('.row').first().click()
+  await p.getByLabel('Caption').fill('Up earliest #hike')
+  await visit('Calendar')
+  await click('Week')
+  await reveal(add, 'Next week')
+  await add.click()
+  await dialog.locator('input').fill(field(11))
+  await click('Continue My trail')
+  await p.getByText(/Choose Change time below/).waitFor()
+  await click('Change time for @sample.creator')
+  assert.equal(await start.inputValue(), field(11))
+  await click('Go back')
+  await click('Save draft')
+  await said('Draft saved.')
 
   // Statistics, side by side and then one account at a time.
   await visit('Analytics')
@@ -317,6 +344,10 @@ try {
   await visit('Analytics')
   await p.getByLabel('Account', { exact: true }).selectOption({ label: 'Sample channel' })
   await p.getByText(/Numbers from YouTube Analytics/).waitFor()
+  await p.locator('.tile').getByText(/^Before: /).first().waitFor()
+  await click('Back to all accounts')
+  assert.match(await focused(), /^Sample channel/)
+  await p.getByLabel('Account', { exact: true }).selectOption({ label: 'Sample channel' })
   await p.locator('.tile').getByText(/^Before: /).first().waitFor()
   assert.equal(await p.locator('.change:is(.up, .down), .hit, .times').count(), 0)
   // A failure can be tried again.
@@ -442,6 +473,13 @@ try {
     await q.waitForTimeout(150)
     const tip = await q.locator('.tip').boundingBox()
     assert.ok(tip && tip.x >= 0 && tip.x + tip.width <= 320, 'The value is cut off')
+  }
+  // The grid shows days of the Gregorian calendar, so its title does too.
+  await q.goto(url + '#calendar')
+  const year = new Date().toLocaleDateString('fa-IR', { calendar: 'gregory', year: 'numeric' })
+  for (const view of ['Week', 'Month']) {
+    await q.getByRole('button', { name: view, exact: true }).tap()
+    await q.locator('.calendar h2').getByText(year).waitFor()
   }
   await phone.close()
   assert.deepEqual(errors, [])

@@ -53,6 +53,7 @@ export function CaptionCount({ text }: { text: string }) {
   )
 }
 
+const separator = /[,\n]/
 // Several short words, each added with Enter or a comma.
 function Words({
   label,
@@ -81,7 +82,7 @@ function Words({
     const next = [...values]
     const left: string[] = []
     let why = ''
-    for (const word of entry.split(/[,\n]/).map(clean)) {
+    for (const word of entry.split(separator).map(clean)) {
       if (!word || next.includes(word)) continue
       const reason =
         next.length >= most ? `You can add up to ${most}.` : refuse(word, next)
@@ -127,7 +128,10 @@ function Words({
           aria-invalid={!!problem}
           onChange={(e) => {
             const { value } = e.target
-            if (/[,\n]/.test(value)) return add(value)
+            // Only a new comma adds words, so that correcting what is left of
+            // them doesn't.
+            if (value.split(separator).length > text.split(separator).length)
+              return add(value)
             type(value)
             say('')
           }}
