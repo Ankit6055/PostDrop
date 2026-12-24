@@ -232,9 +232,7 @@
   font-size: 0.75rem;
   font-weight: 520;
 }
-.sidebar nav a,
-.sign-out,
-.profile {
+.sidebar nav a {
   position: relative;
   justify-content: flex-start;
   gap: 10px;
@@ -244,39 +242,18 @@
   font-size: 0.8125rem;
   font-weight: 510;
 }
-.sidebar :is(nav a, .sign-out) {
+.sidebar nav a {
   color: var(--muted);
 }
-.sidebar :is(nav a, .profile, .sign-out:enabled):hover {
+.sidebar nav a:hover {
   background: var(--soft);
 }
-.sidebar a[aria-current] {
+.sidebar nav a[aria-current] {
   color: var(--ink);
   background: var(--soft);
 }
-.profile {
-  margin-bottom: 6px;
-}
 .sidebar i {
   font-style: normal;
-}
-.profile i {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  margin-left: -3px;
-  border-radius: 6px;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-.profile span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .badge {
   margin-left: auto;
@@ -294,14 +271,143 @@
   background: #c22b1f;
   color: #fff;
 }
+/* Profile */
 .side-foot {
-  display: flex;
-  align-items: center;
-  gap: 4px;
   margin-top: auto;
 }
-.sign-out {
-  flex: 1;
+.profile {
+  width: 100%;
+  gap: 10px;
+  padding: 7px 10px 7px 7px;
+  border-radius: var(--radius);
+  text-align: left;
+}
+.profile:hover,
+.profile:has(~ :popover-open) {
+  background: var(--soft);
+}
+.profile .lucide {
+  margin-left: auto;
+  color: var(--muted);
+}
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.who {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+.who > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio .who b {
+  font-size: 0.8125rem;
+  font-weight: 520;
+}
+.studio .who small {
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.who .concealed {
+  filter: blur(4px);
+  user-select: none;
+}
+.profile-menu {
+  position: fixed;
+  inset: auto auto 64px 10px;
+  width: 264px;
+  max-height: calc(100svh - 76px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.profile-menu > div {
+  padding: 5px;
+}
+.profile-menu > div + div {
+  border-top: 1px solid var(--line);
+}
+.profile-menu > .identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.identity .avatar {
+  width: 36px;
+  height: 36px;
+}
+.profile-menu :is(button, a) {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 11px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  font-weight: 480;
+}
+.profile-menu :is(button:enabled, a):hover,
+.profile-menu a[aria-current] {
+  background: var(--soft);
+}
+.profile-menu .lucide {
+  color: var(--muted);
+}
+.studio .profile-menu :focus-visible {
+  outline-offset: -2px;
+}
+.profile-menu .end {
+  margin-left: auto;
+  color: var(--ink);
+}
+.profile-menu .theme {
+  padding-left: 37px;
+}
+.keys {
+  display: flex;
+  gap: 3px;
+  margin-left: auto;
+}
+.keys kbd {
+  min-width: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: inherit;
+  font-size: 0.6875rem;
+  line-height: 18px;
+  text-align: center;
+  color: var(--muted);
+}
+.chevron {
+  transition: transform 0.15s;
+}
+[aria-expanded='true'] > .chevron {
+  transform: rotate(90deg);
 }
 
 /* View */
@@ -1319,23 +1425,17 @@ progress {
     gap: 10px;
     padding: 6px 0 0;
   }
-  .sidebar.narrow :is(.brand, .profile, nav, .sign-out) span,
+  .sidebar.narrow :is(.brand, nav) span,
+  .sidebar.narrow .profile :is(.who, .lucide),
   .sidebar.narrow nav small {
     display: none;
   }
-  .sidebar.narrow :is(nav a, .profile, .sign-out) {
+  .sidebar.narrow :is(nav a, .profile) {
     justify-content: center;
     padding: 0;
   }
-  .sidebar.narrow .profile i {
-    margin: 0;
-  }
-  .sidebar.narrow .side-foot {
-    flex-direction: column;
-  }
-  .sidebar.narrow .sign-out {
-    flex: none;
-    width: 100%;
+  .sidebar.narrow .profile {
+    min-height: 40px;
   }
   .sidebar.narrow nav a:last-child {
     margin-top: 12px;
@@ -1360,23 +1460,17 @@ progress {
     flex-direction: column;
     padding: 6px 0 0;
   }
-  .sidebar :is(.brand, .profile, nav, .sign-out) span,
+  .sidebar :is(.brand, nav) span,
+  .sidebar .profile :is(.who, .lucide),
   .sidebar :is(nav small, .collapse) {
     display: none;
   }
-  .sidebar :is(nav a, .profile, .sign-out) {
+  .sidebar :is(nav a, .profile) {
     justify-content: center;
     padding: 0;
   }
-  .sidebar .profile i {
-    margin: 0;
-  }
-  .sidebar .side-foot {
-    flex-direction: column;
-  }
-  .sidebar .sign-out {
-    flex: none;
-    width: 100%;
+  .sidebar .profile {
+    min-height: 40px;
   }
   .sidebar nav a:last-child {
     margin-top: 12px;
@@ -1439,31 +1533,26 @@ progress {
     margin-right: auto;
   }
   .collapse,
-  .sign-out,
   .sidebar nav small,
-  .profile span {
+  .profile :is(.who, .lucide) {
     display: none;
   }
-  /* Phones sign out from the account page, one tap away behind the profile. */
   .side-foot {
-    order: 1;
     margin: 0;
   }
-  .sidebar .theme-button,
   .sidebar .profile {
-    width: 40px;
-    height: 40px;
-  }
-  .sidebar .profile {
-    order: 2;
+    width: 44px;
+    height: 44px;
     justify-content: center;
-    margin: 0;
     padding: 0;
   }
-  .sidebar .profile i {
-    width: 26px;
-    height: 26px;
-    margin: 0;
+  .profile-menu {
+    position: absolute;
+    inset: 58px 12px auto auto;
+    max-height: calc(100svh - 70px);
+  }
+  .profile-menu :is(button, a) {
+    min-height: 42px;
   }
   .sidebar nav {
     position: fixed;

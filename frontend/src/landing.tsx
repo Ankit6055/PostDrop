@@ -302,7 +302,7 @@ const questions = [
     'Review the failed destination in History and retry just that post. If the outcome is unclear, check the platform before trying again.',
   ],
 ]
-function Landing() {
+function Landing({ signedIn }: { signedIn: boolean }) {
   const [tour, show] = useState<number | null>(null)
   const [step, setStep] = useState(0)
   const [clip, select] = useState(1)
@@ -323,12 +323,20 @@ function Landing() {
             <a href="#faq">FAQ</a>
           </nav>
           <div className="actions">
-            <a className="login" href="/sign-in">
-              Sign in
-            </a>
-            <a className="join" href="/sign-up">
-              Join PostDrop
-            </a>
+            {signedIn ? (
+              <a className="join" href="/">
+                Open studio
+              </a>
+            ) : (
+              <>
+                <a className="login" href="/sign-in">
+                  Sign in
+                </a>
+                <a className="join" href="/sign-up">
+                  Join PostDrop
+                </a>
+              </>
+            )}
             <ThemeButton />
             <button
               className="menu"
@@ -513,8 +521,8 @@ function Landing() {
     </div>
   )
 }
-export function mountLanding(el: HTMLElement) {
-  createRoot(el).render(<Landing />)
+export function mountLanding(el: HTMLElement, signedIn = false) {
+  createRoot(el).render(<Landing signedIn={signedIn} />)
   if (['#how', '#features', '#faq'].includes(location.hash))
     requestAnimationFrame(() =>
       document.querySelector(location.hash)?.scrollIntoView(),

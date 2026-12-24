@@ -3,6 +3,7 @@ import '@fontsource-variable/inter'
 import { Posts } from './dashboard'
 import { AccountPage, type SignOut, type User } from './account'
 import { go, Sidebar, toTop, useView } from './sidebar'
+import { Profile } from './profile'
 import { Empty, Head } from './page'
 import { DraftRow } from './drafts'
 import { isActive, Publishing, startsSoon, type Job } from './delivery'
@@ -318,9 +319,6 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     <div className="studio">
       <Sidebar
         view={view}
-        name={user.name}
-        leaving={leaving}
-        signOut={askToLeave}
         badges={{
           create: uploading && {
             text: progress + '%',
@@ -345,7 +343,15 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             alert: true,
           },
         }}
-      />
+      >
+        <Profile
+          user={user}
+          current={view === 'account'}
+          leaving={leaving}
+          signOut={askToLeave}
+          warn={warn}
+        />
+      </Sidebar>
       <div className="view">
         <section hidden={view !== 'create'}>
           <Head

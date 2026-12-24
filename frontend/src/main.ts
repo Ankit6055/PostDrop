@@ -85,13 +85,17 @@ async function route() {
     .getSession()
     .catch(() => ({ data: null, error: true }))
   if (error)
-    return location.pathname === '/' ? mountLanding(app) : renderUnavailable()
+    return ['/', '/home'].includes(location.pathname)
+      ? mountLanding(app)
+      : renderUnavailable()
   if (data?.user) {
     if (sessionStorage.getItem('postdrop-signing-in')) {
       sessionStorage.removeItem('postdrop-signing-in')
       // Tell other tabs that the session changed.
       localStorage.setItem('postdrop-session', crypto.randomUUID())
     }
+    // The studio lives at '/', so creators reach the home page here instead.
+    if (location.pathname === '/home') return mountLanding(app, true)
     if (location.pathname !== '/') history.replaceState(null, '', '/')
     return mountStudio(app, data.user, async () => {
       const { error } = await authClient.signOut().catch(offline)

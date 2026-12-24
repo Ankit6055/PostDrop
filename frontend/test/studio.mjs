@@ -54,6 +54,15 @@ const visit = async (view) => {
     .click()
   await p.waitForFunction((v) => document.title === v + ' • PostDrop', view)
 }
+// The profile button at the foot of the sidebar opens a menu.
+const profile = () => p.getByRole('button', { name: 'Test Studio · Profile' })
+const fromProfile = async (name) => {
+  await profile().click()
+  await p
+    .locator('.profile-menu')
+    .getByText(name, { exact: true })
+    .click()
+}
 const overflow = () =>
   p.evaluate(() => document.body.scrollWidth - innerWidth)
 const heading = (name) =>
@@ -105,13 +114,15 @@ async function checkHero() {
   }
 }
 // Themes may only change colors: every visible box must stay where it was.
+const shortcut =
+  process.platform === 'darwin' ? 'Shift+Meta+KeyL' : 'Control+Shift+KeyL'
 const checkThemes = async () => {
   const size = p.viewportSize()
   for (const width of [1200, 768, 375]) {
     await p.setViewportSize({ width, height: 800 })
     const boxes = () =>
       p.evaluate(() =>
-        [...document.querySelectorAll('.studio *:not(.theme-button *)')].map(
+        [...document.querySelectorAll('.studio *')].map(
           (el) => {
             const { x, y, width, height } = el.getBoundingClientRect()
             const { borderWidth, borderRadius } = getComputedStyle(el)
@@ -125,11 +136,88 @@ const checkThemes = async () => {
         ),
       )
     const before = await boxes()
-    await p.locator('.theme-button:visible').click()
+    await p.keyboard.press(shortcut)
     assert.deepEqual(await boxes(), before, 'Themes differ at ' + width + 'px')
-    await p.locator('.theme-button:visible').click()
+    await p.keyboard.press(shortcut)
   }
   await p.setViewportSize(size)
+}
+const checkProfile = async () => {
+  const menu = p.locator('.profile-menu')
+  const scheme = () => p.evaluate(() => document.documentElement.dataset.theme)
+  const shot = (name) =>
+    process.env.SCREENSHOT_PROFILE &&
+    p.screenshot({ path: process.env.SCREENSHOT_PROFILE + name + '.png' })
+  // It sits at the bottom, and its menu opens inside the window at any width.
+  for (const width of [1200, 800, 375]) {
+    await p.setViewportSize({ width, height: 800 })
+    const button = await profile().boundingBox()
+    if (width > 740) assert.ok(button.y + button.height > 780)
+    await profile().click()
+    const box = await menu.boundingBox()
+    assert.ok(box.x >= 0 && box.x + box.width <= width)
+    assert.ok(box.y >= 0 && box.y + box.height <= 800)
+    assert.ok(
+      width > 740
+        ? box.y + box.height <= button.y
+        : box.y >= button.y + button.height,
+    )
+    assert.equal(await overflow(), 0)
+    await shot(width)
+    await p.keyboard.press('Escape')
+    await menu.waitFor({ state: 'hidden' })
+  }
+  await p.setViewportSize({ width: 1200, height: 930 })
+  await profile().click()
+  await click('Theme')
+  await click('Light')
+  assert.equal(await scheme(), 'light')
+  await p.evaluate(() =>
+    Promise.all(document.getAnimations().map((a) => a.finished)),
+  )
+  await shot('light')
+  await click('Dark')
+  assert.equal(await scheme(), 'dark')
+  assert.equal(await menu.getByText(/@example.org/).count(), 1)
+  await click('Hide email')
+  assert.equal(await p.locator('.sidebar').getByText(/@example.org/).count(), 0)
+  await p.keyboard.press('Escape')
+  const photo = p.locator('.profile .avatar img')
+  const input = p.getByLabel('Profile photo')
+  await input.setInputFiles({
+    name: 'broken.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('no photo'),
+  })
+  await p.getByText(/That photo can’t be opened/).waitFor()
+  await profile().click()
+  const [chooser] = await Promise.all([
+    p.waitForEvent('filechooser'),
+    click('Add photo'),
+  ])
+  await chooser.setFiles({
+    name: 'me.png',
+    mimeType: 'image/png',
+    buffer: await p.screenshot(),
+  })
+  await photo.waitFor()
+  // The photo and the hidden email both survive a reload.
+  await p.reload()
+  await photo.waitFor()
+  await profile().click()
+  await shot('photo')
+  assert.equal(await menu.getByText(/@example.org/).count(), 0)
+  await click('Hide email')
+  await click('Remove photo')
+  await photo.waitFor({ state: 'detached' })
+  await p.reload()
+  await profile().waitFor()
+  assert.equal(await photo.count(), 0)
+  await fromProfile('Home page')
+  await home()
+  assert.equal(await p.getByRole('link', { name: 'Sign in' }).count(), 0)
+  await p.getByRole('link', { name: 'Open studio' }).click()
+  await heading('Create')
 }
 try {
   await p.goto('http://localhost:5173')
@@ -235,9 +323,7 @@ try {
   await click('Expand sidebar')
   await p.getByRole('button', { name: 'Collapse sidebar' }).waitFor()
   assert.equal(await scheme(), 'dark')
-  await click('Switch to light mode')
-  assert.equal(await scheme(), 'light')
-  await click('Switch to dark mode')
+  await checkProfile()
   const file = {
     name: 'reel.mp4',
     mimeType: 'video/mp4',
@@ -274,20 +360,20 @@ try {
     phone.locator('.feed').click({ position: { x: 40, y: 80 } }),
   ])
   assert.equal(chooser.isMultiple(), false)
-  await p.locator('input[type=file]').first().setInputFiles({
+  await p.locator('.composer input[type=file]').first().setInputFiles({
     name: 'photo.png',
     mimeType: 'image/png',
     buffer: Buffer.from('no video'),
   })
   await p.getByText('Choose an MP4 or MOV video.').waitFor()
   assert.equal(await phone.locator('video').count(), 0)
-  await p.locator('input[type=file]').first().setInputFiles(file)
+  await p.locator('.composer input[type=file]').first().setInputFiles(file)
   await p.getByText(/Upload interrupted/).waitFor({ timeout: 15000 })
   // A failed upload leaves nothing behind that looks ready to post.
   await phone.getByText('Add your video').waitFor()
   await p.reload()
-  await p.locator('input[type=file]').first().setInputFiles(file)
-  await click('Sign out')
+  await p.locator('.composer input[type=file]').first().setInputFiles(file)
+  await fromProfile('Sign out')
   await p.getByRole('heading', { name: /during the upload/ }).waitFor()
   await click('Stay signed in')
   // The preview plays from this device and works before the upload is over.
@@ -568,12 +654,12 @@ try {
   await visit('Create')
   await p.getByLabel('Title').fill('Not saved yet')
   const goodbye = p.getByRole('dialog', { name: 'Sign out' })
-  await click('Sign out')
+  await fromProfile('Sign out')
   await goodbye.getByText(/unsaved changes/).waitFor()
   await click('Stay signed in')
   assert.equal(await p.getByLabel('Title').inputValue(), 'Not saved yet')
   const leave = async () => {
-    await click('Sign out')
+    await fromProfile('Sign out')
     await goodbye.getByRole('button', { name: 'Sign out' }).click()
   }
   await p.route('**/api/auth/sign-out', (route) => route.abort(), { times: 1 })
@@ -633,14 +719,13 @@ try {
   assert.equal(await p.getByText(/personal Instagram account/).count(), 0)
   await visit('Create')
   await p.setViewportSize({ width: 375, height: 800 })
-  await p.getByRole('link', { name: 'Test Studio · Account' }).click()
-  await click('Sign out')
+  await fromProfile('Sign out')
   await signInAgain()
   await google()
   await heading('Create')
   await visit('History')
   await p.locator('.record .published').nth(1).waitFor()
-  await p.getByRole('link', { name: 'Test Studio · Account' }).click()
+  await fromProfile('Your account')
   await click('Delete account')
   const remove = p.getByRole('dialog')
   const confirm = remove.getByRole('button', { name: 'Delete account' })

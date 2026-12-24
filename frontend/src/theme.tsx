@@ -20,8 +20,7 @@ window.addEventListener('storage', ({ key, newValue }) => {
     apply(newValue === 'light' ? 'light' : 'dark')
 })
 
-function toggleTheme() {
-  const theme = isDark() ? 'light' : 'dark'
+export function setTheme(theme: 'light' | 'dark') {
   apply(theme)
   try {
     localStorage.setItem('postdrop-theme', theme)
@@ -30,8 +29,11 @@ function toggleTheme() {
   }
 }
 
+export const toggleTheme = () => setTheme(isDark() ? 'light' : 'dark')
+export const useDark = () => useSyncExternalStore(subscribe, isDark)
+
 export function ThemeButton() {
-  const dark = useSyncExternalStore(subscribe, isDark)
+  const dark = useDark()
   const label = dark ? 'Switch to light mode' : 'Switch to dark mode'
   return (
     <button

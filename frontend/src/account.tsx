@@ -5,6 +5,7 @@ export type User = {
   id: string
   name: string
   email: string
+  image?: string | null
   createdAt: Date | string
 }
 // Resolves to an error message, or nothing once signed out.

@@ -3,14 +3,12 @@ import {
   FileVideo,
   History,
   Link2,
-  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   PenLine,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { ThemeButton } from './theme'
+import { useEffect, useState, type ReactNode } from 'react'
 
 export const views = {
   create: 'Create',
@@ -59,16 +57,12 @@ export function useView() {
 export type Badge = { text: string; label: string; alert?: boolean }
 export function Sidebar({
   view,
-  name,
   badges,
-  leaving,
-  signOut,
+  children,
 }: {
   view: View
-  name: string
   badges: Partial<Record<View, Badge | false | 0>>
-  leaving: boolean
-  signOut: () => void
+  children: ReactNode
 }) {
   const [narrow, setNarrow] = useState(() => {
     try {
@@ -122,34 +116,12 @@ export function Sidebar({
           {narrow ? <PanelLeftOpen /> : <PanelLeftClose />}
         </button>
       </div>
-      <a
-        className="profile"
-        href="#account"
-        title={name}
-        aria-label={name + ' · Account'}
-        aria-current={view === 'account' ? 'page' : undefined}
-      >
-        <i aria-hidden>{(Array.from(name.trim())[0] || '?').toUpperCase()}</i>
-        <span>{name}</span>
-      </a>
       <nav aria-label="Studio">
         {(['create', 'scheduled', 'drafts', 'history'] as const).map(link)}
         <small>Manage</small>
         {link('connections')}
       </nav>
-      <div className="side-foot">
-        <button
-          type="button"
-          className="sign-out"
-          title="Sign out"
-          disabled={leaving}
-          onClick={signOut}
-        >
-          <LogOut />
-          <span>{leaving ? 'Signing out…' : 'Sign out'}</span>
-        </button>
-        <ThemeButton />
-      </div>
+      {children}
     </div>
   )
 }
