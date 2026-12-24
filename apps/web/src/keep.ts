@@ -12,6 +12,8 @@ export type Work = {
   // What was last saved, and the version of the draft that was.
   kept: string
   base: number
+  // The time planned for it.
+  slot?: number
 }
 const key = 'postdrop-work'
 export function forget() {

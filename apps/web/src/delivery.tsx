@@ -340,7 +340,7 @@ export function Publishing({
                             type="button"
                             className="quiet"
                             aria-label={'Change time for ' + r.label}
-                            onClick={() => ask('schedule', [r], job.due)}
+                            onClick={() => ask('schedule', [r], slot ?? job.due)}
                           >
                             Change time
                           </button>

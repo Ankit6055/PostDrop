@@ -37,8 +37,12 @@ export function useSaved(key: string, choices: string[], otherwise: string) {
   return [value, choose] as const
 }
 
+// Dates are written in the reader's language, and always by the calendar that
+// the grid and the date fields use.
+export const calendar = 'gregory'
 export const when = (time: number) =>
   new Date(time).toLocaleString(undefined, {
+    calendar,
     dateStyle: 'medium',
     timeStyle: 'short',
   })
@@ -48,6 +52,9 @@ export function initial(name: string) {
   const [first] = new Intl.Segmenter().segment(name.trim().replace(/^@/, ''))
   return first?.segment.toUpperCase() ?? '?'
 }
+// Keeps the focus in the view when what had it is gone.
+export const toHeading = (el: Element) =>
+  el.closest('section')!.querySelector('h1')!.focus({ preventScroll: true })
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 export function Head({
@@ -59,7 +66,6 @@ export function Head({
 }) {
   return (
     <header className="head">
-      {/* Takes the focus when what had it is gone. */}
       <h1 tabIndex={-1}>{title}</h1>
       {children}
     </header>

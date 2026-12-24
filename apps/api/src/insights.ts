@@ -50,7 +50,6 @@ async function ask(url: string, token: string, last = false): Promise<any> {
     )
   }
   const error = (await r.json<any>().catch(() => null))?.error
-  if (!last && r.status >= 500) return ask(url, token, true)
   const reasons: string[] = (error?.errors ?? []).map((x: any) => x.reason)
   report('insights', 'HTTP ' + r.status, {
     code: error?.code,
@@ -73,6 +72,13 @@ async function ask(url: string, token: string, last = false): Promise<any> {
       'The platform’s limit for reading statistics is used up. Try again in an hour.',
       429,
     )
+  // Instagram also sends errors that pass as a 400, with these codes.
+  const passing =
+    r.status >= 500 ||
+    r.status === 408 ||
+    error?.is_transient === true ||
+    [-1, 1, 2].includes(error?.code)
+  if (passing && !last) return ask(url, token, true)
   if (r.status === 401 || error?.code === 190)
     throw new Refusal(
       'reconnect',
@@ -85,7 +91,7 @@ async function ask(url: string, token: string, last = false): Promise<any> {
   )
     throw denied()
   throw new Refusal(
-    r.status < 500 ? 'missing' : 'unavailable',
+    passing ? 'unavailable' : 'missing',
     'The platform didn’t send these statistics. Try again in a few minutes.',
     503,
   )
@@ -174,7 +180,8 @@ async function instagram(
       igTotals.map((name) => [
         name,
         // The same person can be reached in two windows, so reach has no sum.
-        // Neither has a period that is partly missing.
+        // Neither has a period that is partly missing. One number left out of
+        // an answer is different, since Instagram does that when it's zero.
         (name === 'reach' && answers.length > 1) ||
         answers.some((list) => !list.length)
           ? null
@@ -195,6 +202,8 @@ async function instagram(
       ),
     )
     const out: Record<string, number> = {}
+    // As with totals, some of the period isn't all of it.
+    if (answers.some((list) => !list.length)) return out
     for (const [m] of answers)
       for (const r of m?.total_value?.breakdowns?.[0]?.results ?? [])
         out[r.dimension_values?.[0]] =

@@ -6,7 +6,7 @@ import { go, Planning, Sidebar, toTop, useView } from './sidebar'
 import { Calendar } from './calendar'
 import { Analytics } from './analytics'
 import { Profile } from './profile'
-import { Empty, Head, when } from './page'
+import { Empty, Head, toHeading, when } from './page'
 import { DraftRow } from './drafts'
 import { isActive, Publishing, startsSoon, type Job } from './delivery'
 import {
@@ -107,7 +107,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const [video, setVideo] = useState(restored?.video ?? null),
     [extra, setExtra] = useState(restored?.extra ?? null)
   // The time picked in the calendar for the post in the composer.
-  const [slot, plan] = useState<number>()
+  const [slot, plan] = useState(restored?.slot)
   const [kept, keep] = useState(() => restored?.kept ?? content(empty))
   const [busy, lock] = useState(false),
     [message, show] = useState({ text: '', error: false }),
@@ -220,9 +220,10 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const unsaved = content(d, video, extra) !== kept
   const [leaving, leave] = useState(false)
   useEffect(() => {
-    if (unsaved) remember({ user: user.id, id, d, video, extra, kept, base })
+    if (unsaved)
+      remember({ user: user.id, id, d, video, extra, kept, base, slot })
     else forget()
-  }, [unsaved, id, d, video, extra, kept, base])
+  }, [unsaved, id, d, video, extra, kept, base, slot])
   useEffect(() => {
     if (!unsaved && !uploading) return
     addEventListener('beforeunload', askToClose)
@@ -404,15 +405,17 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               <CalendarClock />
               <span>
                 Planned for <b>{when(slot)}</b>.{' '}
-                {slot > Date.now()
-                  ? 'Choose Schedule below when it’s ready.'
-                  : 'That time has passed.'}
+                {slot <= Date.now()
+                  ? 'That time has passed.'
+                  : jobs.some((j) => j.post === id && j.status === 'scheduled')
+                    ? 'This post is scheduled already. Choose Change time below to move it.'
+                    : 'Choose Schedule below when it’s ready.'}
               </span>
               <button
                 type="button"
                 className="quiet"
                 onClick={(e) => {
-                  e.currentTarget.closest('section')!.querySelector('h1')!.focus()
+                  toHeading(e.currentTarget)
                   plan(undefined)
                 }}
               >

@@ -131,7 +131,7 @@
 .week-head,
 .week-body {
   display: grid;
-  grid-template-columns: 58px repeat(7, minmax(0, 1fr));
+  grid-template-columns: 3.625rem repeat(7, minmax(0, 1fr));
 }
 .week-head {
   position: sticky;
@@ -168,8 +168,10 @@
   border-radius: 7px;
   color: var(--muted);
 }
+/* Three rem an hour, so that larger text gets more room. */
 .week-body {
   position: relative;
+  height: 72rem;
 }
 .hours {
   position: relative;
@@ -187,8 +189,8 @@
   border-left: 1px solid var(--line);
   /* A line for every hour. */
   background: repeating-linear-gradient(
-    #0000 0 47px,
-    color-mix(in srgb, var(--line) 60%, transparent) 47px 48px
+    #0000 0 calc(3rem - 1px),
+    color-mix(in srgb, var(--line) 60%, transparent) calc(3rem - 1px) 3rem
   );
 }
 .day.past,
@@ -219,7 +221,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 24px;
+  height: 1.5rem;
   padding: 0 6px;
   overflow: hidden;
   border: 1px dashed var(--muted);
@@ -236,7 +238,7 @@
 }
 .aim.dropping {
   z-index: 1;
-  height: 40px;
+  height: 2.5rem;
   border-color: var(--accent);
   color: var(--ink);
   background: var(--tint);
@@ -244,7 +246,7 @@
 .event {
   container-type: inline-size;
   position: absolute;
-  height: 40px;
+  height: 2.5rem;
   padding: 1px 2px;
 }
 .event .chip {
@@ -288,6 +290,13 @@
   .studio .chip svg {
     width: 10px;
     height: 10px;
+  }
+}
+
+/* Large text on a small window leaves room for the number only. */
+@container (max-width: 2.25rem) {
+  .chip.more em {
+    display: none;
   }
 }
 

@@ -24,7 +24,15 @@ import { PlatformIcon } from './brand'
 import { Bars, Chart, Spark, type Bar } from './chart'
 import { bestTimes, firstDay, median, nextTime } from './dates'
 import { platformName, platforms } from './draft'
-import { Empty, Head, Segments, useNarrow, useSaved, when } from './page'
+import {
+  calendar,
+  Empty,
+  Head,
+  Segments,
+  useNarrow,
+  useSaved,
+  when,
+} from './page'
 import './analytics.css'
 
 type Extra = {
@@ -91,7 +99,11 @@ export function amount(
 // A day from the platform, which has no time or time zone.
 const date = (day: string) => new Date(day + 'T12:00')
 const dayName = (day: string) =>
-  date(day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  date(day).toLocaleDateString(undefined, {
+    calendar,
+    month: 'short',
+    day: 'numeric',
+  })
 const share = (part?: number | null, whole?: number | null) =>
   typeof part === 'number' && whole ? (100 * part) / whole : null
 
@@ -224,7 +236,14 @@ export function Analytics({
           days={days}
           plan={plan}
           focused={visited === account.id}
-          back={accounts.length > 1 ? () => choose('') : undefined}
+          back={
+            accounts.length > 1
+              ? () => {
+                  choose('')
+                  visit(account.id)
+                }
+              : undefined
+          }
         />
       ) : (
         accounts.length > 0 && (
@@ -506,6 +525,7 @@ function Channel({
         {data && (
           <small>
             {new Intl.DateTimeFormat(undefined, {
+              calendar,
               dateStyle: 'medium',
             }).formatRange(date(data.from), date(data.to))}
           </small>

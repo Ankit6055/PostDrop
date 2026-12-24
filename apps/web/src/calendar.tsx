@@ -24,7 +24,15 @@ import { api } from './api'
 import { ChannelFilter, channelKey, Stuck } from './dashboard'
 import { count, local, status, zone, type Job } from './delivery'
 import type { Post } from './draft'
-import { Head, Segments, usePhone, useSaved, when } from './page'
+import {
+  calendar,
+  Head,
+  Segments,
+  toHeading,
+  usePhone,
+  useSaved,
+  when,
+} from './page'
 import {
   addDays,
   dayKey,
@@ -38,8 +46,10 @@ import {
 } from './dates'
 import './calendar.css'
 
-const hourHeight = 48
-const eventHeight = 40
+// How far down the week something is, in minutes. An entry is as tall as 50.
+const dayLength = 24 * 60
+const tall = 50
+const down = (minutes: number) => `${(100 * minutes) / dayLength}%`
 const time = (t: number) =>
   new Date(t).toLocaleTimeString(undefined, { timeStyle: 'short' })
 const icons: Record<string, LucideIcon> = {
@@ -50,6 +60,7 @@ const icons: Record<string, LucideIcon> = {
 }
 const range = (from: Date, to: Date) =>
   new Intl.DateTimeFormat(undefined, {
+    calendar,
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -156,6 +167,14 @@ export function Calendar({
     // It left this week, and shouldn't open again when that one is shown.
     if (!opened) setDetail(undefined)
   }, [!opened])
+  // A post that moves to another day or is canceled takes the focus with it.
+  const page = useRef<HTMLElement>(null)
+  const changed = useRef(false)
+  useEffect(() => {
+    if (busy || !changed.current) return
+    changed.current = false
+    if (document.activeElement === document.body) toHeading(page.current!)
+  }, [busy])
   const ask = (slot: Slot, to?: number) => {
     setDetail(undefined)
     setListed(undefined)
@@ -170,7 +189,11 @@ export function Calendar({
         : addDays(day, 7 * n),
     )
   const title = month
-    ? day.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+    ? day.toLocaleDateString(undefined, {
+        calendar,
+        month: 'long',
+        year: 'numeric',
+      })
     : range(first, last)
   const view = {
     shown,
@@ -183,7 +206,7 @@ export function Calendar({
     drop: ask,
   }
   return (
-    <section>
+    <section ref={page}>
       <Head title="Calendar">
         <ChannelFilter jobs={all} value={current} choose={choose} />
         {!phone && (
@@ -313,7 +336,15 @@ export function Calendar({
           close={() => setChange(undefined)}
         >
           {(close) => (
-            <Change {...change} busy={busy} close={close} act={act} />
+            <Change
+              {...change}
+              busy={busy}
+              close={close}
+              act={(fn) => {
+                changed.current = true
+                act(fn)
+              }}
+            />
           )}
         </Dialog>
       )}
@@ -323,6 +354,7 @@ export function Calendar({
 const endOf = (d: Date) => addDays(d, 1).getTime()
 const longDay = (d: Date) =>
   d.toLocaleDateString(undefined, {
+    calendar,
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -444,12 +476,13 @@ function Week({
   const [dragged, hold] = useState<Slot>()
   // Where a click or a drop would land.
   const [aim, setAim] = useState<number>()
-  // How far below its time a post was picked up.
+  // How many minutes below its time a post was picked up.
   const grip = useRef(0)
   // Whether a click began in free space, rather than on a post.
   const pressed = useRef(false)
   function drag(s?: Slot, e?: DragEvent) {
-    if (s && e) grip.current = height(e, e.currentTarget.closest('.day')!) - top(s.due)
+    if (s && e)
+      grip.current = under(e, e.currentTarget.closest('.day')!) - top(s.due)
     else setAim(undefined)
     hold(s)
   }
@@ -457,40 +490,38 @@ function Week({
     const el = scroller.current!
     // Opens on this moment, or on the first post of another week.
     const minutes = shown.some((d) => sameDay(now, d))
-      ? new Date(now).getHours() * 60
-      : Math.min(
-          9 * 60,
-          ...shown.flatMap(on).map((s) => new Date(s.due).getHours() * 60),
-        )
-    el.scrollTop = (minutes / 60) * hourHeight - el.clientHeight / 3
+      ? top(now)
+      : Math.min(9 * 60, ...shown.flatMap(on).map((s) => top(s.due)))
+    el.scrollTop =
+      (minutes / dayLength) * el.lastElementChild!.clientHeight -
+      el.clientHeight / 3
   }, [])
   // Built from its parts, so days on which the clocks change stay right.
-  const at = (d: Date, y: number, round: (n: number) => number, step: number) =>
+  const at = (d: Date, minutes: number) =>
     new Date(
       d.getFullYear(),
       d.getMonth(),
       d.getDate(),
       0,
-      Math.min(
-        24 * 60 - step,
-        Math.max(0, round(((y / hourHeight) * 60) / step) * step),
-      ),
+      Math.max(0, minutes),
     ).getTime()
   const free = (t: number) => t > now
   // The free half hour under the pointer, if there is one.
   function gap(e: MouseEvent, d: Date) {
-    const t = at(d, height(e, e.currentTarget), Math.floor, 30)
+    const half = Math.floor(under(e, e.currentTarget) / 30) * 30
+    const t = at(d, Math.min(half, dayLength - 30))
     if (e.target === e.currentTarget && free(t) && !busy) return t
   }
   // Where a post would go, if it's still ahead. One that only moves sideways
   // keeps its exact time.
   function landing(e: DragEvent, d: Date) {
     if (!dragged) return
-    const y = height(e, e.currentTarget) - grip.current
+    const start = under(e, e.currentTarget) - grip.current
+    const quarter = Math.round(start / 15) * 15
     const t =
-      Math.abs(y - top(dragged.due)) < hourHeight / 8
+      Math.abs(start - top(dragged.due)) < 7.5
         ? sameTime(dragged.due, d)
-        : at(d, y, Math.round, 15)
+        : at(d, Math.min(quarter, dayLength - 15))
     if (free(t)) return t
   }
   return (
@@ -520,10 +551,10 @@ function Week({
           </div>
         ))}
       </div>
-      <div className="week-body" style={{ height: 24 * hourHeight }}>
+      <div className="week-body">
         <div className="hours" aria-hidden>
           {Array.from({ length: 23 }, (_, i) => (
-            <small key={i} style={{ top: (i + 1) * hourHeight }}>
+            <small key={i} style={{ top: down((i + 1) * 60) }}>
               {new Date(2026, 0, 1, i + 1).toLocaleTimeString(undefined, {
                 hour: 'numeric',
               })}
@@ -563,25 +594,29 @@ function Week({
               }}
             >
               {sameDay(now, d) && (
-                <i className="now-line" style={{ top: top(now) }} aria-hidden />
+                <i
+                  className="now-line"
+                  style={{ top: down(top(now)) }}
+                  aria-hidden
+                />
               )}
               {aiming && (
                 <span
                   className={dragged ? 'aim dropping' : 'aim'}
-                  style={{ top: dragged ? place(aim) : top(aim) }}
+                  style={{ top: down(dragged ? place(aim) : top(aim)) }}
                   aria-hidden
                 >
                   <Plus />
                   {time(aim)}
                 </span>
               )}
-              {lanes(on(d), eventHeight, (s) => place(s.due)).map(
+              {lanes(on(d), tall, (s) => place(s.due)).map(
                 ({ slot, lane, of, hidden }) => (
                   <div
                     key={slot.key}
                     className="event"
                     style={{
-                      top: place(slot.due),
+                      top: down(place(slot.due)),
                       left: `${(100 * lane) / of}%`,
                       width: `${100 / of}%`,
                     }}
@@ -590,9 +625,10 @@ function Week({
                       <button
                         type="button"
                         className="chip more"
+                        aria-label={hidden + ' more'}
                         onClick={() => list(d)}
                       >
-                        {hidden} more
+                        {hidden} <em>more</em>
                       </button>
                     ) : (
                       <Chip slot={slot} open={open} drag={drag} busy={busy} />
@@ -609,12 +645,14 @@ function Week({
 }
 function top(t: number) {
   const d = new Date(t)
-  return (d.getHours() + d.getMinutes() / 60) * hourHeight
+  return d.getHours() * 60 + d.getMinutes()
 }
 // The last posts of a day still show in full.
-const place = (t: number) => Math.min(top(t), 24 * hourHeight - eventHeight)
-const height = (e: MouseEvent, day: Element) =>
-  e.clientY - day.getBoundingClientRect().top
+const place = (t: number) => Math.min(top(t), dayLength - tall)
+function under(e: MouseEvent, day: Element) {
+  const box = day.getBoundingClientRect()
+  return ((e.clientY - box.top) / box.height) * dayLength
+}
 // Whether a drag left this day, and not just for something inside it.
 const left = (e: DragEvent) =>
   !(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)
@@ -750,6 +788,7 @@ function Agenda({ shown, now, busy, on, open, pick }: View) {
           <div>
             <b aria-current={sameDay(now, d) ? 'date' : undefined}>
               {d.toLocaleDateString(undefined, {
+                calendar,
                 weekday: 'short',
                 month: 'short',
                 day: 'numeric',

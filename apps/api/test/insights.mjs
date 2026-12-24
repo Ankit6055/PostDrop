@@ -169,11 +169,12 @@ test('Instagram: 90 days are three windows, and reach is never added up', async 
 })
 test('a period that is partly missing has no total', async (t) => {
   const w = await world(t, (u) =>
-    u.searchParams.get('metric')?.startsWith('views,') && asked([u], 'views')[0][0] === '2026-10-25'
+    /^(views,|follows)/.test(u.searchParams.get('metric')) && asked([u], '')[0][0] === '2026-10-25'
       ? Response.json({ data: [] })
       : instagram(u),
   )
-  assert.equal((await w.get('ig?days=90')).body.totals.views.now, null)
+  const { totals } = (await w.get('ig?days=90')).body
+  assert.deepEqual([totals.views, totals.gained, totals.lost].map((x) => x.now), [null, null, null])
 })
 test('a small account without an audience still gets its numbers', async (t) => {
   const w = await world(t, (u) =>
@@ -197,8 +198,13 @@ test('Instagram posts: 40 at most, each with its own numbers or none', async (t)
     timestamp: new Date(Date.now() - 2 * day).toISOString().replace(/\.\d+Z/, '+0000'),
     like_count: 7,
   }))
-  const w = await world(t, (u) => {
+  let open = 0,
+    peak = 0
+  const w = await world(t, async (u) => {
     if (u.pathname.endsWith('/media')) return Response.json({ data: media })
+    peak = Math.max(peak, ++open)
+    await new Promise(setImmediate)
+    open--
     const reel = u.pathname.includes('/m1/')
     assert.equal(u.search.includes('ig_reels_avg_watch_time'), reel)
     if (u.pathname.includes('/m4/'))
@@ -214,6 +220,8 @@ test('Instagram posts: 40 at most, each with its own numbers or none', async (t)
   assert.equal(posts.length, 40)
   assert.equal(more, true)
   assert.equal(w.calls.length, 41)
+  // Workers have six connections, and the time of a call that waits runs.
+  assert.equal(peak, 6)
   assert.equal(posts[0].title, '')
   assert.equal(posts[1].title.length, 300)
   assert.equal(posts[1].stats.watched, 8.2)
@@ -237,6 +245,9 @@ test('an outage never looks like missing numbers', async (t) => {
   const good = (await w.get('ig')).body
   const outages = {
     'an error': () => new Response('', { status: 500 }),
+    'a passing error': () => Response.json({ error: { code: -1 } }, { status: 400 }),
+    'a transient error': () => Response.json({ error: { code: 100, is_transient: true } }, { status: 400 }),
+    'a slow answer': () => new Response('', { status: 408 }),
     'no connection': () => {
       throw TypeError('fetch failed')
     },
@@ -266,6 +277,13 @@ test('an outage never looks like missing numbers', async (t) => {
     await w.get('ig/posts')
     assert.equal(w.calls.filter((u) => broken.test(u.href)).length, times, name)
   }
+  // One post is enough to run into a limit, which asking again makes worse.
+  w.calls.length = 0
+  how = () => Response.json({ error: { code: 4 } }, { status: 400 })
+  assert.equal((await w.get('ig/posts')).body.code, 'busy')
+  how = () => Response.json({ error: { code: 190 } }, { status: 400 })
+  assert.equal((await w.get('ig/posts')).body.code, 'reconnect')
+  assert.equal(w.calls.filter((u) => broken.test(u.href)).length, 2)
   let once = 0
   how = () => (once++ ? Response.json({ data: [{ name: 'views', values: [{ value: 3 }] }] }) : outages['an error']())
   assert.deepEqual((await w.get('ig/posts')).body.posts.map((p) => p.stats.views), [80, 3])
@@ -392,6 +410,16 @@ test('reading statistics never undoes a reconnection', async (t) => {
   w.db.prepare("UPDATE connected_accounts SET secret=?,expires=0 WHERE id='yt'").run(old)
   await access(w.env, account)
   assert.equal(now().expires, Date.now() + 3600000)
+})
+test('one creator can’t use up the platform’s limit', async (t) => {
+  const w = await world(t, youtube)
+  const keys = []
+  w.env.LIMITER = { limit: async ({ key }) => ({ success: keys.push(key) < 2 }) }
+  assert.equal((await w.get('yt')).status, 200)
+  assert.equal((await w.get('yt/posts')).body.code, 'busy')
+  assert.deepEqual(keys, ['insights u', 'insights u'])
+  // What is kept needs no permission.
+  assert.equal((await w.get('yt')).body.problem, undefined)
 })
 test('refusals say what to do, and none of them blocks publishing', async (t) => {
   let answer
