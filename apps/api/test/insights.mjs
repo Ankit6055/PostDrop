@@ -3,14 +3,8 @@ import assert from 'node:assert/strict'
 import { Hono } from 'hono'
 import { database } from './d1.mjs'
 import { seal } from '../src/accounts.ts'
-import {
-  dayOf,
-  daysIn,
-  insightRoutes,
-  midnight,
-  shift,
-  spans,
-} from '../src/insights.ts'
+import { insightRoutes } from '../src/insights.ts'
+import { dayOf, daysIn, midnight, shift, spans } from '../src/statistics.ts'
 import { retain } from '../src/retention.ts'
 
 const day = 86400000

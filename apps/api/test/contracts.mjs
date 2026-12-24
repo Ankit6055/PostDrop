@@ -2,11 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   contentFor,
-  crowded,
   proxyUpload,
   signed,
-  tagLength,
 } from '../src/media.ts'
+import { crowded, tagLength } from '../src/text.ts'
 import { access, exchange, seal, unseal } from '../src/accounts.ts'
 import { advance } from '../src/providers.ts'
 

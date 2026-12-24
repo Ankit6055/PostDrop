@@ -48,10 +48,16 @@ const click = async (name) =>
   p.getByRole('button', { name, exact: true }).click()
 // Sidebar links also name their badge, as in "Drafts, 1 saved".
 const visit = async (view) => {
-  await p
-    .getByRole('navigation', { name: 'Studio' })
-    .getByRole('link', { name: new RegExp('^' + view + '(,|$)') })
-    .click()
+  const follow = (nav, view) =>
+    p
+      .getByRole('navigation', { name: nav })
+      .getByRole('link', { name: new RegExp('^' + view + '(,|$)') })
+      .click()
+  // On phones, the lists of posts sit together under Calendar.
+  if (p.viewportSize().width <= 740 && ['Scheduled', 'History'].includes(view)) {
+    await follow('Studio', 'Calendar')
+    await follow('Calendar and lists', view)
+  } else await follow('Studio', view)
   await p.waitForFunction((v) => document.title === v + ' • PostDrop', view)
 }
 // The profile button at the foot of the sidebar opens a menu.
@@ -62,6 +68,13 @@ const fromProfile = async (name) => {
     .locator('.profile-menu')
     .getByText(name, { exact: true })
     .click()
+}
+// The page notices a new width a moment after it's resized.
+const resize = async (size) => {
+  await p.setViewportSize(size)
+  await p.evaluate(async () => {
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
+  })
 }
 const overflow = () =>
   p.evaluate(() => document.body.scrollWidth - innerWidth)
@@ -119,7 +132,7 @@ const shortcut =
 const checkThemes = async () => {
   const size = p.viewportSize()
   for (const width of [1200, 768, 375]) {
-    await p.setViewportSize({ width, height: 800 })
+    await resize({ width, height: 800 })
     const boxes = () =>
       p.evaluate(() =>
         [...document.querySelectorAll('.studio *')].map(
@@ -140,7 +153,7 @@ const checkThemes = async () => {
     assert.deepEqual(await boxes(), before, 'Themes differ at ' + width + 'px')
     await p.keyboard.press(shortcut)
   }
-  await p.setViewportSize(size)
+  await resize(size)
 }
 const checkProfile = async () => {
   const menu = p.locator('.profile-menu')
@@ -150,7 +163,7 @@ const checkProfile = async () => {
     p.screenshot({ path: process.env.SCREENSHOT_PROFILE + name + '.png' })
   // It sits at the bottom, and its menu opens inside the window at any width.
   for (const width of [1200, 800, 375]) {
-    await p.setViewportSize({ width, height: 800 })
+    await resize({ width, height: 800 })
     const button = await profile().boundingBox()
     if (width > 740) assert.ok(button.y + button.height > 780)
     await profile().click()
@@ -167,7 +180,7 @@ const checkProfile = async () => {
     await p.keyboard.press('Escape')
     await menu.waitFor({ state: 'hidden' })
   }
-  await p.setViewportSize({ width: 1200, height: 930 })
+  await resize({ width: 1200, height: 930 })
   await profile().click()
   await click('Theme')
   await click('Light')
@@ -222,12 +235,12 @@ const checkProfile = async () => {
 // Content fills the panel or sits in its middle, in line with the header.
 const checkGutters = async () => {
   const size = p.viewportSize()
-  for (const view of ['Create', 'Scheduled', 'Drafts', 'History', 'Accounts', 'Your account']) {
+  for (const view of ['Create', 'Calendar', 'Scheduled', 'Drafts', 'History', 'Analytics', 'Accounts', 'Your account']) {
     if (view === 'Your account') await fromProfile(view)
     else await visit(view)
     await p.locator('.view > section:not([hidden]) > :not(.head)').first().waitFor()
     for (const width of [2560, 1920, 1512, 1280, 961, 800, 741, 740, 375, 320]) {
-      await p.setViewportSize({ width, height: 900 })
+      await resize({ width, height: 900 })
       const { panel, title, items } = await p.evaluate(() => {
         const section = document.querySelector('.view > section:not([hidden])')
         const box = (el) => el.getBoundingClientRect().toJSON()
@@ -252,7 +265,7 @@ const checkGutters = async () => {
       if (process.env.SCREENSHOT_GUTTERS && [1512, 1920, 2560].includes(width))
         await p.screenshot({ path: `${process.env.SCREENSHOT_GUTTERS}${view}-${width}.png` })
     }
-    await p.setViewportSize(size)
+    await resize(size)
   }
   await visit('Create')
 }

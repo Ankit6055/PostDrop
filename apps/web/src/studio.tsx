@@ -1,10 +1,12 @@
-import { CloudUpload, FileVideo, Plus, X } from 'lucide-react'
+import { CalendarClock, CloudUpload, FileVideo, Plus, X } from 'lucide-react'
 import '@fontsource-variable/inter'
 import { Posts } from './dashboard'
 import { AccountPage, type SignOut, type User } from './account'
-import { go, Sidebar, toTop, useView } from './sidebar'
+import { go, Planning, Sidebar, toTop, useView } from './sidebar'
+import { Calendar } from './calendar'
+import { Analytics } from './analytics'
 import { Profile } from './profile'
-import { Empty, Head } from './page'
+import { Empty, Head, when } from './page'
 import { DraftRow } from './drafts'
 import { isActive, Publishing, startsSoon, type Job } from './delivery'
 import {
@@ -52,7 +54,12 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const [accounts, update] = useState<Accounts>()
   const refresh = async () => update(await api('/accounts'))
   const [jobs, setJobs] = useState<Job[]>([])
-  const reload = async () => setJobs(await api('/jobs'))
+  // Until the first answer, no posts isn't the same as none.
+  const [loaded, arrive] = useState(false)
+  const reload = async () => {
+    setJobs(await api('/jobs'))
+    arrive(true)
+  }
   // Follow posts closely while one is moving, and not at all in a hidden tab.
   const moving = jobs.some(startsSoon)
   const unreachable = useRef(false)
@@ -99,6 +106,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   })
   const [video, setVideo] = useState(restored?.video ?? null),
     [extra, setExtra] = useState(restored?.extra ?? null)
+  // The time picked in the calendar for the post in the composer.
+  const [slot, plan] = useState<number>()
   const [kept, keep] = useState(() => restored?.kept ?? content(empty))
   const [busy, lock] = useState(false),
     [message, show] = useState({ text: '', error: false }),
@@ -163,11 +172,27 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       act: () => run(fn),
     })
   }
-  function reopen(key: string) {
+  function reopen(key: string, time?: number) {
+    const show = () => {
+      plan(time)
+      go('create')
+    }
     // It's already open, along with its unsaved changes.
-    if (key === id && unsaved) return go('create')
+    if (key === id && unsaved) return show()
     replace(async () => {
       await open(key)
+      show()
+    })
+  }
+  function compose(time?: number) {
+    // Keeps what is being worked on, rather than starting over.
+    if (busy || unsaved) {
+      if (time) plan(time)
+      return go('create')
+    }
+    run(async () => {
+      await open()
+      plan(time)
       go('create')
     })
   }
@@ -315,35 +340,33 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     !!accounts &&
     (accounts.pending.length > 0 ||
       accounts.accounts.some((a) => expired(a) || ending(a)))
+  const badges = {
+    create: uploading && {
+      text: progress + '%',
+      label: progress + '% uploaded',
+    },
+    scheduled: upcoming && {
+      text: String(upcoming),
+      label: upcoming + ' in progress or scheduled',
+    },
+    drafts: posts.length && {
+      text: String(posts.length),
+      label: posts.length + ' saved',
+    },
+    history: unresolved && {
+      text: String(unresolved),
+      label: unresolved + ' to review',
+      alert: true,
+    },
+    connections: accountAlert && {
+      text: '!',
+      label: 'needs your attention',
+      alert: true,
+    },
+  }
   return (
     <div className="studio">
-      <Sidebar
-        view={view}
-        badges={{
-          create: uploading && {
-            text: progress + '%',
-            label: progress + '% uploaded',
-          },
-          scheduled: upcoming && {
-            text: String(upcoming),
-            label: upcoming + ' in progress or scheduled',
-          },
-          drafts: posts.length && {
-            text: String(posts.length),
-            label: posts.length + ' saved',
-          },
-          history: unresolved && {
-            text: String(unresolved),
-            label: unresolved + ' to review',
-            alert: true,
-          },
-          connections: accountAlert && {
-            text: '!',
-            label: 'needs your attention',
-            alert: true,
-          },
-        }}
-      >
+      <Sidebar view={view} badges={badges}>
         <Profile
           user={user}
           current={view === 'account'}
@@ -353,6 +376,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         />
       </Sidebar>
       <div className="view">
+        <Planning view={view} badges={badges} />
         <section hidden={view !== 'create'}>
           <Head
             title={posts.some((p) => p.id === id) ? 'Edit draft' : 'Create'}
@@ -373,6 +397,24 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               Save draft
             </button>
           </Head>
+          {slot && (
+            <p className="planned">
+              <CalendarClock />
+              <span>
+                Planned for <b>{when(slot)}</b>.{' '}
+                {slot > Date.now()
+                  ? 'Choose Schedule below when it’s ready.'
+                  : 'That time has passed.'}
+              </span>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => plan(undefined)}
+              >
+                Remove time
+              </button>
+            </p>
+          )}
           <div className="composer">
             {/* The preview stays usable while a video uploads. */}
             <fieldset className="editor" disabled={busy}>
@@ -491,41 +533,68 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 <small>Select the same file to resume an upload.</small>
               )}
             </aside>
-            {accounts && video && (
-              <fieldset className="publishing" disabled={busy}>
-                <Publishing
-                  key={id}
-                  post={id}
-                  snapshot={{
-                    ...settled,
-                    original: video.id,
-                    alternate: extra?.id ?? null,
-                  }}
-                  accounts={accounts.accounts}
-                  jobs={jobs.filter((j) => j.post === id)}
-                  problems={{
-                    instagram: (extra || video).instagram,
-                    youtube: video.youtube,
-                  }}
-                  demo={accounts.mode === 'demo'}
-                  unsaved={unsaved}
-                  submit={(fn, skipSave) =>
-                    run(async () => {
-                      if (!skipSave) await save()
-                      let done
-                      try {
-                        done = await fn()
-                      } finally {
-                        await reload()
-                      }
-                      say(done)
-                    })
-                  }
-                />
-              </fieldset>
-            )}
           </div>
+          {accounts && video && (
+            <fieldset className="publishing" disabled={busy}>
+              <Publishing
+                key={id}
+                post={id}
+                snapshot={{
+                  ...settled,
+                  original: video.id,
+                  alternate: extra?.id ?? null,
+                }}
+                accounts={accounts.accounts}
+                jobs={jobs.filter((j) => j.post === id)}
+                problems={{
+                  instagram: (extra || video).instagram,
+                  youtube: video.youtube,
+                }}
+                demo={accounts.mode === 'demo'}
+                unsaved={unsaved}
+                slot={slot}
+                submit={(fn, skipSave) =>
+                  run(async () => {
+                    if (!skipSave) await save()
+                    let done
+                    try {
+                      done = await fn()
+                    } finally {
+                      await reload()
+                    }
+                    if (!skipSave) plan(undefined)
+                    say(done)
+                  })
+                }
+              />
+            </fieldset>
+          )}
         </section>
+        {view === 'calendar' && (
+          <Calendar
+            jobs={jobs}
+            loaded={loaded}
+            posts={posts}
+            accounts={accounts?.accounts}
+            busy={busy}
+            working={
+              unsaved ? d.title.trim() || video?.name || 'your post' : undefined
+            }
+            open={reopen}
+            create={compose}
+            act={(fn) =>
+              run(async () => {
+                let done
+                try {
+                  done = await fn()
+                } finally {
+                  await reload()
+                }
+                say(done)
+              })
+            }
+          />
+        )}
         {view === 'scheduled' && (
           <Posts
             key="scheduled"
@@ -577,6 +646,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             )}
           </section>
         )}
+        {view === 'analytics' && <Analytics data={accounts} plan={compose} />}
         {view === 'connections' && (
           <section>
             <Head title="Connected accounts" />

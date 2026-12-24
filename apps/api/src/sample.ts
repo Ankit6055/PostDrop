@@ -1,4 +1,3 @@
-import type { connections } from './db/schema'
 import {
   daysIn,
   midnight,
@@ -8,11 +7,11 @@ import {
   type Post,
   type Posts,
   type Span,
-} from './insights'
+} from './statistics'
 
 // Made-up statistics for the demo. The same account and day always give the
 // same numbers, so every period agrees with the others.
-type Account = Pick<typeof connections.$inferSelect, 'provider' | 'external'>
+type Account = { provider: string; external: string }
 function seed(text: string) {
   let h = 2166136261
   for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619)

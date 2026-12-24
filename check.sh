@@ -62,8 +62,10 @@ for group in test:unit test:publishing test:accounts; do
   pnpm run "$group" >"$D1_STATE/$group.log" 2>&1 &
   pids="$pids $!"
 done
-pnpm run test:worst &
-pids="$pids $!"
+for group in test:worst test:planning; do
+  pnpm run "$group" &
+  pids="$pids $!"
+done
 pnpm run test:web || failed=1
 for pid in $pids; do wait "$pid" || failed=1; done
 for log in "$D1_STATE"/test:*.log; do

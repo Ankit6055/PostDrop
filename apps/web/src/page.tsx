@@ -1,5 +1,19 @@
 import type { LucideIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
+
+const below = (width: string) => {
+  const query = matchMedia(`(max-width: ${width})`)
+  const watch = (changed: () => void) => {
+    query.addEventListener('change', changed)
+    return () => query.removeEventListener('change', changed)
+  }
+  return () => useSyncExternalStore(watch, () => query.matches)
+}
+// Where the sidebar becomes a tab bar.
+export const usePhone = below('740px')
+// Where a wide table no longer fits next to the sidebar. Larger text, as set in
+// the browser, needs more room.
+export const useNarrow = below('68.75em')
 
 export const when = (time: number) =>
   new Date(time).toLocaleString(undefined, {
@@ -31,10 +45,12 @@ export function Head({
 export function Empty({
   icon: Icon,
   title,
+  action = { href: '#create', label: 'Create a post' },
   children,
 }: {
   icon: LucideIcon
   title: string
+  action?: { href: string; label: string }
   children: ReactNode
 }) {
   return (
@@ -42,9 +58,36 @@ export function Empty({
       <Icon />
       <h2>{title}</h2>
       <p>{children}</p>
-      <a className="secondary" href="#create">
-        Create a post
+      <a className="secondary" href={action.href}>
+        {action.label}
       </a>
+    </div>
+  )
+}
+// A few choices, all in view.
+export function Segments({
+  label,
+  choices,
+  value,
+  choose,
+}: {
+  label: string
+  choices: Record<string, string>
+  value: string
+  choose: (key: string) => void
+}) {
+  return (
+    <div className="segments" role="group" aria-label={label}>
+      {Object.entries(choices).map(([key, name]) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={value === key}
+          onClick={() => choose(key)}
+        >
+          {name}
+        </button>
+      ))}
     </div>
   )
 }

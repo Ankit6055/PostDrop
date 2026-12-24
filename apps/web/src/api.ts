@@ -49,7 +49,7 @@ export async function api(
   if (!res.ok || data === null)
     throw Object.assign(
       Error(data?.error || 'PostDrop is unavailable. Try again shortly.'),
-      { status: res.status },
+      { status: res.status, code: data?.code },
     )
   return data
 }

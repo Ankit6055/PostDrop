@@ -11,7 +11,11 @@ const server = await createServer({
 await server.listen()
 const b = await chromium.launch({ channel: 'chrome' })
 const problems = []
-async function sweep(state, large = false) {
+const views = [
+  ['create', 'calendar', 'month', 'scheduled', 'drafts'],
+  ['history', 'analytics', 'statistics', 'connections', 'account'],
+]
+async function sweep(views, state, large = false) {
   const p = await b.newPage()
   p.setDefaultTimeout(6000)
   p.on('pageerror', (e) => problems.push(`${state}: ${e.message}`))
@@ -19,9 +23,21 @@ async function sweep(state, large = false) {
   await p.route('**/api/media/**', (route) => route.fulfill({ status: 404 }))
   const open = (view) =>
     p.goto(`http://localhost:5199/?data=${state}#${view}`)
-  for (const view of ['create', 'scheduled', 'drafts', 'history', 'connections', 'account']) {
-    await open(view)
+  for (const view of views) {
+    // A calendar month and one account's statistics are screens of their own.
+    await open({ month: 'calendar', statistics: 'analytics' }[view] ?? view)
     await p.locator('.studio').waitFor()
+    if (view === 'month')
+      await p.getByRole('button', { name: 'Month', exact: true }).click()
+    // Numbers arrive a moment after the page does.
+    if (view === 'analytics' && !['empty', 'one'].includes(state))
+      await p.locator('.channel-row dl').first().waitFor()
+    if (view === 'statistics' && state !== 'empty') {
+      if (state !== 'one')
+        await p.getByLabel('Account', { exact: true }).selectOption({ index: 1 })
+      await p.locator('.chart svg').waitFor()
+      await p.locator('.about').first().waitFor()
+    }
     if (view === 'create' && state !== 'empty') {
       await open('drafts')
       await p.locator('.row').first().click()
@@ -32,7 +48,9 @@ async function sweep(state, large = false) {
     // Doubled text on the narrowest phones isn't a real combination.
     for (const width of [2560, 1280, 961, 800, 741, 740, 375, ...(large ? [] : [320])]) {
       await p.setViewportSize({ width, height: 900 })
-      const found = await p.evaluate(() => {
+      const found = await p.evaluate(async (large) => {
+        // Some screens change shape once the page knows its new width.
+        for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
         const found = new Set()
         const panel = document.querySelector('.view')
         if (
@@ -42,6 +60,8 @@ async function sweep(state, large = false) {
           found.add('the page scrolls sideways')
         for (const el of document.querySelectorAll('.studio *')) {
           if (!el.checkVisibility() || el.closest('svg, .screen')) continue
+          // Doubled text makes the table of posts scroll by itself.
+          if (large && el.closest('.posts table')) continue
           const name = `<${el.localName} class="${el.className}"> ${el.textContent.slice(0, 30)}`
           const box = el.getBoundingClientRect()
           if (box.right > innerWidth + 1 || box.left < -1)
@@ -55,7 +75,7 @@ async function sweep(state, large = false) {
             found.add('one letter per line: ' + name)
         }
         return [...found]
-      })
+      }, large)
       for (const x of found)
         problems.push(`${state}${large ? ', large text' : ''}, ${view} at ${width}px: ${x}`)
     }
@@ -64,7 +84,9 @@ async function sweep(state, large = false) {
 }
 async function outside(path) {
   const p = await b.newPage()
-  await p.route('**/api/**', (route) => route.fulfill({ json: null }))
+  await p.route('http://localhost:5199/api/**', (route) =>
+    route.fulfill({ json: null }),
+  )
   await p.goto('http://localhost:5199' + path)
   await p.locator('h1').waitFor()
   for (const size of ['16px', '32px']) {
@@ -84,8 +106,10 @@ try {
   await Promise.all([
     outside('/'),
     outside('/sign-in'),
-    ...['demo', 'worst', 'empty', 'one'].map((state) => sweep(state)),
-    sweep('worst', true),
+    ...views.flatMap((list) => [
+      ...['demo', 'worst', 'empty', 'one'].map((state) => sweep(list, state)),
+      sweep(list, 'worst', true),
+    ]),
   ])
   assert.deepEqual(problems, [])
   console.log('Worst-case data fits on every screen')

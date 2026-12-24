@@ -13,6 +13,8 @@ export type Account = {
   external: string
   expires: number
   problem?: string
+  // Whether its statistics may be read.
+  insights?: boolean
 }
 type Pending = Omit<Account, 'expires'> & {
   // The connected account this consent was meant to renew.
@@ -32,6 +34,16 @@ export const ending = (a: Account) =>
   a.provider === 'instagram' &&
   !expired(a) &&
   a.expires < Date.now() + 7 * 86400000
+
+export async function reconnect(a: Account) {
+  const { url } = await api('/connect/' + a.provider, { account: a.id })
+  // Unsaved work is kept for when the browser returns.
+  release()
+  if (url) return location.assign(url)
+  // The demo has nowhere to go. Its new permission waits with the accounts.
+  location.hash = 'connections'
+  location.reload()
+}
 
 const problems: Record<string, string> = {
   denied: 'The connection was canceled. No account was added.',
@@ -179,6 +191,11 @@ export function Connections({
                     {expired(a) && (
                       <small className="error">
                         Permission expired. Reconnect to keep posting.
+                      </small>
+                    )}
+                    {!expired(a) && a.insights === false && (
+                      <small>
+                        Reconnect and allow statistics to see its analytics.
                       </small>
                     )}
                   </span>
