@@ -403,7 +403,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         // count as well, but aren't seen here, so the place has to match too.
         const { layer, x, y } = last.current
         const now = (e.target as Element).closest('dialog')
-        const near = Math.hypot(e.clientX - x, e.clientY - y) < 8
+        // Two taps of a finger can be 20 pixels apart.
+        const near = Math.hypot(e.clientX - x, e.clientY - y) < 24
         if (e.detail > 1 && near && now !== layer) {
           e.preventDefault()
           e.stopPropagation()
