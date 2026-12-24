@@ -1,5 +1,10 @@
 import type { Account, Platform } from './accounts'
 
+// A still image, and the moment it shows if it was taken from a video.
+export type Cover = {
+  id: string
+  frame: { video: string; at: number } | null
+}
 export type Reel = {
   // Shown to people who don't follow the account first, or not.
   trial: '' | 'manual' | 'auto'
@@ -10,6 +15,9 @@ export type Reel = {
 export type Short = { tags: string[]; ai: boolean }
 export type Text = {
   caption: string
+  // Instagram's still image, and YouTube's. Drafts from before have neither.
+  cover?: Cover | null
+  thumbnail?: Cover | null
   title: string
   description: string
   privacy: string
@@ -36,6 +44,8 @@ export const empty: Draft = {
   instagram: true,
   youtube: true,
   caption: '',
+  cover: null,
+  thumbnail: null,
   title: '',
   description: '',
   privacy: '',
@@ -47,20 +57,27 @@ export const platformName = { instagram: 'Instagram', youtube: 'YouTube' }
 
 export const sharedText = (d: Text, p: Platform): Partial<Text> =>
   p === 'instagram'
-    ? { caption: d.caption, reel: d.reel }
+    ? { caption: d.caption, cover: d.cover, reel: d.reel }
     : {
         title: d.title,
         description: d.description,
         privacy: d.privacy,
         audience: d.audience,
+        thumbnail: d.thumbnail,
         short: d.short,
       }
-// Text of its own comes with options of its own, as in the API's contentFor.
+// Text of its own comes with an image and options of its own, even if it has
+// none, as in the API's contentFor.
+const bare = {
+  cover: undefined,
+  thumbnail: undefined,
+  reel: undefined,
+  short: undefined,
+}
 export const textFor = <T extends Text>(
   d: T,
   custom?: Partial<Text> | null,
-): T =>
-  custom ? { ...d, reel: undefined, short: undefined, ...custom } : d
+): T => (custom ? { ...d, ...bare, ...custom } : d)
 
 // The channels a draft posts to. An only account needs no choosing, unless the
 // draft was meant for another one that is no longer connected.
@@ -87,3 +104,28 @@ export const settle = (d: Draft, accounts?: Account[]): Draft =>
         ),
       }
     : d
+// The text in a platform's card. When all its accounts have their own, the
+// shared one isn't shown, so what it still holds shouldn't turn up elsewhere.
+export function shownText(d: Draft, p: Platform, accounts: Account[]) {
+  const live = channelsFor(d, p, accounts).filter((c) =>
+    accounts.some((a) => a.id === c.id),
+  )
+  return (live.every((c) => c.custom) && live[0]?.custom) || d
+}
+// Drops frames of videos the draft no longer uses. Uploaded images stay.
+export function currentFrames(d: Draft, videos: (string | undefined)[]): Draft {
+  const stale = (c?: Cover | null) =>
+    !!c?.frame && !videos.includes(c.frame.video)
+  const clean = <T extends Partial<Text>>(t: T): T => ({
+    ...t,
+    ...(stale(t.cover) && { cover: null }),
+    ...(stale(t.thumbnail) && { thumbnail: null }),
+  })
+  return {
+    ...clean(d),
+    channels: d.channels.map((c) => ({
+      ...c,
+      custom: c.custom && clean(c.custom),
+    })),
+  }
+}

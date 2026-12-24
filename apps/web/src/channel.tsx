@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react'
 import { PlatformIcon } from './brand'
+import { CoverField, coverOf, coverText, type Footage } from './cover'
 import { capitalize } from './page'
 import { expired, type Account, type Platform } from './accounts'
 import { CaptionCount, ReelOptions, ShortOptions } from './options'
@@ -7,20 +8,38 @@ import {
   channelsFor,
   platformName,
   sharedText,
+  shownText,
   type Channel,
+  type Cover,
   type Draft,
   type Text,
 } from './draft'
 
+type Stills = {
+  // The other platform's image, to use here too.
+  other?: Cover | null
+  footage?: Footage
+  run: (fn: () => Promise<void>) => void
+}
 function Fields({
   p,
   value,
   edit,
+  stills,
 }: {
   p: Platform
   value: Partial<Text>
   edit: (next: Partial<Text>) => void
+  stills: Stills
 }) {
+  const still = (
+    <CoverField
+      p={p}
+      value={coverOf(p, value)}
+      change={(next) => edit(coverText(p, next))}
+      {...stills}
+    />
+  )
   if (p === 'instagram')
     return (
       <>
@@ -36,6 +55,7 @@ function Fields({
           />
         </label>
         <CaptionCount text={value.caption ?? ''} />
+        {still}
         <ReelOptions value={value} edit={edit} />
       </>
     )
@@ -89,6 +109,7 @@ function Fields({
           </select>
         </label>
       </div>
+      {still}
       <ShortOptions value={value} edit={edit} />
     </>
   )
@@ -102,6 +123,8 @@ export function ChannelCard({
   edit,
   accounts,
   problem,
+  footage,
+  run,
   children,
 }: {
   p: Platform
@@ -110,10 +133,19 @@ export function ChannelCard({
   edit: (next: Partial<Draft>, id?: string) => void
   accounts: Account[]
   problem?: string
+  footage?: Footage
+  // Runs a step that locks the composer and shows its problems.
+  run: Stills['run']
   children?: ReactNode
 }) {
   // Brings text back when a channel is unticked or shared by mistake.
   const remembered = useRef<Record<string, Channel['custom']>>({})
+  const other = p === 'instagram' ? 'youtube' : 'instagram'
+  const stills = {
+    other: d[other] ? coverOf(other, shownText(d, other, accounts)) : null,
+    footage,
+    run,
+  }
   const mine = accounts.filter((a) => a.provider === p)
   const picked = channelsFor(d, p, accounts)
   const lost = picked.filter((c) => !mine.some((a) => a.id === c.id))
@@ -249,6 +281,7 @@ export function ChannelCard({
                       >
                         <Fields
                           p={p}
+                          stills={stills}
                           value={c.custom}
                           edit={(next) =>
                             customize(a.id, { ...c.custom, ...next })
@@ -288,6 +321,7 @@ export function ChannelCard({
           {!allCustom && (
             <Fields
               p={p}
+              stills={stills}
               value={d}
               edit={(next) => edit(next, live.find((c) => !c.custom)?.id)}
             />

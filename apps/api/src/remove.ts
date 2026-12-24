@@ -34,7 +34,7 @@ export async function removeUser(e: CloudflareBindings, owner: string) {
   for (let i = 0; i < rows.length; i += 1000)
     await e.MEDIA.delete(rows.slice(i, i + 1000).map((a) => a.id))
   for (const a of rows)
-    if (!['ready', 'invalid'].includes(a.status))
+    if (a.upload && !['ready', 'invalid'].includes(a.status))
       // The bucket drops unfinished uploads after 7 days if this fails.
       await e.MEDIA.resumeMultipartUpload(a.id, a.upload)
         .abort()

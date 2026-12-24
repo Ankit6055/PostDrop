@@ -4,6 +4,10 @@ import { report } from './shared'
 export const reserve = `UPDATE media_assets SET status='removing' WHERE id IN (
  SELECT a.id FROM media_assets a WHERE a.updated<? AND a.status!='removed'
  AND NOT EXISTS(SELECT 1 FROM posts WHERE deleted IS NULL AND (original=a.id OR alternate=a.id))
+ AND NOT (a.fingerprint LIKE 'image:%' AND (
+ EXISTS(SELECT 1 FROM posts p WHERE p.owner=a.owner AND p.deleted IS NULL AND instr(p.draft,a.id))
+ OR EXISTS(SELECT 1 FROM publish_jobs j JOIN posts p ON p.id=j.post WHERE j.owner=a.owner AND p.deleted IS NULL AND j.status NOT IN ('published','canceled')
+ AND a.id IN (json_extract(j.metadata,'$.cover.id'),json_extract(j.metadata,'$.thumbnail.id')))))
  AND NOT EXISTS(SELECT 1 FROM publish_jobs j JOIN posts p ON p.id=j.post WHERE j.asset=a.id AND p.deleted IS NULL AND j.status NOT IN ('published','canceled'))
  ORDER BY a.updated LIMIT 10) RETURNING id,upload`
 export async function cleanup(e: CloudflareBindings) {
@@ -22,7 +26,7 @@ export async function sweep(e: CloudflareBindings) {
       if (await e.MEDIA.head(id)) await e.MEDIA.delete(id)
       // An upload that can't be aborted has expired, or the bucket drops it
       // after 7 days.
-      else
+      else if (upload)
         await e.MEDIA.resumeMultipartUpload(id, upload)
           .abort()
           .catch((error) => report('abort', error, { asset: id }))

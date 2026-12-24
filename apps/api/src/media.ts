@@ -10,6 +10,17 @@ import type { assets } from './db/schema'
 
 export const chunk = 16 * 1024 * 1024
 export type Asset = typeof assets.$inferSelect
+// A cover is stored as an image. One taken from a video remembers its frame.
+const image = z
+  .object({
+    id: z.uuid(),
+    frame: z
+      .object({ video: z.uuid(), at: z.number().nonnegative() })
+      .nullable(),
+  })
+  .nullable()
+  // Drafts saved before covers existed have none.
+  .optional()
 // Drafts saved before these options existed have none, which means the defaults.
 const reelOptions = z
   .object({
@@ -27,12 +38,17 @@ const shortOptions = z
     ai: z.boolean(),
   })
   .optional()
-const reel = z.object({ caption: z.string().max(2200), reel: reelOptions })
+const reel = z.object({
+  caption: z.string().max(2200),
+  cover: image,
+  reel: reelOptions,
+})
 const short = z.object({
   title: z.string().max(100),
   description: z.string().max(5000),
   privacy: z.enum(['', 'private', 'public', 'unlisted']),
   audience: z.enum(['', 'kids', 'general']),
+  thumbnail: image,
   short: shortOptions,
 })
 // A channel without its own text uses the text shared by its platform.
@@ -67,18 +83,57 @@ export const draft = z
   .refine((d) => d.instagram || d.youtube)
 export type Draft = z.infer<typeof draft>
 export type Content = Omit<Draft, 'channels'>
+const bare = {
+  cover: undefined,
+  thumbnail: undefined,
+  reel: undefined,
+  short: undefined,
+}
 // What one channel receives. Jobs freeze this when they are confirmed.
 export function contentFor(d: Draft, id?: string): Content {
   const { channels, ...shared } = d
   const custom = channels?.find((c) => c.id === id)?.custom
-  // Its own text comes with its own options, even if those are the defaults.
-  return custom
-    ? { ...shared, reel: undefined, short: undefined, ...custom }
-    : shared
+  // Its own text comes with its own image and options, even if it has none.
+  return custom ? { ...shared, ...bare, ...custom } : shared
 }
-const partSize = (a: Asset, part: number) =>
+// The image one platform gets, if the creator chose one.
+export const coverOf = (p: string, d: Pick<Content, 'cover' | 'thumbnail'>) =>
+  (p === 'instagram' ? d.cover : d.thumbnail)?.id ?? null
+export const isImage = (a: Pick<Asset, 'fingerprint'>) =>
+  a.fingerprint.startsWith('image:')
+// Every image a draft uses on a platform, once each.
+const imagesOf = (p: string, d: Draft) => [
+  ...new Set(
+    [d, ...d.channels.flatMap((c) => c.custom ?? [])].flatMap(
+      (t) => coverOf(p, t as Partial<Content>) ?? [],
+    ),
+  ),
+]
+// Counts which of these images an owner can use.
+const usable = `(SELECT count(*) FROM media_assets WHERE owner=? AND status='ready' AND fingerprint LIKE 'image:%' AND id IN (SELECT value FROM json_each(?)))`
+export async function checkImages(
+  env: CloudflareBindings,
+  owner: string,
+  p: string,
+  ids: string[],
+) {
+  if (!ids.length) return
+  const n = await env.DB.prepare(`SELECT ${usable} AS n`)
+    .bind(owner, JSON.stringify(ids))
+    .first<number>('n')
+  // Says which, since that platform may be unticked right now.
+  check(
+    n === ids.length,
+    `The ${p === 'instagram' ? 'Instagram cover' : 'YouTube thumbnail'} is no longer available. Choose it again.`,
+  )
+}
+const partSize = (a: Pick<Asset, 'size'>, part: number) =>
   Math.min(chunk, a.size - (part - 1) * chunk)
-export async function signed(env: CloudflareBindings, a: Asset, part?: number) {
+export async function signed(
+  env: CloudflareBindings,
+  a: Pick<Asset, 'id' | 'size' | 'upload'>,
+  part?: number,
+) {
   const {
     R2_ACCOUNT_ID: account,
     R2_ACCESS_KEY_ID: accessKeyId,
@@ -225,6 +280,48 @@ export const limits = (env: CloudflareBindings) =>
   mode(env) === 'demo' && env.BETTER_AUTH_URL.startsWith('https://')
     ? { file: 64 * mib, owner: 256 * mib, total: 1024 * mib }
     : { file: 4096 * mib, owner: 20480 * mib, total: 0 }
+// Reserves the declared bytes atomically across concurrent uploads.
+export async function hold(
+  env: CloudflareBindings,
+  a: Pick<
+    Asset,
+    'id' | 'owner' | 'name' | 'size' | 'upload' | 'fingerprint'
+  >,
+  refused?: () => Promise<unknown>,
+) {
+  const max = limits(env)
+  const inserted = await env.DB.prepare(
+    `INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status)
+ SELECT ?1,?2,?3,?4,?5,?6,?7,'uploading'
+ WHERE (SELECT coalesce(sum(size),0) FROM media_assets WHERE owner=?2 AND status!='removed')+?5<=?8
+ AND (?9=0 OR (SELECT coalesce(sum(size),0) FROM media_assets WHERE status!='removed')+?5<=?9)`,
+  )
+    .bind(
+      a.id,
+      a.owner,
+      Date.now(),
+      a.name,
+      a.size,
+      a.upload,
+      a.fingerprint,
+      max.owner,
+      max.total,
+    )
+    .run()
+  if (inserted.meta.changes) return
+  await refused?.()
+  const used = await env.DB.prepare(
+    "SELECT coalesce(sum(size),0) AS used FROM media_assets WHERE owner=? AND status!='removed'",
+  )
+    .bind(a.owner)
+    .first<number>('used')
+  check(
+    used! + a.size <= max.owner,
+    `This ${isImage(a) ? 'image' : 'video'} doesn’t fit in your ${size(max.owner)} of storage. Delete drafts you no longer need, then try again. Files not saved in a draft are removed after a day.`,
+    409,
+  )
+  check(false, 'Demo storage is full. Try again later.', 503)
+}
 export function mediaRoutes(app: Hono<AppEnv>) {
   app.post('/api/uploads', async (c) => {
     const body = await input(
@@ -258,41 +355,18 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       const upload = await c.env.MEDIA.createMultipartUpload(id, {
         httpMetadata: { contentType: 'video/mp4' },
       })
-      // Reserve the declared bytes atomically across concurrent uploads.
-      const inserted = await db
-        .prepare(
-          `INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status)
- SELECT ?1,?2,?3,?4,?5,?6,?7,'uploading'
- WHERE (SELECT coalesce(sum(size),0) FROM media_assets WHERE owner=?2 AND status!='removed')+?5<=?8
- AND (?9=0 OR (SELECT coalesce(sum(size),0) FROM media_assets WHERE status!='removed')+?5<=?9)`,
-        )
-        .bind(
+      await hold(
+        c.env,
+        {
           id,
           owner,
-          Date.now(),
-          body.name,
-          body.size,
-          upload.uploadId,
-          body.fingerprint,
-          max.owner,
-          max.total,
-        )
-        .run()
-      if (!inserted.meta.changes) {
-        await upload.abort().catch((e) => report('upload', e))
-        const used = await db
-          .prepare(
-            "SELECT coalesce(sum(size),0) AS used FROM media_assets WHERE owner=? AND status!='removed'",
-          )
-          .bind(owner)
-          .first<number>('used')
-        check(
-          used! + body.size <= max.owner,
-          `This video doesn’t fit in your ${size(max.owner)} of storage. Delete drafts you no longer need, then try again. Videos not saved in a draft are removed after a day.`,
-          409,
-        )
-        check(false, 'Demo storage is full. Try again later.', 503)
-      }
+          name: body.name,
+          size: body.size,
+          upload: upload.uploadId,
+          fingerprint: body.fingerprint,
+        },
+        () => upload.abort().catch((e) => report('upload', e)),
+      )
       a = await asset(c.env, owner, id)
     }
     return c.json({ id: a.id, chunk, parts: JSON.parse(a.parts) })
@@ -388,11 +462,12 @@ export function mediaRoutes(app: Hono<AppEnv>) {
   app.get('/api/media/:id', async (c) => {
     const a = await asset(c.env, c.var.user.id, c.req.param('id'))
     check(a.status === 'ready', 'Media unavailable', 404)
+    const type = isImage(a) ? 'image/jpeg' : 'video/mp4'
     const obj = await c.env.MEDIA.get(a.id, { range: c.req.raw.headers })
     check(obj, 'Media missing', 404)
     const r = obj.range
     c.header('Accept-Ranges', 'bytes')
-    c.header('Content-Type', 'video/mp4')
+    c.header('Content-Type', type)
     c.header('X-Content-Type-Options', 'nosniff')
     if (
       c.req.header('Range') &&
@@ -451,15 +526,20 @@ export function mediaRoutes(app: Hono<AppEnv>) {
     const now = Date.now(),
       raw = JSON.stringify(d)
     for (const key of [d.original, d.alternate])
-      if (key)
-        check(
-          (await asset(c.env, owner, key)).status === 'ready',
-          'Finish uploading first',
-        )
+      if (key) {
+        const a = await asset(c.env, owner, key)
+        check(a.status === 'ready' && !isImage(a), 'Finish uploading first')
+      }
+    const covers = imagesOf('instagram', d),
+      thumbnails = imagesOf('youtube', d),
+      images = [...new Set([...covers, ...thumbnails])]
+    await checkImages(c.env, owner, 'instagram', covers)
+    await checkImages(c.env, owner, 'youtube', thumbnails)
     const result = await c.env.DB.prepare(
       `INSERT INTO posts(id,updated,owner,draft,original,alternate)
  SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM media_assets WHERE id=? AND owner=? AND status='ready')
  AND (? IS NULL OR EXISTS(SELECT 1 FROM media_assets WHERE id=? AND owner=? AND status='ready'))
+ AND ${usable}=?
  ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,draft=excluded.draft,original=excluded.original,alternate=excluded.alternate WHERE owner=excluded.owner AND deleted IS NULL
  AND (? IS NULL OR posts.updated=? OR posts.draft=excluded.draft)`,
     )
@@ -475,6 +555,9 @@ export function mediaRoutes(app: Hono<AppEnv>) {
         d.alternate,
         d.alternate,
         owner,
+        owner,
+        JSON.stringify(images),
+        images.length,
         base.data ?? null,
         base.data ?? null,
       )
@@ -495,20 +578,22 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       id = c.req.param('id'),
       db = c.env.DB,
       now = Date.now()
-    const [r] = await db.batch([
+    const open = `id=? AND owner=? AND deleted IS NULL
+ AND NOT EXISTS(SELECT 1 FROM publish_jobs WHERE post=posts.id AND status IN ('scheduled','uploading','processing'))`
+    const [, r] = await db.batch([
+      // Skip the grace period, while the draft still names its files. Cleanup
+      // keeps the ones another draft uses.
       db
         .prepare(
-          `UPDATE posts SET deleted=?,updated=?,draft='{}' WHERE id=? AND owner=? AND deleted IS NULL
- AND NOT EXISTS(SELECT 1 FROM publish_jobs WHERE post=posts.id AND status IN ('scheduled','uploading','processing'))`,
+          `UPDATE media_assets SET updated=0 WHERE owner=? AND EXISTS(SELECT 1 FROM posts WHERE ${open}
+ AND (media_assets.id IN (original,alternate) OR instr(draft,media_assets.id)))`,
+        )
+        .bind(owner, id, owner),
+      db
+        .prepare(
+          `UPDATE posts SET deleted=?,updated=?,draft='{}' WHERE ${open}`,
         )
         .bind(now, now, id, owner),
-      // Skip the grace period. Cleanup still keeps videos another draft uses.
-      db
-        .prepare(
-          `UPDATE media_assets SET updated=0 WHERE owner=? AND EXISTS(SELECT 1 FROM posts
- WHERE posts.id=? AND posts.owner=? AND deleted=? AND media_assets.id IN (original,alternate))`,
-        )
-        .bind(owner, id, owner, now),
     ])
     if (!r.meta.changes) {
       const live = await db

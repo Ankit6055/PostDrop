@@ -3,7 +3,15 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './index'
 import { mode, provider, connection, access } from './accounts'
-import { asset, contentFor, draft, type Content, type Draft } from './media'
+import {
+  asset,
+  checkImages,
+  contentFor,
+  coverOf,
+  draft,
+  type Content,
+  type Draft,
+} from './media'
 import { check, input, lostAccess, report } from './shared'
 import { crowded, reelDefaults, shortDefaults, tagLength } from './text'
 import {
@@ -33,7 +41,10 @@ function same(p: string, a: Content, b: Content) {
           d.audience,
           { ...shortDefaults, ...d.short },
         ]
-  return JSON.stringify(parts(a)) === JSON.stringify(parts(b))
+  return (
+    coverOf(p, a) === coverOf(p, b) &&
+    JSON.stringify(parts(a)) === JSON.stringify(parts(b))
+  )
 }
 const day = 86400000
 // Posts one creator may start per day. YouTube allows the whole app 100.
@@ -189,6 +200,8 @@ export async function validate(
   check(a.status === 'ready', 'Replace the video')
   const problem = JSON.parse(a.info!)[p]
   check(!problem, problem)
+  const cover = coverOf(p, d)
+  if (cover) await checkImages(e, owner, p, [cover])
   if (p === 'instagram')
     check(
       !crowded(d.caption),
@@ -400,7 +413,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
       check(!due || due > Date.now(), 'Choose a future start time')
       await room(e, owner, provider.parse(job.provider), time, id)
     }
-    // Moving keeps the text and video that were confirmed.
+    // Moving keeps the text, cover and video that were confirmed.
     if (!cancel && !resume && !move) {
       const next = await validate(
         e,

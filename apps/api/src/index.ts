@@ -5,6 +5,7 @@ import { cors } from 'hono/cors'
 import { getAuth, parseOrigins, type AuthSession } from './lib/auth'
 import { HTTPException } from 'hono/http-exception'
 import { mediaRoutes } from './media'
+import { imageRoutes } from './images'
 import { accountRoutes } from './accounts'
 import { insightRoutes } from './insights'
 import { jobRoutes } from './jobs'
@@ -93,6 +94,7 @@ app.delete('/api/users/:id', async (c) => {
 })
 
 mediaRoutes(app)
+imageRoutes(app)
 accountRoutes(app)
 jobRoutes(app)
 insightRoutes(app)

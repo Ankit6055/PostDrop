@@ -11,6 +11,11 @@ const server = await createServer({
 await server.listen()
 const b = await chromium.launch({ channel: 'chrome' })
 const problems = []
+// A picture of 16 by 9, the shape most thumbnails have.
+const wide = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAACXBIWXMAAAABAAAAAQBPJcTWAAAAFklEQVR4nGP8u5SBJMBCmvJRDTTSAADs6wHExL+xkQAAAABJRU5ErkJggg==',
+  'base64',
+)
 const views = [
   ['create', 'calendar', 'month', 'scheduled', 'drafts'],
   ['history', 'analytics', 'statistics', 'connections', 'account'],
@@ -22,6 +27,9 @@ async function sweep(views, state, large = false) {
   p.on('pageerror', (e) => problems.push(`${state}: ${e.message}`))
   // The made-up video doesn't exist, and there's no API to ask.
   await p.route('**/api/media/**', (route) => route.fulfill({ status: 404 }))
+  await p.route('**/api/media/wide', (route) =>
+    route.fulfill({ contentType: 'image/png', body: wide }),
+  )
   const open = (view) =>
     p.goto(`http://localhost:5199/?data=${state}#${view}`)
   for (const view of views) {
@@ -43,6 +51,11 @@ async function sweep(views, state, large = false) {
       await open('drafts')
       await p.locator('.row').first().click()
       await p.locator('.publishing').waitFor()
+      // Their covers bring every note a cover can have.
+      if (state === 'worst') {
+        await p.getByText('This image can’t be shown.').first().waitFor()
+        await p.getByText(/may look blurry/).first().waitFor()
+      }
     }
     if (large)
       await p.evaluate(() => (document.documentElement.style.fontSize = '32px'))

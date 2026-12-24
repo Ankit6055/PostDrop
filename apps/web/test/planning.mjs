@@ -218,6 +218,35 @@ try {
   await click('Confirm')
   await said('Scheduled for 2 accounts.')
   assert.equal(await p.locator('.planned').count(), 0)
+  // Another time stays planned until both accounts have moved to it.
+  await p.getByLabel('Caption').fill('Up late #hike')
+  await visit('Calendar')
+  await reveal(add, 'Next week')
+  await add.click()
+  await dialog.locator('input').fill(field(11))
+  await click('Continue My trail')
+  const moveTo = async (hour, planned) => {
+    for (const account of ['@sample.creator', 'Sample channel']) {
+      await click('Change time for ' + account)
+      if (planned) assert.equal(await start.inputValue(), field(hour))
+      else await start.fill(field(hour))
+      await click('Confirm')
+      await p.waitForFunction(
+        async ([provider, hour]) =>
+          (await (await fetch('/api/jobs')).json()).some(
+            (j) =>
+              j.provider === provider && new Date(j.due).getHours() === hour,
+          ),
+        [account[0] === '@' ? 'instagram' : 'youtube', hour],
+      )
+      await button('Change time for ' + account).waitFor()
+      if (planned && account[0] === '@')
+        await p.getByText(/Choose Change time below/).waitFor()
+    }
+    await p.locator('.planned').waitFor({ state: 'detached' })
+  }
+  await moveTo(11, true)
+  await moveTo(16)
 
   // Both accounts are one entry, which moves as one.
   await visit('Calendar')
@@ -298,6 +327,17 @@ try {
   await click('Go back')
   await click('Save draft')
   await said('Draft saved.')
+  // Giving up the old time isn't giving up the new one.
+  await click('Cancel schedule for @sample.creator')
+  await click('Confirm')
+  await said('Schedule canceled for 1 account.')
+  await p.getByText(/Choose Schedule below/).waitFor()
+  await p.getByLabel('Include @sample.creator').check()
+  await click('Schedule')
+  assert.equal(await start.inputValue(), field(11))
+  await click('Confirm')
+  await said('Scheduled for 1 account.')
+  await p.locator('.planned').waitFor({ state: 'detached' })
 
   // Statistics, side by side and then one account at a time.
   await visit('Analytics')

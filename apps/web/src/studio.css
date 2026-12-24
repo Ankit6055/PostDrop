@@ -1113,7 +1113,12 @@ progress {
   opacity: 0;
   cursor: pointer;
 }
-.channel .body > div:not(.choices, .picks) {
+/* Large text on a phone needs two lines. */
+.studio .channel .picker {
+  text-align: start;
+  white-space: normal;
+}
+.channel .body > div:not(.choices, .picks, .cover-field) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1169,6 +1174,75 @@ progress {
 }
 .deliveries h2 {
   margin-top: 12px;
+}
+/* The still image of a post, as tall as it appears on a profile. */
+.studio .cover-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.cover-field > span {
+  flex: 1 0 100%;
+  font-weight: 520;
+}
+.cover-field > i {
+  display: grid;
+  flex: none;
+  align-self: start;
+  place-items: center;
+  width: 54px;
+  height: 96px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  background: var(--soft);
+}
+.cover-field img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Moves below the image when large text leaves too little room beside it. */
+.cover-field > div {
+  display: grid;
+  flex: 1 1 10rem;
+  gap: 2px;
+  min-width: 0;
+}
+.cover-field .bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+}
+.studio .cover-field .quiet {
+  margin: 0;
+  text-align: start;
+  white-space: normal;
+}
+.studio .frame-picker video {
+  display: block;
+  width: 100%;
+  height: min(52vh, 520px);
+  margin-bottom: 10px;
+  border-radius: var(--radius);
+  background: #000;
+  object-fit: contain;
+}
+.cover-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.cover-note img {
+  width: 27px;
+  height: 48px;
+  border-radius: 4px;
+  object-fit: cover;
 }
 /* Which accounts a post goes to, and their own text. */
 .picks {

@@ -19,7 +19,14 @@ import {
 import { ChannelCard } from './channel'
 import { Phone, targetFor, targetsFor, type Look } from './phone'
 import { PlatformIcon } from './brand'
-import { empty, platformName, settle, type Draft, type Post } from './draft'
+import {
+  currentFrames,
+  empty,
+  platformName,
+  settle,
+  type Draft,
+  type Post,
+} from './draft'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect, useRef } from 'react'
 import { api, endSession, upload } from './api'
@@ -126,9 +133,19 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     load().catch((e) => warn(e.message))
     if (restored) say('Your unsaved changes are back.')
   }, [])
+  // Locking the composer takes the focus from the button that was pressed.
+  const pressed = useRef<Element | null>(null)
+  useEffect(() => {
+    if (busy) return
+    const el = pressed.current
+    pressed.current = null
+    if (el instanceof HTMLElement && document.activeElement === document.body)
+      el.focus({ preventScroll: true })
+  }, [busy])
   // Set while a draft is being saved, the only step another tab can block.
   const conflicted = useRef(false)
   async function run(fn: () => Promise<void>) {
+    pressed.current = document.activeElement
     lock(true)
     say('')
     try {
@@ -145,8 +162,17 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     }
   }
   function edit(next: Partial<Draft>) {
-    set({ ...d, ...next })
+    set(currentFrames({ ...d, ...next }, [video?.id, extra?.id]))
     say('')
+  }
+  // A frame only makes sense with the video it came from.
+  function swap(video: Video | null, extra: Video | null) {
+    const next = currentFrames(d, [video?.id, extra?.id])
+    setVideo(video)
+    setExtra(extra)
+    set(next)
+    if (JSON.stringify(next) !== JSON.stringify(d))
+      say('The frame you chose came from the old video. Choose a new one.')
   }
   async function open(key?: string) {
     const p = key ? await api('/posts/' + key) : null
@@ -289,11 +315,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         throw e
       })
       setLocal((all) => ({ ...all, [v.id]: url }))
-      if (alt) setExtra(v)
-      else {
-        setVideo(v)
-        setExtra(null)
-      }
+      if (alt) swap(video, v)
+      else swap(v, null)
     })
   }
   const targets = targetsFor(d, accounts?.accounts)
@@ -306,6 +329,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     : playing
       ? (local[playing.id] ?? '/api/media/' + playing.id)
       : ''
+  const footage = (v: Video | null) =>
+    v ? { id: v.id, local: local[v.id] } : undefined
   // The preview follows whatever is being edited.
   const editing = (p: Platform) => (next: Partial<Draft>, id?: string) => {
     edit(next)
@@ -433,6 +458,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 edit={editing('instagram')}
                 accounts={accounts?.accounts ?? []}
                 problem={(extra || video)?.instagram}
+                footage={footage(extra || video)}
+                run={run}
               >
                 {video && (
                   <div>
@@ -441,7 +468,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                       <>
                         <button
                           className="quiet"
-                          onClick={() => setExtra(null)}
+                          onClick={() => swap(video, null)}
                         >
                           Remove {extra.name}
                         </button>
@@ -457,6 +484,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 edit={editing('youtube')}
                 accounts={accounts?.accounts ?? []}
                 problem={video?.youtube}
+                footage={footage(video)}
+                run={run}
               />
             </fieldset>
             <aside
@@ -561,16 +590,16 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 demo={accounts.mode === 'demo'}
                 unsaved={unsaved}
                 slot={slot}
-                submit={(fn, skipSave) =>
+                submit={(fn, { asSaved, keepTime } = {}) =>
                   run(async () => {
-                    if (!skipSave) await save()
+                    if (!asSaved) await save()
                     let done
                     try {
                       done = await fn()
                     } finally {
                       await reload()
                     }
-                    if (!skipSave) plan(undefined)
+                    if (!keepTime) plan(undefined)
                     say(done)
                   })
                 }

@@ -55,7 +55,7 @@ export function DraftRow({
         <p>
           {active
             ? 'Cancel its scheduled posts, or wait for publishing to finish. Then you can delete it.'
-            : 'This permanently deletes the draft and its video from PostDrop. Anything already published stays on Instagram and YouTube.'}
+            : 'This permanently deletes the draft, its video and its covers from PostDrop. Anything already published stays on Instagram and YouTube.'}
         </p>
         <div className="bar">
           <button
