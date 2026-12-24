@@ -1,0 +1,306 @@
+// Development only: feeds the studio made-up data at the network boundary, to
+// see what real people's data does to it. Open /?data=worst to start.
+import type { User } from './account'
+import type { Account, Accounts } from './accounts'
+import type { Job } from './delivery'
+import { empty, type Draft, type Post } from './draft'
+import type { Video } from './studio'
+
+const states = {
+  demo: 'Demo data',
+  worst: 'Worst case',
+  empty: 'Empty',
+  one: 'One',
+  many: '500 rows',
+}
+type State = keyof typeof states
+type Data = { user: User; accounts: Accounts; posts: Post[]; jobs: Job[] }
+
+const now = Date.now()
+const day = 86400000
+const draft = (d: Partial<Draft>): Draft => ({ ...empty, ...d })
+const account = (
+  provider: Account['provider'],
+  id: string,
+  label: string,
+  rest: Partial<Account> = {},
+): Account => ({
+  provider,
+  id,
+  label,
+  external: id,
+  expires: now + 50 * day,
+  ...rest,
+})
+let made = 0
+const job = (a: Account, status: string, rest: Partial<Job> = {}): Job => ({
+  id: 'job-' + made++,
+  post: 'post-0',
+  provider: a.provider,
+  external: a.external,
+  label: a.label,
+  title: 'Sunrise hike',
+  status,
+  version: 1,
+  due: now + 2 * day,
+  reason: '',
+  fix: null,
+  link: '',
+  remote: '',
+  updated: now - 3600000,
+  gone: 0,
+  outdated: false,
+  ...rest,
+})
+
+const kind = (): Data => {
+  const ig = account('instagram', '17841400000000001', '@jane.travels')
+  const yt = account('youtube', 'UC1234567890', 'Jane Travels @janetravels')
+  return {
+    user: {
+      id: 'u',
+      name: 'Jane Doe',
+      email: 'jane@example.com',
+      createdAt: new Date(now - 90 * day),
+    },
+    accounts: { mode: 'demo', accounts: [ig, yt], pending: [] },
+    posts: [0, 1, 2].map((i) => ({
+      id: 'post-' + i,
+      name: 'hike.mp4',
+      updated: now - i * day,
+      draft: draft({
+        title: ['Sunrise hike', 'Lake swim', 'Camp dinner'][i],
+        caption: 'Worth the early start.',
+        privacy: 'public',
+        audience: 'general',
+      }),
+    })),
+    jobs: [
+      job(ig, 'scheduled'),
+      job(yt, 'published', { link: 'https://example.com/1' }),
+    ],
+  }
+}
+
+const caption =
+  'Đặng Thị Ngọc Hân và tôi dậy lúc 4 giờ sáng 🌄\n\n' +
+  'Full route: https://example.com/routes/alps/2026/tre-cime-di-lavaredo-loop?ref=reel&utm_source=instagram\n' +
+  '#dolomites #sunrisehikesofinstagram #tresCimesDeLavaredoWanderung <b>not bold</b> &amp;\n' +
+  'We packed light, started before dawn and still met a queue at the top. '.repeat(
+    18,
+  )
+const worst = (): Data => {
+  // The longest names each platform allows, and the shortest.
+  const ig = [
+    account('instagram', '17841400000000001', '@aleksandra.wisniewska_kowalczyk'),
+    account('instagram', '17841400000000002', '@j', {
+      expires: now - day,
+      problem: 'reconnect',
+    }),
+    account('instagram', '17841400000000003', '@northwind.outdoor.adventures_eu', {
+      expires: now + 2 * day,
+    }),
+  ]
+  const yt = [
+    account(
+      'youtube',
+      'UCzWQYlVnPzPyN4rJ0sKx9bA',
+      'Christopher Alexander Montgomery III: Alpine Journeys, Camping & Outdoor Cooking @christophermontgomeryalpinejo',
+    ),
+    account('youtube', 'UCaWQYlVnPzPyN4rJ0sKx9bB', '👩🏽‍💻 Priya '),
+    account('youtube', 'UCbWQYlVnPzPyN4rJ0sKx9bC', 'نور الهدى عبد الرحمن @noor', {
+      problem: 'reconnect',
+    }),
+  ]
+  const title =
+    'Donaudampfschifffahrtsgesellschaftskapitän erklärt: Benachrichtigungseinstellungen & 3 Tipps! #shorts'.slice(
+      0,
+      100,
+    )
+  const name =
+    'Q3 Board Deck — FINAL (revised) v12 [approved by legal]_IMG_20250914_183022_HDR_portrait_edited_edited_export-for-instagram.mov'
+  const text = {
+    title,
+    caption,
+    description: caption,
+    privacy: 'unlisted',
+    audience: 'general',
+  }
+  const channels = [...ig, ...yt].map((a, i) => ({
+    provider: a.provider,
+    id: a.id,
+    custom: i === 4 ? { ...text, title: '🦊' } : null,
+  }))
+  const reason =
+    'The outcome is unclear. Check the platform before you try again, so nothing is published twice.'
+  return {
+    user: {
+      id: 'u',
+      name: 'Aleksandra Wiśniewska-Kowalczyk Montgomery III',
+      email: 'bartholomew.fitzgerald@northwind-industries-holdings.example.com',
+      image: '/missing.jpg',
+      createdAt: new Date(now - 1200 * day),
+    },
+    accounts: {
+      mode: 'demo',
+      accounts: [...ig, ...yt],
+      pending: [
+        {
+          id: 'pending',
+          provider: 'youtube',
+          label: yt[0].label,
+          external: 'UCdWQYlVnPzPyN4rJ0sKx9bD',
+          account: yt[1].id,
+        },
+      ],
+    },
+    posts: [
+      { id: 'post-0', name, updated: now, draft: draft({ ...text, channels }) },
+      { id: 'post-1', name, updated: now - 400 * day, draft: draft({}) },
+      { id: 'post-2', name, updated: now, draft: draft({ title: '   ' }) },
+      { id: 'post-3', name: 'a.mp4', updated: now, draft: draft({ title: 'J' }) },
+      {
+        id: 'post-4',
+        name: 'x.mp4',
+        updated: now,
+        draft: draft({ title: '<script>alert(1)</script> &amp; **bold**' }),
+      },
+      {
+        id: 'post-5',
+        name: 'x.mp4',
+        updated: now,
+        draft: draft({ title: 'نور الهدى: رحلة إلى الجبال!' }),
+      },
+    ],
+    jobs: [
+      job(ig[0], 'uploading', { title: name }),
+      job(ig[1], 'scheduled', { title: name, outdated: true }),
+      job(yt[0], 'processing', { title }),
+      job(yt[1], 'attention', { title: '🦊', reason, fix: 'resume' }),
+      job(yt[2], 'attention', {
+        title,
+        reason: 'Reconnect this account to continue.',
+        fix: 'reconnect',
+      }),
+      job(ig[2], 'failed', { title: name, reason }),
+      job(yt[0], 'published', {
+        post: 'post-3',
+        title,
+        link: 'https://example.com/shorts/1',
+      }),
+      job(yt[0], 'scheduled', {
+        post: 'post-4',
+        external: 'gone',
+        label: '',
+        title: '',
+        due: now + 400 * day,
+      }),
+      job(ig[0], 'canceled', { post: 'gone', gone: 1, title: name }),
+    ],
+  }
+}
+
+const make: Record<State, () => Data> = {
+  demo: kind,
+  worst,
+  empty: () => ({
+    ...kind(),
+    accounts: { mode: 'demo', accounts: [], pending: [] },
+    posts: [],
+    jobs: [],
+  }),
+  one: () => {
+    const data = kind()
+    data.user.name = 'J'
+    data.user.email = 'a@b.test'
+    data.accounts.accounts.pop()
+    return { ...data, posts: [data.posts[0]], jobs: [data.jobs[0]] }
+  },
+  many: () => {
+    const data = worst()
+    return {
+      ...data,
+      posts: Array.from({ length: 500 }, (_, i) => ({
+        ...data.posts[i % 6],
+        id: 'post-' + i,
+      })),
+      // The API returns at most 500.
+      jobs: Array.from({ length: 500 }, (_, i) => ({
+        ...data.jobs[i % 9],
+        id: 'job-' + i,
+        post: 'post-' + i,
+      })),
+    }
+  },
+}
+
+export function start() {
+  const chosen = new URLSearchParams(location.search).get('data') ?? ''
+  if (!Object.hasOwn(states, chosen)) return
+  const data = make[chosen as State]()
+  const video: Video = {
+    id: 'video',
+    name: data.posts[0]?.name ?? '',
+    width: 1080,
+    height: 1920,
+    duration: 60,
+    instagram: '',
+    youtube: '',
+  }
+  const real = window.fetch
+  window.fetch = async (input, init) => {
+    const { pathname: path } = new URL(
+      input instanceof Request ? input.url : String(input),
+      location.origin,
+    )
+    if (!path.startsWith('/api/')) return real(input, init)
+    const method =
+      init?.method ?? (input instanceof Request ? input.method : 'GET')
+    const post = data.posts.find((p) => path === '/api/posts/' + p.id)
+    if (path === '/api/auth/get-session')
+      return Response.json({ user: data.user, session: { id: 's' } })
+    if (method === 'GET') {
+      if (path === '/api/accounts') return Response.json(data.accounts)
+      if (path === '/api/posts') return Response.json(data.posts)
+      if (path === '/api/jobs') return Response.json(data.jobs)
+      if (path.endsWith('/attempts'))
+        return Response.json(
+          data.jobs.slice(0, 6).map((j, i) => ({
+            at: now - i * 60000,
+            version: i + 1,
+            status: j.status,
+            reason: j.reason,
+          })),
+        )
+      if (post) return Response.json({ ...post, video, extra: null })
+    }
+    return Response.json(
+      {
+        error:
+          'You can start up to 20 YouTube posts a day. Choose another day. This is made-up data, so nothing was changed.',
+      },
+      { status: 409 },
+    )
+  }
+  const bar = document.createElement('nav')
+  bar.id = 'data-toggle'
+  bar.setAttribute('aria-label', 'Test data')
+  bar.style.cssText =
+    'position:fixed;z-index:9;bottom:8px;left:50%;translate:-50%;display:flex;padding:2px;border-radius:99px;background:#d4d4d8;font:12px system-ui;white-space:nowrap'
+  for (const [key, label] of Object.entries(states)) {
+    const link = document.createElement('a')
+    link.textContent = label
+    link.href = '?data=' + key
+    link.style.cssText =
+      'padding:3px 9px;border-radius:99px;color:#18181b;font-weight:500;' +
+      (key === chosen ? 'background:#fff' : '')
+    // Keeps the current screen.
+    link.onclick = (e) => {
+      e.preventDefault()
+      sessionStorage.removeItem('postdrop-work')
+      location.assign('?data=' + key + location.hash)
+    }
+    bar.append(link)
+  }
+  document.body.append(bar)
+}

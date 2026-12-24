@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react'
 import { PlatformIcon } from './brand'
+import { capitalize } from './page'
 import { expired, type Account, type Platform } from './accounts'
 import {
   channelsFor,
@@ -24,6 +25,7 @@ function Fields({
       <label>
         Caption
         <textarea
+          dir="auto"
           placeholder="Write your Reel caption…"
           maxLength={2200}
           rows={2}
@@ -37,6 +39,7 @@ function Fields({
       <label>
         Title
         <input
+          dir="auto"
           placeholder="Give your Short a title"
           maxLength={100}
           value={value.title}
@@ -46,6 +49,7 @@ function Fields({
       <label>
         Description
         <textarea
+          dir="auto"
           rows={2}
           placeholder="Tell viewers more about this video…"
           maxLength={5000}
@@ -62,7 +66,9 @@ function Fields({
           >
             <option value="">Choose visibility</option>
             {['private', 'unlisted', 'public'].map((v) => (
-              <option key={v}>{v}</option>
+              <option key={v} value={v}>
+                {capitalize(v)}
+              </option>
             ))}
           </select>
         </label>
@@ -144,7 +150,9 @@ export function ChannelCard({
         />{' '}
         <PlatformIcon name={p} />
         {p === 'instagram' ? 'Instagram Reel' : 'YouTube Short'}
-        {d[p] && mine.length === 1 && !listed && <small>{mine[0].label}</small>}
+        {d[p] && mine.length === 1 && !listed && (
+          <small title={mine[0].label}>{mine[0].label}</small>
+        )}
       </label>
       {d[p] && (
         <div className="body">
@@ -186,7 +194,9 @@ export function ChannelCard({
                   <div key={a.id} className="pick">
                     <div>
                       {only ? (
-                        <span className="check">{a.label}</span>
+                        <span className="check">
+                          <bdi>{a.label}</bdi>
+                        </span>
                       ) : (
                         <label className="check">
                           <input
@@ -194,7 +204,9 @@ export function ChannelCard({
                             checked={!!c}
                             onChange={(e) => toggle(a.id, e.target.checked)}
                           />
-                          <span>{a.label}</span>
+                          <span>
+                            <bdi>{a.label}</bdi>
+                          </span>
                         </label>
                       )}
                       {expired(a) && (

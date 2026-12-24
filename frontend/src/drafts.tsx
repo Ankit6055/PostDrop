@@ -18,12 +18,12 @@ export function DraftRow({
   remove: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const title = post.draft.title || post.name
+  const title = post.draft.title.trim() || post.name
   return (
     <div className="draft">
       <button className="row" disabled={busy} onClick={open}>
         <FileVideo />
-        <span>{title}</span>
+        <span dir="auto">{title}</span>
         <span className="targets">
           {platforms
             .filter((p) => post.draft[p])
@@ -50,7 +50,7 @@ export function DraftRow({
         <Trash2 />
       </button>
       <dialog className="review" ref={dialog} aria-label="Delete draft">
-        <b>{title}</b>
+        <b dir="auto">{title}</b>
         <h2>{active ? 'This draft is in use' : 'Delete this draft?'}</h2>
         <p>
           {active

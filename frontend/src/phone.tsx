@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Account, Platform } from './accounts'
+import { initial } from './page'
 import { channelsFor, platforms, type Draft, type Text } from './draft'
 
 // What the preview shows: a platform, and one of its accounts when they differ.
@@ -103,12 +104,12 @@ function Overlay({ target }: { target: Target }) {
         </div>
         <div className="byline">
           <div>
-            <i className="face">{channel.replace(/^@/, '')[0]}</i>
-            <b>{channel}</b>
+            <i className="face">{initial(channel)}</i>
+            <b dir="auto">{channel}</b>
             <span className="follow">Subscribe</span>
           </div>
-          <p className={text.title ? 'words' : 'words unset'}>
-            {text.title || 'Your title appears here'}
+          <p className={text.title.trim() ? 'words' : 'words unset'} dir="auto">
+            {text.title.trim() || 'Your title appears here'}
           </p>
         </div>
       </>
@@ -134,7 +135,7 @@ function Overlay({ target }: { target: Target }) {
       </div>
       <div className={open && caption ? 'byline open' : 'byline'}>
         <div>
-          <i className="face">{name[0]}</i>
+          <i className="face">{initial(name)}</i>
           <span className="who">
             <b>{name}</b>
             <span>
@@ -147,6 +148,7 @@ function Overlay({ target }: { target: Target }) {
           <button
             type="button"
             className="words"
+            dir="auto"
             aria-expanded={open}
             title={open ? 'Show less' : 'Show the full caption'}
             onClick={() => expand(!open)}

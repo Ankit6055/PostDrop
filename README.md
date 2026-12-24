@@ -217,6 +217,11 @@ weekly, drops connections unconfirmed for 21 days, and erases channel and video
 identifiers from history 6 days after a disconnect. These rules have only run
 against a mocked YouTube. Apply migration 0007 before deploying this code.
 
+#### Worst-case data
+`pnpm dev` in `frontend/`, then `/?data=worst`, fills the studio with long names, missing
+fields and every status, with a switch for the other sets. It needs no backend and is left
+out of builds. `pnpm test:worst` opens every screen with it and is part of `check.sh`.
+
 #### Several accounts per platform
 A creator can connect any number of Instagram accounts and YouTube channels. A
 draft lists the ones it posts to in `channels`, each with optional text of its

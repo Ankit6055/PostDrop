@@ -7,6 +7,13 @@ export const when = (time: number) =>
     timeStyle: 'short',
   })
 
+// The first character as people see it, since an emoji can be several long.
+export function initial(name: string) {
+  const [first] = new Intl.Segmenter().segment(name.trim().replace(/^@/, ''))
+  return first?.segment.toUpperCase() ?? '?'
+}
+export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
 export function Head({
   title,
   children,

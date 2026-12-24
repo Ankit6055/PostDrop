@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs every check against a throwaway copy of the app's data. Nothing in the
-# local database is touched. Needs free ports 5173 and 8787, ffmpeg and Chrome.
+# local database is touched. Needs free ports 5173, 5199 and 8787, ffmpeg and Chrome.
 set -eu
 root=$(cd "$(dirname "$0")" && pwd)
 export D1_STATE=$(mktemp -d)
@@ -13,7 +13,7 @@ wait_for() {
   cat "$D1_STATE"/*.log
   exit 1
 }
-for port in 5173 8787; do
+for port in 5173 5199 8787; do
   if curl -s -o /dev/null "http://localhost:$port"; then
     echo "Port $port is in use. Stop the dev servers first."
     exit 1
@@ -69,6 +69,8 @@ for group in test:unit test:publishing test:accounts; do
   pnpm run "$group" >"$D1_STATE/$group.log" 2>&1 &
   pids="$pids $!"
 done
+(cd "$root/frontend" && pnpm run test:worst) &
+pids="$pids $!"
 (cd "$root/frontend" && pnpm test) || failed=1
 for pid in $pids; do wait "$pid" || failed=1; done
 for log in "$D1_STATE"/test:*.log; do

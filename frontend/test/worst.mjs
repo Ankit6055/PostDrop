@@ -1,0 +1,93 @@
+// Opens every screen with the made-up data in src/worst.ts, which only the
+// development server has, and looks for anything that doesn't fit.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+
+const server = await createServer({
+  server: { port: 5199, strictPort: true },
+  logLevel: 'error',
+})
+await server.listen()
+const b = await chromium.launch({ channel: 'chrome' })
+const problems = []
+async function sweep(state, large = false) {
+  const p = await b.newPage()
+  p.setDefaultTimeout(6000)
+  p.on('pageerror', (e) => problems.push(`${state}: ${e.message}`))
+  const open = (view) =>
+    p.goto(`http://localhost:5199/?data=${state}#${view}`)
+  for (const view of ['create', 'scheduled', 'drafts', 'history', 'connections', 'account']) {
+    await open(view)
+    await p.locator('.studio').waitFor()
+    if (view === 'create' && state !== 'empty') {
+      await open('drafts')
+      await p.locator('.row').first().click()
+      await p.locator('.publishing').waitFor()
+    }
+    if (large)
+      await p.evaluate(() => (document.documentElement.style.fontSize = '32px'))
+    // Doubled text on the narrowest phones isn't a real combination.
+    for (const width of [2560, 1280, 961, 800, 741, 740, 375, ...(large ? [] : [320])]) {
+      await p.setViewportSize({ width, height: 900 })
+      const found = await p.evaluate(() => {
+        const found = new Set()
+        const panel = document.querySelector('.view')
+        if (
+          document.documentElement.scrollWidth > innerWidth ||
+          panel.scrollWidth > panel.clientWidth
+        )
+          found.add('the page scrolls sideways')
+        for (const el of document.querySelectorAll('.studio *')) {
+          if (!el.checkVisibility() || el.closest('svg, .screen')) continue
+          const name = `<${el.localName} class="${el.className}"> ${el.textContent.slice(0, 30)}`
+          const box = el.getBoundingClientRect()
+          if (box.right > innerWidth + 1 || box.left < -1)
+            found.add('off screen: ' + name)
+          if (el.matches('.avatar') && Math.abs(box.width - box.height) > 1)
+            found.add('squashed: ' + name)
+          if (el.matches('.status') && box.width > 200)
+            found.add('stretched: ' + name)
+          const text = el.children.length ? '' : el.textContent.trim()
+          if (text.length > 5 && box.width < 40 && box.height > 60)
+            found.add('one letter per line: ' + name)
+        }
+        return [...found]
+      })
+      for (const x of found)
+        problems.push(`${state}${large ? ', large text' : ''}, ${view} at ${width}px: ${x}`)
+    }
+  }
+  await p.close()
+}
+async function outside(path) {
+  const p = await b.newPage()
+  await p.route('**/api/**', (route) => route.fulfill({ json: null }))
+  await p.goto('http://localhost:5199' + path)
+  await p.locator('h1').waitFor()
+  for (const size of ['16px', '32px']) {
+    await p.evaluate((x) => (document.documentElement.style.fontSize = x), size)
+    for (const width of [2560, 1280, 800, 375, 320]) {
+      await p.setViewportSize({ width, height: 800 })
+      const over = await p.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      )
+      if (over > 0)
+        problems.push(`${path} at ${width}px with ${size} text: ${over}px too wide`)
+    }
+  }
+  await p.close()
+}
+try {
+  await Promise.all([
+    outside('/'),
+    outside('/sign-in'),
+    ...['demo', 'worst', 'empty', 'one'].map((state) => sweep(state)),
+    sweep('worst', true),
+  ])
+  assert.deepEqual(problems, [])
+  console.log('Worst-case data fits on every screen')
+} finally {
+  await b.close()
+  await server.close()
+}

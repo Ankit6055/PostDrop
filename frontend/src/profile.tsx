@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import type { User } from './account'
 import { authClient } from './lib/auth-client'
+import { initial } from './page'
 import { setTheme, toggleTheme, useDark } from './theme'
 
 const mac = /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
@@ -49,7 +50,7 @@ function Avatar({ name, photo }: { name: string; photo?: string | null }) {
           onError={() => fail(photo)}
         />
       ) : (
-        (Array.from(name.trim())[0] || '?').toUpperCase()
+        initial(name)
       )}
     </i>
   )
@@ -68,6 +69,8 @@ export function Profile({
   signOut: () => void
   warn: (text: string) => void
 }) {
+  // Google doesn't promise a name.
+  const name = user.name.trim() || user.email
   const menu = useRef<HTMLDivElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const [photo, setPhoto] = useState(user.image)
@@ -119,9 +122,9 @@ export function Profile({
   }
   const who = (
     <>
-      <Avatar name={user.name} photo={photo} />
-      <span className="who">
-        <b>{user.name}</b>
+      <Avatar name={name} photo={photo} />
+      <span className="person">
+        <b dir="auto">{name}</b>
         {hidden ? (
           // The address itself stays off the page, not just out of focus.
           <small className="concealed" role="img" aria-label="Email hidden">
@@ -139,8 +142,8 @@ export function Profile({
         type="button"
         className="profile"
         popoverTarget="profile-menu"
-        title={user.name}
-        aria-label={user.name + ' · Profile'}
+        title={name}
+        aria-label={name + ' · Profile'}
       >
         {who}
         <SlidersHorizontal />

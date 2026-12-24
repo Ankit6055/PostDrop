@@ -219,6 +219,43 @@ const checkProfile = async () => {
   await p.getByRole('link', { name: 'Open studio' }).click()
   await heading('Create')
 }
+// Content fills the panel or sits in its middle, in line with the header.
+const checkGutters = async () => {
+  const size = p.viewportSize()
+  for (const view of ['Create', 'Scheduled', 'Drafts', 'History', 'Accounts', 'Your account']) {
+    if (view === 'Your account') await fromProfile(view)
+    else await visit(view)
+    await p.locator('.view > section:not([hidden]) > :not(.head)').first().waitFor()
+    for (const width of [2560, 1920, 1512, 1280, 961, 800, 741, 740, 375, 320]) {
+      await p.setViewportSize({ width, height: 900 })
+      const { panel, title, items } = await p.evaluate(() => {
+        const section = document.querySelector('.view > section:not([hidden])')
+        const box = (el) => el.getBoundingClientRect().toJSON()
+        const view = document.querySelector('.view')
+        const { left } = box(view)
+        return {
+          panel: { left: left + view.clientLeft, right: left + view.clientLeft + view.clientWidth },
+          title: box(section.querySelector('h1')),
+          items: [...section.children]
+            .filter((el) => !el.matches('.head, dialog') && el.offsetWidth)
+            .map(box),
+        }
+      })
+      const where = view + ' at ' + width + 'px'
+      assert.ok(items.length, where)
+      const left = Math.min(...items.map((x) => x.left)) - panel.left
+      const right = panel.right - Math.max(...items.map((x) => x.right))
+      assert.ok(Math.abs(left - right) <= 1, `${where}: ${left} left, ${right} right`)
+      if (width <= 1512) assert.ok(left <= 24.5, `${where} leaves ${left}px empty`)
+      assert.ok(Math.abs(title.left - panel.left - left) <= 1, where + ': title')
+      assert.equal(await overflow(), 0, where)
+      if (process.env.SCREENSHOT_GUTTERS && [1512, 1920, 2560].includes(width))
+        await p.screenshot({ path: `${process.env.SCREENSHOT_GUTTERS}${view}-${width}.png` })
+    }
+    await p.setViewportSize(size)
+  }
+  await visit('Create')
+}
 try {
   await p.goto('http://localhost:5173')
   await p.getByRole('heading', { name: /One upload/ }).waitFor()
@@ -318,7 +355,9 @@ try {
   await p.setViewportSize({ width: 1200, height: 930 })
   if (process.env.SCREENSHOT_CREATE)
     await p.screenshot({ path: process.env.SCREENSHOT_CREATE })
+  await checkGutters()
   await click('Collapse sidebar')
+  await checkGutters()
   await p.reload()
   await click('Expand sidebar')
   await p.getByRole('button', { name: 'Collapse sidebar' }).waitFor()
@@ -508,7 +547,7 @@ try {
   await visit('Create')
   await click('Simulate now')
   await dialog.getByText(/No live publishing/).waitFor()
-  await dialog.getByText(/Visibility · private/).waitFor()
+  await dialog.getByText(/Visibility · Private/).waitFor()
   await dialog.getByLabel('Simulate a failure on @sample.creator').check()
   await click('Confirm')
   await p.getByText('Sent to 2 accounts.').waitFor()

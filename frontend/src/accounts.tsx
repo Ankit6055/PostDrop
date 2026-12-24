@@ -57,13 +57,15 @@ function question(a: Pending, accounts: Account[]) {
     (x) => x.provider === a.provider && x.external === a.external,
   )
   const meant = accounts.find((x) => x.id === a.account)
+  // A channel without a handle is saved with a space at the end.
+  const label = a.label.trim()
   return (
     (meant && meant.external !== a.external
-      ? `You signed in as ${a.label}, not ${meant.label}. `
+      ? `You signed in as ${label}, not ${meant.label.trim()}. `
       : '') +
     (known
-      ? `${a.label} is already connected. Renew its access?`
-      : `Add ${a.label} (${a.external})?`)
+      ? `${label} is already connected. Renew its access?`
+      : `Add ${label} (${a.external})?`)
   )
 }
 export function Connections({
@@ -164,7 +166,9 @@ export function Connections({
               {mine.map((a) => (
                 <div key={a.id} className="bar">
                   <span>
-                    <b>{a.label}</b>
+                    <b>
+                      <bdi>{a.label}</bdi>
+                    </b>
                     <small>{a.external}</small>
                     {ending(a) && (
                       <small className="error">
@@ -211,7 +215,7 @@ export function Connections({
           <>
             <b>
               <PlatformIcon name={leaving.provider} />
-              {leaving.label}
+              <bdi>{leaving.label}</bdi>
             </b>
             <h2>Disconnect this account?</h2>
             <p>

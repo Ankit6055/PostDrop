@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "deploy": "pnpm build && wrangler deploy",
     "cf-typegen": "wrangler types worker/worker-configuration.d.ts",
-    "test": "node test/headers.mjs && node --no-warnings test/studio.mjs"
+    "test": "node test/headers.mjs && node --no-warnings test/studio.mjs",
+    "test:worst": "node test/worst.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",

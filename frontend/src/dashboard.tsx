@@ -14,28 +14,34 @@ import { platformName, platforms, type Post } from './draft'
 function History({ job }: { job: Job }) {
   const [items, set] = useState<
     { at: number; status: string; reason: string; version: number }[]
-  >([])
+  >()
   const [error, say] = useState('')
   return (
     <details
       onToggle={(e) => {
-        if (e.currentTarget.open)
-          api('/jobs/' + job.id + '/attempts')
-            .then(set)
-            .catch((e) => say(e.message))
+        if (!e.currentTarget.open) return
+        say('')
+        api('/jobs/' + job.id + '/attempts')
+          .then(set)
+          .catch((e) => say(e.message))
       }}
     >
       <summary>
         Attempts <ChevronDown />
       </summary>
-      {error}
-      {items.length === 0 && <small>No recorded attempts.</small>}
-      {items.map((a, i) => (
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : (
+        !items && <small>Loading…</small>
+      )}
+      {items?.length === 0 && <small>No recorded attempts.</small>}
+      {items?.map((a, i) => (
         <p key={i} className="meta">
           <span>{when(a.at)}</span>
           <span>Version {a.version}</span>
           <span>
-            {a.status} {a.reason}
+            {status(a)}
+            {a.reason && '. ' + a.reason}
           </span>
         </p>
       ))}
@@ -119,10 +125,10 @@ export function Posts({
             <article key={j.id} className="record">
               <PlatformIcon name={j.provider} />
               <div>
-                <b>{j.title || post?.name || 'Video'}</b>
+                <b dir="auto">{j.title || post?.name || 'Video'}</b>
                 <small className="meta">
                   <span>{platformName[j.provider]}</span>
-                  <span>{j.label || 'Disconnected account'}</span>
+                  <span dir="auto">{j.label || 'Disconnected account'}</span>
                   <span>
                     {past ? 'Updated' : 'Starts'}{' '}
                     {when(past ? j.updated : j.due)}

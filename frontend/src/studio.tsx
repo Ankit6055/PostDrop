@@ -467,7 +467,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 </small>
               )}
               {progress >= 0 ? (
-                <div className="uploading">
+                <div className="upload">
                   <progress value={progress} max={100} />
                   <small>
                     {progress === 100
@@ -478,7 +478,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               ) : playing ? (
                 <>
                   <div>
-                    <b>{playing.name}</b>
+                    <b dir="auto">{playing.name}</b>
                     <small>
                       {playing.width} × {playing.height} ·{' '}
                       {playing.duration.toFixed(1)}s

@@ -11,7 +11,7 @@
   min-height: 100svh;
   min-height: 100dvh;
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template: auto 1fr / minmax(0, 1fr);
   background: var(--paper);
 }
 [data-theme='dark'] .sign-in {
@@ -31,6 +31,7 @@
 }
 .sign-in header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 24px var(--gutter);
@@ -127,7 +128,8 @@
 }
 .board dt {
   color: var(--accent);
-  font-size: 0.8rem;
+  /* The three columns stay on one line, however large the text is set. */
+  font-size: min(0.8rem, 4vw);
   font-weight: 600;
 }
 .board dd {
@@ -136,7 +138,7 @@
   gap: 7px;
   margin: 0;
   color: var(--headline);
-  font-size: 1.12rem;
+  font-size: min(1.12rem, 5vw);
   font-weight: 600;
   letter-spacing: -0.03em;
   white-space: nowrap;
@@ -231,7 +233,7 @@
   }
   .board dd {
     gap: 5px;
-    font-size: 0.98rem;
+    font-size: min(0.98rem, 5vw);
   }
   .sign-in .google {
     padding-inline: 12px;

@@ -11,7 +11,7 @@ import {
 } from './draft'
 import { api } from './api'
 import { go } from './sidebar'
-import { when } from './page'
+import { capitalize, when } from './page'
 export type Job = {
   title: string
   id: string
@@ -37,10 +37,8 @@ export const isActive = (j: Job) =>
 // Whether its state may change within the next minute.
 export const startsSoon = (j: Job) =>
   isActive(j) && (j.status !== 'scheduled' || j.due < Date.now() + 60000)
-export const status = (j: Job) =>
-  j.status === 'attention'
-    ? 'Needs attention'
-    : j.status[0].toUpperCase() + j.status.slice(1)
+export const status = (j: Pick<Job, 'status'>) =>
+  j.status === 'attention' ? 'Needs attention' : capitalize(j.status)
 export const accountOf = (j: Job, accounts: Account[]) =>
   accounts.find((a) => a.provider === j.provider && a.external === j.external)
 
@@ -69,11 +67,15 @@ const count = (n: number) => (n === 1 ? '1 account' : n + ' accounts')
 function missing(p: Platform, t: Text) {
   if (p === 'instagram') return ''
   const parts = [
-    !t.title.trim() && 'title',
-    !t.privacy && 'visibility',
-    !t.audience && 'audience',
+    !t.title.trim() && 'a title',
+    !t.privacy && 'the visibility',
+    !t.audience && 'the audience',
   ].filter((x) => x !== false)
-  if (parts.length) return 'Add a ' + parts.join(', ') + ' first.'
+  if (parts.length)
+    return 'Add ' + new Intl.ListFormat('en').format(parts) + ' first.'
+  // YouTube counts bytes, and most letters outside English take two or more.
+  if (new TextEncoder().encode(t.description).length > 5000)
+    return 'Shorten the description. Emoji and non-English letters count as more than one character on YouTube.'
   return /[<>]/.test(t.title + t.description)
     ? 'Remove < and > from the title and description.'
     : ''
@@ -262,7 +264,9 @@ export function Publishing({
                 )}
                 <PlatformIcon name={r.provider} />
                 <div>
-                  <b>{r.label}</b>
+                  <b>
+                    <bdi>{r.label}</bdi>
+                  </b>
                   {waiting && (
                     <small>
                       Starts {when(job.due)}, {zone}
@@ -488,25 +492,25 @@ export function Publishing({
             <div key={r.key}>
               <b>
                 <PlatformIcon name={r.provider} />
-                {r.label}
+                <bdi>{r.label}</bdi>
               </b>
               {r.text && action !== 'cancel' && action !== 'resume' && (
                 <>
                   {action === 'update' && (
                     <small>Starts {when(r.job!.due)}</small>
                   )}
-                  <p>
+                  <p dir="auto">
                     {r.provider === 'youtube'
                       ? r.text.title
-                      : r.text.caption || 'No caption'}
+                      : r.text.caption.trim() || 'No caption'}
                   </p>
                   {r.provider === 'youtube' && (
                     <>
                       {r.text.description && (
-                        <p className="muted">{r.text.description}</p>
+                        <p className="muted" dir="auto">{r.text.description}</p>
                       )}
                       <small>
-                        Visibility · {r.text.privacy} — Made for kids ·{' '}
+                        Visibility · {capitalize(r.text.privacy)} — Made for kids ·{' '}
                         {r.text.audience === 'kids' ? 'Yes' : 'No'}
                       </small>
                     </>
