@@ -206,7 +206,10 @@ export function Calendar({
       seen.current = s.key
       setDetail(s.key)
     },
-    list: setListed,
+    list: (d: Date) => {
+      seen.current = ''
+      setListed(d)
+    },
     pick,
     drop: ask,
   }

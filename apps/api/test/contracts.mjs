@@ -91,6 +91,8 @@ test('mock consent checks granted scopes, stores encrypted credentials and exact
   assert.equal((await unseal(env, 'instagram123', ig.secret)).access, 'long')
   const yt = await exchange(env, 'youtube', 'code')
   assert.equal(yt.external, 'channel')
+  // With a mark that keeps the @ in front, whatever way the name is written.
+  assert.equal(yt.label, 'My Channel \u200e@youtube')
   assert.equal(
     (await unseal(env, 'youtubechannel', yt.secret)).refresh,
     'refresh',

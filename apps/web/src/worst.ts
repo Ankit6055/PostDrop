@@ -242,7 +242,7 @@ const worst = (): Data => {
         ...answer,
         problem:
           'The platform’s limit for reading statistics is used up. Try again in an hour.',
-        followers: 1234567890,
+        followers: a === ig[2] ? 1 : 1234567890,
         totals: Object.fromEntries(
           Object.entries(answer.totals).map(([k, t]) => [
             k,

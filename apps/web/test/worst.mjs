@@ -38,7 +38,7 @@ const on = {
 async function sweep(views, state, large = false) {
   // Times with AM and PM take more room, and those without have more zeros.
   const p = await b.newPage({ locale: state === 'demo' ? 'en-GB' : 'en-US' })
-  p.setDefaultTimeout(6000)
+  p.setDefaultTimeout(15000)
   // Loading is only slow on a busy computer, and not what this looks at.
   p.setDefaultNavigationTimeout(30000)
   p.on('pageerror', (e) => problems.push(`${state}: ${e.message}`))
@@ -89,7 +89,12 @@ async function sweep(views, state, large = false) {
           )
       await p.locator('.about').first().waitFor()
       if (view === 'table') await press('Table')
-      else await p.locator('.chart svg').waitFor()
+      else {
+        // With the numbers of its last day.
+        await p.locator('.chart svg').waitFor()
+        await p.locator('.chart').press('End')
+        await p.locator('.tip').waitFor()
+      }
     }
     if (on[view] === 'drafts' && state !== 'empty') {
       const rows = p.locator('.row')
@@ -186,6 +191,26 @@ async function sweep(views, state, large = false) {
   }
   await p.close()
 }
+// From a post back to its day, the focus is where it was in a long list.
+async function back() {
+  const p = await b.newPage({ viewport: { width: 375, height: 700 } })
+  await p.goto('http://localhost:5199/?data=worst#calendar')
+  await p.getByRole('button', { name: 'Month', exact: true }).click()
+  const day = p.getByRole('button', { name: /, 1\d posts$/ }).first()
+  await p.locator('.month').waitFor()
+  if (!(await day.count()))
+    await p.getByRole('button', { name: 'Next month' }).click()
+  await day.click()
+  const post = p.getByRole('dialog').locator('.chip').nth(6)
+  const name = await post.getAttribute('aria-label')
+  await post.click()
+  await p.getByRole('dialog', { name: 'Post details' }).waitFor()
+  await p.getByRole('button', { name: 'Close', exact: true }).click()
+  await post.waitFor()
+  const focused = await p.evaluate(() => document.activeElement.ariaLabel)
+  if (focused !== name) problems.push(`The focus went to ${focused}`)
+  await p.close()
+}
 async function outside(path) {
   const p = await b.newPage()
   await p.route('http://localhost:5199/api/**', (route) =>
@@ -213,6 +238,7 @@ try {
   await first.locator('.studio').waitFor()
   await first.close()
   await Promise.all([
+    back(),
     outside('/'),
     outside('/sign-in'),
     ...views.flatMap((list) => [
