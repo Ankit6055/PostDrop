@@ -1,0 +1,253 @@
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+
+const height = 230
+const pad = { top: 14, right: 14, bottom: 26, left: 46 }
+
+// Round steps up to just past the highest value.
+export function ticks(max: number) {
+  if (!(max > 0)) return [0, 1]
+  const rough = max / 4
+  const power = 10 ** Math.floor(Math.log10(rough))
+  const step = Math.max(
+    1,
+    [1, 2, 5, 10].map((x) => x * power).find((x) => x >= rough)!,
+  )
+  return Array.from({ length: Math.ceil(max / step) + 1 }, (_, i) => i * step)
+}
+// Days without a number leave a gap, rather than dropping to zero.
+export function runs(values: (number | null)[]) {
+  const list: [number, number][][] = []
+  let run: [number, number][] | undefined
+  values.forEach((v, i) => {
+    if (v === null) run = undefined
+    else if (run) run.push([i, v])
+    else list.push((run = [[i, v]]))
+  })
+  return list
+}
+const line = (points: number[][]) =>
+  points.map((p, i) => (i ? 'L' : 'M') + p.map((n) => n.toFixed(1))).join('')
+
+// The shape of a period, for a row that already names its numbers.
+export function Spark({ values }: { values: (number | null)[] }) {
+  const max = Math.max(1, ...values.map((v) => v ?? 0))
+  const at = ([i, v]: [number, number]) => [
+    2 + (96 * i) / Math.max(1, values.length - 1),
+    26 - (24 * v) / max,
+  ]
+  return (
+    <svg
+      className="spark"
+      viewBox="0 0 100 28"
+      preserveAspectRatio="none"
+      aria-hidden
+    >
+      {runs(values).map((run) => (
+        <path key={run[0][0]} d={line(run.map(at))} />
+      ))}
+    </svg>
+  )
+}
+
+export type Mark = { day: string; title: string }
+// One value a day. Every number is also in the table next to it.
+export function Chart({
+  label,
+  days,
+  values,
+  marks,
+  show,
+  short,
+  name,
+}: {
+  label: string
+  days: string[]
+  values: (number | null)[]
+  // Posts, shown on the day they went out.
+  marks: Mark[]
+  show: (n: number) => string
+  short: (n: number) => string
+  name: (day: string) => string
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  const [picked, pick] = useState<number>()
+  useLayoutEffect(() => {
+    const watch = new ResizeObserver(([e]) => setWidth(e.contentRect.width))
+    watch.observe(box.current!)
+    return () => watch.disconnect()
+  }, [])
+  const steps = ticks(Math.max(0, ...values.map((v) => v ?? 0)))
+  const top = steps.at(-1)!
+  const last = days.length - 1
+  const wide = Math.max(1, width - pad.left - pad.right)
+  const tall = height - pad.top - pad.bottom
+  const x = (i: number) => pad.left + (wide * i) / Math.max(1, last)
+  const y = (v: number) => pad.top + tall * (1 - v / top)
+  const at = ([i, v]: [number, number]) => [x(i), y(v)]
+  // A shorter period may have fewer days than the one pointed at.
+  const i = picked === undefined || picked > last ? undefined : picked
+  // As many dates as fit, always with the last one.
+  const every = Math.max(1, Math.ceil(days.length / Math.floor(wide / 76 || 1)))
+  const posted = (day: string) => marks.filter((m) => m.day === day)
+  function move(e: KeyboardEvent) {
+    const next = {
+      ArrowLeft: Math.max(0, (i ?? last + 1) - 1),
+      ArrowRight: Math.min(last, (i ?? -1) + 1),
+      Home: 0,
+      End: last,
+    }[e.key]
+    if (e.key === 'Escape') pick(undefined)
+    if (next === undefined) return
+    e.preventDefault()
+    pick(next)
+  }
+  return (
+    <div
+      ref={box}
+      className="chart"
+      style={{ height }}
+      tabIndex={0}
+      role="group"
+      aria-label={label + ' by day. Use the arrow keys to read each day.'}
+      onKeyDown={move}
+      onBlur={() => pick(undefined)}
+      onPointerLeave={() => pick(undefined)}
+      onPointerMove={(e) => {
+        const from = e.currentTarget.getBoundingClientRect().left
+        const near = Math.round(((e.clientX - from - pad.left) / wide) * last)
+        pick(Math.min(last, Math.max(0, near)))
+      }}
+    >
+      {width > 0 && (
+        <svg width={width} height={height} aria-hidden>
+          {steps.map((v) => (
+            <g key={v}>
+              <line
+                className={v ? 'grid' : 'grid base'}
+                x1={pad.left}
+                x2={width - pad.right}
+                y1={y(v)}
+                y2={y(v)}
+              />
+              <text x={pad.left - 8} y={y(v)} dy="0.32em" textAnchor="end">
+                {short(v)}
+              </text>
+            </g>
+          ))}
+          {days.map(
+            (day, n) =>
+              (last - n) % every === 0 && (
+                <text
+                  key={day}
+                  x={x(n)}
+                  y={height - 6}
+                  // The outer two stay inside.
+                  textAnchor={n === last ? 'end' : n ? 'middle' : 'start'}
+                >
+                  {name(day)}
+                </text>
+              ),
+          )}
+          {runs(values).map((run) => (
+            <g key={run[0][0]}>
+              {run.length > 1 ? (
+                <>
+                  <path
+                    className="wash"
+                    d={
+                      line(run.map(at)) +
+                      `L${x(run.at(-1)![0])},${y(0)}L${x(run[0][0])},${y(0)}Z`
+                    }
+                  />
+                  <path className="series" d={line(run.map(at))} />
+                </>
+              ) : (
+                // Between two days without numbers, a line has no length.
+                <circle className="dot" cx={x(run[0][0])} cy={y(run[0][1])} r="3" />
+              )}
+            </g>
+          ))}
+          {days.map(
+            (day, n) =>
+              posted(day).length > 0 && (
+                <circle
+                  key={day}
+                  className="posted"
+                  cx={x(n)}
+                  cy={y(0)}
+                  r="4"
+                />
+              ),
+          )}
+          {i !== undefined && (
+            <>
+              <line
+                className="cross"
+                x1={x(i)}
+                x2={x(i)}
+                y1={pad.top}
+                y2={y(0)}
+              />
+              {values[i] !== null && (
+                <circle className="dot" cx={x(i)} cy={y(values[i])} r="4.5" />
+              )}
+            </>
+          )}
+        </svg>
+      )}
+      <div
+        className="tip"
+        aria-live="polite"
+        hidden={i === undefined}
+        style={
+          i === undefined
+            ? undefined
+            : // Beside the day, on the side with more room.
+              x(i) < width / 2
+              ? { left: x(i) + 12 }
+              : { right: width - x(i) + 12 }
+        }
+      >
+        {i !== undefined && (
+          <>
+            <small>{name(days[i])}</small>
+            <b>{values[i] === null ? 'No data' : show(values[i])}</b>
+            {posted(days[i])
+              .slice(0, 2)
+              .map((m, n) => (
+                <span key={n} dir="auto">
+                  {m.title}
+                </span>
+              ))}
+            {posted(days[i]).length > 2 && (
+              <small>and {posted(days[i]).length - 2} more posts</small>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export type Bar = { key: string; label: string; value: number; text: string }
+// Every bar carries its number, so there's nothing to look up.
+export function Bars({ rows, whole }: { rows: Bar[]; whole?: boolean }) {
+  // Parts of a whole fill their share of it. Others compare with the highest.
+  const max = whole
+    ? rows.reduce((sum, r) => sum + r.value, 0)
+    : Math.max(0, ...rows.map((r) => r.value))
+  return (
+    <ul className="bars">
+      {rows.map((r) => (
+        <li key={r.key}>
+          <span>{r.label}</span>
+          <b>{r.text}</b>
+          <i>
+            <i style={{ width: max ? `${(100 * r.value) / max}%` : 0 }} />
+          </i>
+        </li>
+      ))}
+    </ul>
+  )
+}

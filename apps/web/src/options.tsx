@@ -1,0 +1,259 @@
+import { X } from 'lucide-react'
+import { useId, useState, type ReactNode } from 'react'
+import { hashtags, mentions, tagLength } from '../../api/src/text'
+import type { Platform } from './accounts'
+import type { Reel, Short, Text } from './draft'
+import './options.css'
+
+const reelDefaults: Reel = { trial: '', feed: true, collaborators: [], ai: false }
+const shortDefaults: Short = { tags: [], ai: false }
+
+// What was chosen beyond the usual, in the words of the review before posting.
+export function chosenOptions(p: Platform, t: Partial<Text>) {
+  if (p === 'youtube') {
+    const { tags, ai } = t.short ?? shortDefaults
+    return [
+      tags.length > 0 && 'Tags: ' + tags.join(', '),
+      ai && 'Labeled as altered or synthetic',
+    ].filter((x) => x !== false)
+  }
+  const { trial, feed, collaborators, ai } = t.reel ?? reelDefaults
+  return [
+    trial === 'manual' && 'Trial Reel, until you share it with everyone',
+    trial === 'auto' && 'Trial Reel, shared with everyone if it does well',
+    !trial && !feed && 'Only in the Reels tab',
+    !trial &&
+      collaborators.length > 0 &&
+      'With ' + collaborators.map((x) => '@' + x).join(', '),
+    ai && 'Labeled as made with AI',
+  ].filter((x) => x !== false)
+}
+
+export function CaptionCount({ text }: { text: string }) {
+  if (!text) return null
+  const parts = [
+    { n: text.length, of: 2200, name: 'characters' },
+    { n: hashtags(text), of: 30, name: 'hashtags' },
+    { n: mentions(text), of: 20, name: 'mentions' },
+  ]
+  return (
+    <small className="counts">
+      {parts
+        // The rest only matter once they're used.
+        .filter((x) => x.n)
+        .map((x) => (
+          <span key={x.name} className={x.n > x.of ? 'error' : undefined}>
+            {x.n.toLocaleString()} of {x.of.toLocaleString()} {x.name}
+          </span>
+        ))}
+    </small>
+  )
+}
+
+// Several short words, each added with Enter or a comma.
+function Words({
+  label,
+  hint,
+  values,
+  most,
+  disabled,
+  clean,
+  refuse,
+  change,
+}: {
+  label: string
+  hint: string
+  values: string[]
+  most: number
+  disabled?: boolean
+  clean: (word: string) => string
+  // Why a word can't be added, if it can't.
+  refuse: (word: string) => string
+  change: (next: string[]) => void
+}) {
+  const id = useId()
+  const [text, type] = useState('')
+  const [problem, say] = useState('')
+  function add(entry: string) {
+    const next = [...values]
+    const left: string[] = []
+    let why = ''
+    for (const word of entry.split(/[,\n]/).map(clean)) {
+      if (!word || next.includes(word)) continue
+      const reason =
+        next.length >= most ? `You can add up to ${most}.` : refuse(word)
+      if (reason) left.push(word)
+      else next.push(word)
+      why ||= reason
+    }
+    if (next.length > values.length) change(next)
+    // Whatever wasn't added stays in the field to be corrected.
+    type(left.join(', '))
+    say(why)
+  }
+  return (
+    <div className="word-field">
+      <label htmlFor={id}>{label}</label>
+      <div className={disabled ? 'word-list off' : 'word-list'}>
+        {values.map((word) => (
+          <span key={word}>
+            <bdi>{word}</bdi>
+            <button
+              type="button"
+              aria-label={'Remove ' + word}
+              disabled={disabled}
+              onClick={() => change(values.filter((x) => x !== word))}
+            >
+              <X />
+            </button>
+          </span>
+        ))}
+        <input
+          id={id}
+          value={text}
+          disabled={disabled}
+          autoCapitalize="none"
+          autoComplete="off"
+          aria-describedby={id + 'hint'}
+          aria-invalid={!!problem}
+          onChange={(e) => {
+            const { value } = e.target
+            if (/[,\n]/.test(value)) return add(value)
+            type(value)
+            say('')
+          }}
+          onKeyDown={(e) => {
+            // Enter also picks a word while writing Japanese or Chinese.
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              add(text)
+            }
+            if (e.key === 'Backspace' && !text && values.length)
+              change(values.slice(0, -1))
+          }}
+          onBlur={() => add(text)}
+        />
+      </div>
+      <small id={id + 'hint'} className={problem ? 'error' : undefined}>
+        {problem || hint}
+      </small>
+    </div>
+  )
+}
+
+function More({
+  chosen,
+  children,
+}: {
+  chosen: string[]
+  children: ReactNode
+}) {
+  return (
+    <details className="more-options">
+      <summary>
+        More options
+        {chosen.length > 0 && <small>{chosen.join(' · ')}</small>}
+      </summary>
+      <div>{children}</div>
+    </details>
+  )
+}
+
+type Props = { value: Partial<Text>; edit: (next: Partial<Text>) => void }
+export function ReelOptions({ value, edit }: Props) {
+  const reel = value.reel ?? reelDefaults
+  const set = (next: Partial<Reel>) => edit({ reel: { ...reel, ...next } })
+  const trial = !!reel.trial
+  return (
+    <More chosen={chosenOptions('instagram', value)}>
+      <label>
+        Who sees it first
+        <select
+          value={reel.trial}
+          onChange={(e) => set({ trial: e.target.value as Reel['trial'] })}
+        >
+          <option value="">Everyone</option>
+          <option value="manual">People who don’t follow you</option>
+          <option value="auto">
+            People who don’t follow you, then everyone if it does well
+          </option>
+        </select>
+      </label>
+      {trial && (
+        <small>
+          This is a trial Reel. Instagram doesn’t offer them to every account,
+          and they can’t have collaborators.{' '}
+          {reel.trial === 'manual' &&
+            'You share it with everyone in the Instagram app.'}
+        </small>
+      )}
+      <Words
+        label="Collaborators"
+        hint="Up to 3 usernames. Each one gets an invitation from Instagram."
+        values={reel.collaborators}
+        most={3}
+        disabled={trial}
+        clean={(x) => x.trim().replace(/^@/, '').toLowerCase()}
+        refuse={(x) =>
+          /^[a-z0-9._]{1,30}$/.test(x) ? '' : 'That isn’t an Instagram username.'
+        }
+        change={(collaborators) => set({ collaborators })}
+      />
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={reel.feed || trial}
+          disabled={trial}
+          onChange={(e) => set({ feed: e.target.checked })}
+        />
+        Also show it in the feed, not only in the Reels tab
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={reel.ai}
+          onChange={(e) => set({ ai: e.target.checked })}
+        />
+        Label it as made with AI
+      </label>
+    </More>
+  )
+}
+export function ShortOptions({ value, edit }: Props) {
+  const short = value.short ?? shortDefaults
+  const set = (next: Partial<Short>) => edit({ short: { ...short, ...next } })
+  const length = tagLength(short.tags)
+  return (
+    <More chosen={chosenOptions('youtube', value)}>
+      <Words
+        label="Tags"
+        hint={
+          length
+            ? `${length} of 500 characters`
+            : 'Words people may search for. Separate them with commas.'
+        }
+        values={short.tags}
+        most={100}
+        clean={(x) => x.trim().replace(/^#/, '').replace(/\s+/g, ' ')}
+        refuse={(x) =>
+          x.length > 100
+            ? 'A tag can have up to 100 characters.'
+            : /[<>]/.test(x)
+              ? 'Tags can’t have < or >.'
+              : tagLength([...short.tags, x]) > 500
+                ? 'All tags together can have up to 500 characters.'
+                : ''
+        }
+        change={(tags) => set({ tags })}
+      />
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={short.ai}
+          onChange={(e) => set({ ai: e.target.checked })}
+        />
+        It has realistic scenes that were altered or made with AI
+      </label>
+    </More>
+  )
+}

@@ -16,11 +16,12 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "test": "./check.sh",
-    "test:unit": "cd apps/api && node --import tsx --test test/contracts.mjs test/google.mjs test/retention.mjs test/limits.mjs test/delivery.mjs test/insights.mjs",
+    "test:unit": "cd apps/api && node --import tsx --test test/contracts.mjs test/google.mjs test/retention.mjs test/limits.mjs test/delivery.mjs test/insights.mjs ../web/test/dates.mjs",
     "test:publishing": "cd apps/api && node --import tsx --test test/recovery.mjs",
     "test:accounts": "cd apps/api && node --import tsx --test --test-concurrency=1 test/delete.mjs test/remove.mjs test/several.mjs",
     "test:web": "node apps/web/test/headers.mjs && node --no-warnings apps/web/test/studio.mjs",
-    "test:worst": "node apps/web/test/worst.mjs"
+    "test:worst": "node apps/web/test/worst.mjs",
+    "test:planning": "node --no-warnings apps/web/test/planning.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

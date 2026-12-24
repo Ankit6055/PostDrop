@@ -1,5 +1,7 @@
 import {
   CalendarClock,
+  CalendarDays,
+  ChartColumn,
   FileVideo,
   History,
   Link2,
@@ -9,21 +11,26 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { usePhone } from './page'
 
 export const views = {
   create: 'Create',
+  calendar: 'Calendar',
   scheduled: 'Scheduled',
   drafts: 'Drafts',
   history: 'History',
+  analytics: 'Analytics',
   connections: 'Accounts',
   account: 'Your account',
 }
 export type View = keyof typeof views
 const icons: Partial<Record<View, LucideIcon>> = {
   create: PenLine,
+  calendar: CalendarDays,
   scheduled: CalendarClock,
   drafts: FileVideo,
   history: History,
+  analytics: ChartColumn,
   connections: Link2,
 }
 const current = (): View => {
@@ -54,16 +61,55 @@ export function useView() {
   return view
 }
 
+// Seven tabs don't fit on a phone, so these sit together under Calendar.
+const planning: View[] = ['calendar', 'scheduled', 'history']
 export type Badge = { text: string; label: string; alert?: boolean }
+type Badges = Partial<Record<View, Badge | false | 0>>
+function Tab({
+  to,
+  current,
+  badge,
+}: {
+  to: View
+  current: boolean
+  badge?: Badge | false | 0
+}) {
+  const Icon = icons[to]!
+  return (
+    <a
+      href={'#' + to}
+      title={views[to]}
+      aria-current={current ? 'page' : undefined}
+      aria-label={views[to] + (badge ? ', ' + badge.label : '')}
+    >
+      <Icon />
+      <span>{views[to]}</span>
+      {!!badge && (
+        <i className={badge.alert ? 'badge alert' : 'badge'}>{badge.text}</i>
+      )}
+    </a>
+  )
+}
+export function Planning({ view, badges }: { view: View; badges: Badges }) {
+  if (!usePhone() || !planning.includes(view)) return null
+  return (
+    <nav className="planning" aria-label="Calendar and lists">
+      {planning.map((key) => (
+        <Tab key={key} to={key} current={view === key} badge={badges[key]} />
+      ))}
+    </nav>
+  )
+}
 export function Sidebar({
   view,
   badges,
   children,
 }: {
   view: View
-  badges: Partial<Record<View, Badge | false | 0>>
+  badges: Badges
   children: ReactNode
 }) {
+  const phone = usePhone()
   const [narrow, setNarrow] = useState(() => {
     try {
       return localStorage.getItem('postdrop-sidebar') === 'narrow'
@@ -79,25 +125,14 @@ export function Sidebar({
       // It still collapses on this page when storage is blocked.
     }
   }
-  const link = (key: View) => {
-    const Icon = icons[key]!
-    const badge = badges[key]
-    return (
-      <a
-        key={key}
-        href={'#' + key}
-        title={views[key]}
-        aria-current={view === key ? 'page' : undefined}
-        aria-label={views[key] + (badge ? ', ' + badge.label : '')}
-      >
-        <Icon />
-        <span>{views[key]}</span>
-        {!!badge && (
-          <i className={badge.alert ? 'badge alert' : 'badge'}>{badge.text}</i>
-        )}
-      </a>
-    )
-  }
+  const link = (key: View) => (
+    <Tab
+      key={key}
+      to={key}
+      current={view === key}
+      badge={badges[key]}
+    />
+  )
   const label = narrow ? 'Expand sidebar' : 'Collapse sidebar'
   return (
     <div className={narrow ? 'sidebar narrow' : 'sidebar'}>
@@ -117,9 +152,32 @@ export function Sidebar({
         </button>
       </div>
       <nav aria-label="Studio">
-        {(['create', 'scheduled', 'drafts', 'history'] as const).map(link)}
-        <small>Manage</small>
-        {link('connections')}
+        {phone ? (
+          <>
+            {link('create')}
+            <Tab
+              to="calendar"
+              current={planning.includes(view)}
+              badge={badges.history || badges.scheduled}
+            />
+            {(['drafts', 'analytics', 'connections'] as const).map(link)}
+          </>
+        ) : (
+          <>
+            {(
+              [
+                'create',
+                'calendar',
+                'scheduled',
+                'drafts',
+                'history',
+                'analytics',
+              ] as const
+            ).map(link)}
+            <small>Manage</small>
+            {link('connections')}
+          </>
+        )}
       </nav>
       {children}
     </div>

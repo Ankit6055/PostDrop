@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from 'react'
 import { PlatformIcon } from './brand'
 import { capitalize } from './page'
 import { expired, type Account, type Platform } from './accounts'
+import { CaptionCount, ReelOptions, ShortOptions } from './options'
 import {
   channelsFor,
   platformName,
@@ -22,17 +23,21 @@ function Fields({
 }) {
   if (p === 'instagram')
     return (
-      <label>
-        Caption
-        <textarea
-          dir="auto"
-          placeholder="Write your Reel caption…"
-          maxLength={2200}
-          rows={2}
-          value={value.caption}
-          onChange={(e) => edit({ caption: e.target.value })}
-        />
-      </label>
+      <>
+        <label>
+          Caption
+          <textarea
+            dir="auto"
+            placeholder="Write your Reel caption…"
+            maxLength={2200}
+            rows={2}
+            value={value.caption}
+            onChange={(e) => edit({ caption: e.target.value })}
+          />
+        </label>
+        <CaptionCount text={value.caption ?? ''} />
+        <ReelOptions value={value} edit={edit} />
+      </>
     )
   return (
     <>
@@ -84,6 +89,7 @@ function Fields({
           </select>
         </label>
       </div>
+      <ShortOptions value={value} edit={edit} />
     </>
   )
 }

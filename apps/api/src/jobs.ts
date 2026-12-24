@@ -3,16 +3,9 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './index'
 import { mode, provider, connection, access } from './accounts'
-import {
-  asset,
-  contentFor,
-  crowded,
-  draft,
-  tagLength,
-  type Content,
-  type Draft,
-} from './media'
+import { asset, contentFor, draft, type Content, type Draft } from './media'
 import { check, input, lostAccess, report } from './shared'
+import { crowded, tagLength } from './text'
 import {
   advance,
   halted,

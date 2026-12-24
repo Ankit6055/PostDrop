@@ -76,15 +76,6 @@ export function contentFor(d: Draft, id?: string): Content {
     ? { ...shared, reel: undefined, short: undefined, ...custom }
     : shared
 }
-const count = (text: string, mark: RegExp) => text.match(mark)?.length ?? 0
-// Instagram refuses a caption with more of either.
-export const crowded = (caption: string) =>
-  count(caption, /#[\p{L}\p{N}_]+/gu) > 30 ||
-  count(caption, /(?<![\p{L}\p{N}_.])@[a-z0-9._]+/giu) > 20
-// YouTube counts the quotes around a tag with spaces, and the commas between.
-export const tagLength = (tags: string[]) =>
-  tags.reduce((n, t) => n + t.length + (/\s/.test(t) ? 2 : 0), 0) +
-  Math.max(0, tags.length - 1)
 const partSize = (a: Asset, part: number) =>
   Math.min(chunk, a.size - (part - 1) * chunk)
 export async function signed(env: CloudflareBindings, a: Asset, part?: number) {

@@ -48,7 +48,56 @@ function History({ job }: { job: Job }) {
     </details>
   )
 }
-const channelKey = (j: Job) => j.provider + ':' + j.external
+export const channelKey = (j: Job) => j.provider + ':' + j.external
+
+export function ChannelFilter({
+  jobs,
+  value,
+  choose,
+}: {
+  jobs: Job[]
+  value: string
+  choose: (channel: string) => void
+}) {
+  // Records keep the name an account had, so list each account once.
+  const channels = [...new Map(jobs.map((j) => [channelKey(j), j])).values()]
+  if (channels.length < 2) return null
+  return (
+    <select
+      aria-label="Filter by account"
+      value={value}
+      onChange={(e) => choose(e.target.value)}
+    >
+      <option value="">All accounts</option>
+      {platforms.map((p) => {
+        const mine = channels.filter((j) => j.provider === p)
+        return (
+          mine.length > 0 && (
+            <optgroup key={p} label={platformName[p]}>
+              {mine.map((j) => (
+                <option key={channelKey(j)} value={channelKey(j)}>
+                  {j.label || 'Disconnected accounts'}
+                </option>
+              ))}
+            </optgroup>
+          )
+        )
+      })}
+    </select>
+  )
+}
+// Tells when the account a post is waiting for can't publish it.
+export function Stuck({ job, accounts }: { job: Job; accounts?: Account[] }) {
+  if (!accounts || !isActive(job)) return null
+  const account = accountOf(job, accounts)
+  if (account && !expired(account)) return null
+  return (
+    <small className="error">
+      Account {account ? 'needs reconnecting' : 'disconnected'}.{' '}
+      <a href="#connections">Reconnect</a>
+    </small>
+  )
+}
 
 export function Posts({
   past = false,
@@ -67,38 +116,14 @@ export function Posts({
 }) {
   const [filter, choose] = useState('')
   const all = jobs.filter((j) => isActive(j) !== past)
-  // Records keep the name an account had, so list each account once.
-  const channels = [...new Map(all.map((j) => [channelKey(j), j])).values()]
   // Its last post may have moved to the other list meanwhile.
-  const current = channels.some((j) => channelKey(j) === filter) ? filter : ''
+  const current = all.some((j) => channelKey(j) === filter) ? filter : ''
   const rows = all.filter((j) => !current || channelKey(j) === current)
   if (!past) rows.sort((a, b) => a.due - b.due)
   return (
     <section>
       <Head title={past ? 'History' : 'Scheduled'}>
-        {channels.length > 1 && (
-          <select
-            aria-label="Filter by account"
-            value={current}
-            onChange={(e) => choose(e.target.value)}
-          >
-            <option value="">All accounts</option>
-            {platforms.map((p) => {
-              const mine = channels.filter((j) => j.provider === p)
-              return (
-                mine.length > 0 && (
-                  <optgroup key={p} label={platformName[p]}>
-                    {mine.map((j) => (
-                      <option key={channelKey(j)} value={channelKey(j)}>
-                        {j.label || 'Disconnected accounts'}
-                      </option>
-                    ))}
-                  </optgroup>
-                )
-              )
-            })}
-          </select>
-        )}
+        <ChannelFilter jobs={all} value={current} choose={choose} />
       </Head>
       {list()}
     </section>
@@ -118,9 +143,6 @@ export function Posts({
       <div className="card list">
         {rows.map((j) => {
           const post = posts.find((p) => p.id === j.post)
-          const account = accounts && accountOf(j, accounts)
-          const stuck =
-            accounts && isActive(j) && (!account || expired(account))
           return (
             <article key={j.id} className="record">
               <PlatformIcon name={j.provider} />
@@ -143,12 +165,7 @@ export function Posts({
                   </a>
                 )}
                 {j.reason && <small>{j.reason}</small>}
-                {stuck && (
-                  <small className="error">
-                    Account {account ? 'needs reconnecting' : 'disconnected'}.{' '}
-                    <a href="#connections">Reconnect</a>
-                  </small>
-                )}
+                <Stuck job={j} accounts={accounts} />
               </div>
               {j.gone ? (
                 <small>Draft deleted</small>

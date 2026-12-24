@@ -1,0 +1,13 @@
+// Limits on text that the API and the web app both check.
+const count = (text: string, mark: RegExp) => text.match(mark)?.length ?? 0
+export const hashtags = (caption: string) =>
+  count(caption, /#[\p{L}\p{N}_]+/gu)
+export const mentions = (caption: string) =>
+  count(caption, /(?<![\p{L}\p{N}_.])@[a-z0-9._]+/giu)
+// Instagram refuses a caption with more of either.
+export const crowded = (caption: string) =>
+  hashtags(caption) > 30 || mentions(caption) > 20
+// YouTube counts the quotes around a tag with spaces, and the commas between.
+export const tagLength = (tags: string[]) =>
+  tags.reduce((n, t) => n + t.length + (/\s/.test(t) ? 2 : 0), 0) +
+  Math.max(0, tags.length - 1)

@@ -1,11 +1,22 @@
 import type { Account, Platform } from './accounts'
 
+export type Reel = {
+  // Shown to people who don't follow the account first, or not.
+  trial: '' | 'manual' | 'auto'
+  feed: boolean
+  collaborators: string[]
+  ai: boolean
+}
+export type Short = { tags: string[]; ai: boolean }
 export type Text = {
   caption: string
   title: string
   description: string
   privacy: string
   audience: string
+  // Missing until something other than the defaults is chosen.
+  reel?: Reel
+  short?: Short
 }
 // A channel without custom text uses the text shared by its platform.
 export type Channel = {
@@ -36,13 +47,20 @@ export const platformName = { instagram: 'Instagram', youtube: 'YouTube' }
 
 export const sharedText = (d: Text, p: Platform): Partial<Text> =>
   p === 'instagram'
-    ? { caption: d.caption }
+    ? { caption: d.caption, reel: d.reel }
     : {
         title: d.title,
         description: d.description,
         privacy: d.privacy,
         audience: d.audience,
+        short: d.short,
       }
+// Text of its own comes with options of its own, as in the API's contentFor.
+export const textFor = <T extends Text>(
+  d: T,
+  custom?: Partial<Text> | null,
+): T =>
+  custom ? { ...d, reel: undefined, short: undefined, ...custom } : d
 
 // The channels a draft posts to. An only account needs no choosing, unless the
 // draft was meant for another one that is no longer connected.

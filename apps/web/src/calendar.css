@@ -1,0 +1,593 @@
+/* Calendar */
+.view > section:has(.calendar) {
+  padding-bottom: 24px;
+}
+.calendar {
+  /* What the window leaves for the grid below the bars. */
+  --room: calc(100svh - 170px);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.calendar-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.calendar-bar small {
+  min-width: 0;
+}
+.calendar-bar .segments {
+  margin-left: auto;
+}
+.steps {
+  display: flex;
+  gap: 4px;
+}
+.studio .steps [aria-label] {
+  width: 34px;
+  padding: 0;
+}
+.segments {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--soft);
+}
+.segments button {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 520;
+  white-space: nowrap;
+}
+.segments [aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--control);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--lift);
+}
+
+/* A post at a time */
+.chip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--control);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  text-align: left;
+}
+.studio button.chip:hover:enabled {
+  background: linear-gradient(var(--soft), var(--soft)), var(--control);
+}
+.chip > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.studio .chip small {
+  font-size: 0.6875rem;
+}
+.chip > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio .chip svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.chip .lucide {
+  color: var(--accent);
+}
+.chip.published .lucide {
+  color: var(--success);
+}
+.chip:is(.failed, .attention) {
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+}
+.chip:is(.failed, .attention) .lucide {
+  color: var(--danger);
+}
+.chip[draggable='true'] {
+  cursor: grab;
+}
+.chip.more {
+  height: 100%;
+  place-content: center;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Week */
+.week {
+  max-height: max(420px, var(--room));
+  overflow-y: auto;
+}
+.week-head,
+.week-body {
+  display: grid;
+  grid-template-columns: 58px repeat(7, minmax(0, 1fr));
+}
+.week-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.week-head > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 4px 0 10px;
+  white-space: nowrap;
+}
+.week-head > .past {
+  color: var(--muted);
+}
+.week-head b,
+.month b,
+.agenda b {
+  font-variant-numeric: tabular-nums;
+}
+.calendar [aria-current='date'] {
+  color: var(--accent);
+}
+.studio .week-head .menu,
+.studio .month .menu {
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.week-body {
+  position: relative;
+}
+.hours {
+  position: relative;
+}
+.studio .hours small {
+  position: absolute;
+  right: 8px;
+  font-size: 0.6875rem;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+.day {
+  position: relative;
+  border-left: 1px solid var(--line);
+  /* A line for every hour. */
+  background: repeating-linear-gradient(
+    #0000 0 47px,
+    color-mix(in srgb, var(--line) 60%, transparent) 47px 48px
+  );
+}
+.day.past,
+.cell.past {
+  background-color: var(--main);
+}
+.now-line {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 1;
+  height: 2px;
+  background: var(--action);
+  pointer-events: none;
+}
+.now-line::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: inherit;
+}
+.aim {
+  position: absolute;
+  inset-inline: 2px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 1px dashed var(--muted);
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.studio .aim .lucide {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.aim.dropping {
+  z-index: 1;
+  height: 40px;
+  border-color: var(--accent);
+  color: var(--ink);
+  background: var(--tint);
+}
+.event {
+  container-type: inline-size;
+  position: absolute;
+  height: 40px;
+  padding: 1px 2px;
+}
+.event .chip {
+  height: 100%;
+}
+/* Side by side, there's only room for the time and its state. */
+@container (max-width: 84px) {
+  .chip .platform,
+  .chip span small {
+    display: none;
+  }
+}
+/* Too narrow for a word, so the time stands above its state. */
+@container (max-width: 58px) {
+  .chip {
+    padding-inline: 4px;
+  }
+  .chip > b {
+    display: none;
+  }
+  .chip > span {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .chip time {
+    order: -1;
+    width: 100%;
+    font-size: 0.6875rem;
+  }
+}
+
+/* Month */
+.month {
+  display: grid;
+  grid-template-rows: auto;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-rows: minmax(116px, 1fr);
+  min-height: var(--room);
+}
+.studio .weekday {
+  padding: 8px 10px;
+  font-size: 0.75rem;
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 3px 4px 5px;
+  border-top: 1px solid var(--line);
+}
+.cell:not(:nth-child(7n + 1)) {
+  border-left: 1px solid var(--line);
+}
+.cell > div {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  padding-left: 6px;
+}
+.cell.outside > div > b,
+.cell.outside > b {
+  color: var(--muted);
+  font-weight: 420;
+}
+.cell.over {
+  background: var(--tint);
+}
+.month .chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.month .chip > span {
+  flex: none;
+}
+.month .chip b {
+  min-width: 0;
+}
+.month .chip .platform,
+.month .chip small {
+  display: none;
+}
+.month .more {
+  justify-content: flex-start;
+  min-height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.month .more:hover {
+  background: var(--soft);
+}
+
+/* Sits over an empty grid without covering what can be clicked. */
+.nothing {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 14px;
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--control);
+  box-shadow: var(--shadow);
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+/* Its dialogs */
+.day-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  max-height: 45svh;
+  margin-top: 12px;
+  /* Room for the focus ring. */
+  padding: 3px;
+  overflow-y: auto;
+}
+.day-list .chip {
+  padding: 8px 10px;
+}
+.day-list .chip b {
+  display: block;
+}
+.studio .day-list .secondary {
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.day-list .secondary .lucide {
+  flex: none;
+  color: var(--muted);
+}
+.day-list span[dir],
+.review .bar span[dir] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.review .bar button {
+  min-width: 0;
+}
+.studio .review h3 {
+  margin: 16px 0 0;
+  font-size: 0.875rem;
+}
+.outcome {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+}
+.outcome > div {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+}
+.changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+/* The time a post in the composer was started for. */
+.view > section > .planned {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 16px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+.planned .lucide {
+  flex: none;
+  color: var(--accent);
+}
+.planned > span {
+  flex: 1 1 220px;
+}
+
+@media (max-width: 960px) {
+  .week-head > div {
+    gap: 4px;
+    padding: 0 2px 0 6px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chip:is(.uploading, .processing) > span > .lucide {
+    animation: turn 1.4s linear infinite;
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (max-width: 740px) {
+  .planning {
+    display: flex;
+    gap: 2px;
+    margin: 12px 16px 0;
+    padding: 2px;
+    border-radius: var(--radius);
+    background: var(--soft);
+  }
+  .planning a {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+    gap: 5px;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 520;
+  }
+  .planning a[aria-current] {
+    color: var(--ink);
+    background: var(--control);
+    box-shadow: var(--lift);
+  }
+  .planning .lucide {
+    display: none;
+  }
+  .planning .badge {
+    margin: 0;
+    font-style: normal;
+  }
+  /* The tabs above already name the view. */
+  .planning ~ section > .head {
+    position: static;
+    min-height: 0;
+    margin-bottom: 12px;
+    padding-block: 12px 0;
+    border: 0;
+  }
+  .planning ~ section > .head h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .planning ~ section > .head select {
+    width: 100%;
+    max-width: none;
+  }
+  .calendar-bar h2 {
+    order: -1;
+    flex: 1 1 120px;
+  }
+  .calendar-bar .segments {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+  .calendar-bar .segments button {
+    flex: 1;
+  }
+  .calendar-bar small {
+    flex: 1 1 100%;
+  }
+  .studio .steps button {
+    min-width: 42px;
+  }
+  .segments button {
+    min-height: 38px;
+  }
+  .agenda > div {
+    display: grid;
+    gap: 6px;
+    padding: 6px 8px 8px 16px;
+  }
+  .agenda > div > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 40px;
+  }
+  .agenda .past > div {
+    color: var(--muted);
+  }
+  .studio .agenda .menu {
+    width: 40px;
+    height: 40px;
+  }
+  .agenda .chip,
+  .day-list .chip {
+    min-height: 48px;
+    padding: 7px 10px;
+    font-size: 0.8125rem;
+  }
+  .agenda .chip {
+    width: calc(100% - 8px);
+  }
+  .month {
+    min-height: 0;
+    grid-auto-rows: 54px;
+  }
+  .studio .weekday {
+    padding-inline: 0;
+    text-align: center;
+  }
+  .month .cell {
+    align-items: center;
+    justify-content: flex-start;
+    gap: 5px;
+    padding: 8px 0 0;
+    border-radius: 0;
+  }
+  .cell.today > b {
+    color: var(--accent);
+  }
+  .dots {
+    display: flex;
+    gap: 3px;
+  }
+  .dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .dots .published {
+    background: var(--success);
+  }
+  /* Told apart by shape too. */
+  .dots :is(.failed, .attention) {
+    border-radius: 1px;
+    background: var(--danger);
+    transform: rotate(45deg);
+  }
+  .nothing {
+    position: static;
+    width: auto;
+    max-width: none;
+    padding: 4px 0;
+    color: var(--muted);
+    background: none;
+    box-shadow: none;
+    transform: none;
+  }
+}

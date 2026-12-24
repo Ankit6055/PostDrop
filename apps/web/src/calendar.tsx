@@ -1,0 +1,998 @@
+import { PlatformIcon } from './brand'
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  Clock,
+  FileVideo,
+  LoaderCircle,
+  Plus,
+  type LucideIcon,
+} from 'lucide-react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
+import type { Account } from './accounts'
+import { api } from './api'
+import { ChannelFilter, channelKey, Stuck } from './dashboard'
+import { count, local, status, zone, type Job } from './delivery'
+import type { Post } from './draft'
+import { Head, Segments, usePhone, when } from './page'
+import {
+  addDays,
+  dayKey,
+  days,
+  gather,
+  lanes,
+  nextFree,
+  sameDay,
+  startOfWeek,
+  type Slot,
+} from './dates'
+import './calendar.css'
+
+const hourHeight = 48
+const eventHeight = 40
+const time = (t: number) =>
+  new Date(t).toLocaleTimeString(undefined, { timeStyle: 'short' })
+const icons: Record<string, LucideIcon> = {
+  published: CircleCheck,
+  failed: CircleAlert,
+  attention: CircleAlert,
+  scheduled: Clock,
+}
+const range = (from: Date, to: Date) =>
+  new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).formatRange(from, to)
+
+function useNow() {
+  const [now, set] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => set(Date.now()), 30000)
+    return () => clearInterval(timer)
+  }, [])
+  return now
+}
+function saved(key: string, choices: string[]) {
+  try {
+    const value = localStorage.getItem(key)
+    if (value && choices.includes(value)) return value
+  } catch {
+    // The first choice works too when storage is blocked.
+  }
+  return choices[0]
+}
+
+export function Calendar({
+  jobs,
+  loaded,
+  posts,
+  accounts,
+  busy,
+  working,
+  open,
+  create,
+  act,
+}: {
+  jobs: Job[]
+  loaded: boolean
+  posts: Post[]
+  accounts?: Account[]
+  busy: boolean
+  // The name of the unsaved post in the composer, if there is one.
+  working?: string
+  // These open a draft or the composer, for a time if one was picked.
+  open: (post: string, slot?: number) => void
+  create: (slot?: number) => void
+  // Runs a change, then shows its message and the latest posts.
+  act: (fn: () => Promise<string>) => void
+}) {
+  const phone = usePhone()
+  const now = useNow()
+  const [mode, setMode] = useState(() =>
+    saved('postdrop-calendar', ['week', 'month']),
+  )
+  const [day, go] = useState(() => new Date())
+  const [filter, choose] = useState('')
+  const month = mode === 'month'
+  const first = month
+    ? startOfWeek(new Date(day.getFullYear(), day.getMonth(), 1))
+    : startOfWeek(day)
+  // Only as many weeks as the month touches.
+  const last = month
+    ? addDays(
+        startOfWeek(new Date(day.getFullYear(), day.getMonth() + 1, 0)),
+        6,
+      )
+    : addDays(first, 6)
+  const shown = days(first, last)
+  const from = first.getTime(),
+    to = addDays(last, 1).getTime()
+  // The studio only follows the latest posts, so ask when there may be more.
+  const crowded = jobs.length >= 500
+  const [older, setOlder] = useState<Job[]>([])
+  const [problem, setProblem] = useState('')
+  useEffect(() => {
+    if (!crowded) return
+    let stale = false
+    api(`/jobs?from=${from}&to=${to}`).then(
+      (rows) => {
+        if (stale) return
+        setOlder(rows)
+        setProblem('')
+      },
+      (e) => stale || setProblem(e.message),
+    )
+    return () => {
+      stale = true
+    }
+  }, [crowded && jobs, from, to])
+  const known = new Set(jobs.map((j) => j.id))
+  const all = [
+    ...jobs,
+    ...(crowded ? older.filter((j) => !known.has(j.id)) : []),
+  ].filter((j) => j.status !== 'canceled')
+  const current = all.some((j) => channelKey(j) === filter) ? filter : ''
+  const slots = gather(
+    all.filter(
+      (j) =>
+        j.due >= from && j.due < to && (!current || channelKey(j) === current),
+    ),
+    new Map(posts.map((p) => [p.id, p.draft.title.trim()])),
+  )
+  const on = (d: Date) => slots.filter((s) => sameDay(s.due, d))
+
+  const [detail, setDetail] = useState<{ post: string; due: number }>()
+  const [listed, setListed] = useState<Date>()
+  const [picking, pick] = useState<number>()
+  const [change, setChange] = useState<{ slot: Slot; to?: number }>()
+  // The post may have moved on, or away, since it was opened.
+  const opened =
+    detail &&
+    slots.find((s) => s.post === detail.post && s.due === detail.due)
+  const ask = (slot: Slot, to?: number) => {
+    setDetail(undefined)
+    setListed(undefined)
+    setChange({ slot, to })
+  }
+  // Anything that already went somewhere is opened from the drafts instead.
+  const unsent = posts.filter((p) => !all.some((j) => j.post === p.id))
+  const step = (n: number) =>
+    go(
+      month
+        ? new Date(day.getFullYear(), day.getMonth() + n, 1)
+        : addDays(day, 7 * n),
+    )
+  function show(next: string) {
+    setMode(next)
+    try {
+      localStorage.setItem('postdrop-calendar', next)
+    } catch {
+      // It still switches on this page.
+    }
+  }
+  const title = month
+    ? day.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+    : range(first, last)
+  const view = {
+    shown,
+    now,
+    on,
+    busy,
+    open: (s: Slot) => setDetail({ post: s.post, due: s.due }),
+    list: setListed,
+    pick,
+    drop: ask,
+  }
+  return (
+    <section>
+      <Head title="Calendar">
+        <ChannelFilter jobs={all} value={current} choose={choose} />
+        {!phone && (
+          <button className="primary" onClick={() => create()}>
+            <Plus />
+            New post
+          </button>
+        )}
+      </Head>
+      <div className="calendar">
+        <div className="calendar-bar">
+          <div className="steps">
+            <button
+              className="secondary"
+              aria-label={month ? 'Previous month' : 'Previous week'}
+              onClick={() => step(-1)}
+            >
+              <ChevronLeft />
+            </button>
+            <button className="secondary" onClick={() => go(new Date())}>
+              Today
+            </button>
+            <button
+              className="secondary"
+              aria-label={month ? 'Next month' : 'Next week'}
+              onClick={() => step(1)}
+            >
+              <ChevronRight />
+            </button>
+          </div>
+          <h2 aria-live="polite">{title}</h2>
+          <small title="Times are in this time zone">
+            {zone.replaceAll('_', ' ')}
+          </small>
+          <Segments
+            label="Calendar view"
+            choices={{ week: 'Week', month: 'Month' }}
+            value={mode}
+            choose={show}
+          />
+        </div>
+        {problem && (
+          <p className="error">Some older posts are missing. {problem}</p>
+        )}
+        {month ? (
+          <Month {...view} month={day.getMonth()} phone={phone} />
+        ) : phone ? (
+          <Agenda {...view} />
+        ) : (
+          <Week key={from} {...view} />
+        )}
+        {loaded && !slots.length && (
+          <p className="nothing">
+            {to <= now
+              ? 'Nothing was posted here.'
+              : 'Nothing planned yet. Pick a day to add a post.'}
+          </p>
+        )}
+      </div>
+      {opened && (
+        <Dialog name="Post details" close={() => setDetail(undefined)}>
+          {(close) => (
+            <Details
+              slot={opened}
+              accounts={accounts}
+              busy={busy}
+              close={close}
+              open={() => open(opened.post)}
+              move={() => ask(opened, opened.due)}
+              cancel={() => ask(opened)}
+            />
+          )}
+        </Dialog>
+      )}
+      {listed && !opened && (
+        <Dialog name="Posts on this day" close={() => setListed(undefined)}>
+          {(close) => (
+            <>
+              <h2>{longDay(listed)}</h2>
+              <div className="day-list">
+                {on(listed).map((s) => (
+                  <Chip key={s.key} slot={s} open={view.open} />
+                ))}
+                {!on(listed).length && <p>Nothing on this day.</p>}
+              </div>
+              <div className="bar">
+                <button type="button" className="secondary" onClick={close}>
+                  Close
+                </button>
+                {endOf(listed) > now && (
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => {
+                      setListed(undefined)
+                      pick(nextFree(listed, now))
+                    }}
+                  >
+                    <Plus />
+                    Add a post
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </Dialog>
+      )}
+      {picking !== undefined && (
+        <Dialog name="Plan a post" close={() => pick(undefined)}>
+          {(close) => (
+            <Fill
+              at={picking}
+              posts={unsent}
+              working={working}
+              busy={busy}
+              close={close}
+              create={create}
+              open={open}
+            />
+          )}
+        </Dialog>
+      )}
+      {change && (
+        <Dialog
+          name={change.to ? 'Change time' : 'Cancel schedule'}
+          close={() => setChange(undefined)}
+        >
+          {(close) => (
+            <Change {...change} busy={busy} close={close} act={act} />
+          )}
+        </Dialog>
+      )}
+    </section>
+  )
+}
+const endOf = (d: Date) => addDays(d, 1).getTime()
+const longDay = (d: Date) =>
+  d.toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  })
+
+// Opens itself, and is gone once closed.
+function Dialog({
+  name,
+  close,
+  children,
+}: {
+  name: string
+  close: () => void
+  children: (close: () => void) => ReactNode
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => dialog.current?.showModal(), [])
+  return (
+    <dialog ref={dialog} className="review" aria-label={name} onClose={close}>
+      {children(() => dialog.current?.close())}
+    </dialog>
+  )
+}
+
+// The state that most needs to be seen.
+function stateOf({ jobs }: Slot) {
+  for (const s of ['failed', 'attention', 'uploading', 'processing', 'scheduled'])
+    if (jobs.some((j) => j.status === s)) return s
+  return 'published'
+}
+function Chip({
+  slot,
+  open,
+  drag,
+  busy,
+}: {
+  slot: Slot
+  open: (s: Slot) => void
+  drag?: (s?: Slot) => void
+  busy?: boolean
+}) {
+  const state = stateOf(slot)
+  const Icon = icons[state] ?? LoaderCircle
+  const waiting = slot.jobs.some((j) => j.status === 'scheduled')
+  const providers = [...new Set(slot.jobs.map((j) => j.provider))]
+  return (
+    <button
+      type="button"
+      className={'chip ' + state}
+      draggable={!!drag && waiting && !busy}
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/plain', slot.name)
+        e.dataTransfer.effectAllowed = 'move'
+        drag?.(slot)
+      }}
+      onDragEnd={() => drag?.()}
+      onClick={(e) => {
+        e.stopPropagation()
+        open(slot)
+      }}
+      title={`${time(slot.due)} · ${slot.name} · ${status({ status: state })}`}
+      aria-label={`${slot.name}, ${when(slot.due)}, ${status({ status: state })}, ${count(slot.jobs.length)}`}
+    >
+      <span>
+        <Icon />
+        <time>{time(slot.due)}</time>
+        {providers.map((p) => (
+          <PlatformIcon key={p} name={p} />
+        ))}
+        {slot.jobs.length > 1 && <small>{slot.jobs.length}</small>}
+      </span>
+      <b dir="auto">{slot.name}</b>
+    </button>
+  )
+}
+
+type View = {
+  shown: Date[]
+  now: number
+  busy: boolean
+  on: (d: Date) => Slot[]
+  open: (s: Slot) => void
+  list: (d: Date) => void
+  pick: (at: number) => void
+  drop: (s: Slot, to: number) => void
+}
+function Week({
+  shown,
+  now,
+  busy,
+  on,
+  open,
+  list,
+  pick,
+  drop,
+}: View) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const [dragged, drag] = useState<Slot>()
+  // Where a click or a drop would land.
+  const [aim, setAim] = useState<number>()
+  useLayoutEffect(() => {
+    const el = scroller.current!
+    // Opens on this moment, or on the first post of another week.
+    const minutes = shown.some((d) => sameDay(now, d))
+      ? new Date(now).getHours() * 60
+      : Math.min(
+          9 * 60,
+          ...shown.flatMap(on).map((s) => new Date(s.due).getHours() * 60),
+        )
+    el.scrollTop = (minutes / 60) * hourHeight - el.clientHeight / 3
+  }, [])
+  function at(e: MouseEvent, d: Date, step: number) {
+    const y = e.clientY - e.currentTarget.getBoundingClientRect().top
+    const minutes = Math.min(
+      24 * 60 - step,
+      Math.max(0, Math.floor(((y / hourHeight) * 60) / step) * step),
+    )
+    // Built from its parts, so days on which the clocks change stay right.
+    return new Date(
+      d.getFullYear(),
+      d.getMonth(),
+      d.getDate(),
+      0,
+      minutes,
+    ).getTime()
+  }
+  const free = (t: number) => t > now
+  // The free half hour under the pointer, if there is one.
+  function gap(e: MouseEvent, d: Date) {
+    const t = at(e, d, 30)
+    if (e.target === e.currentTarget && free(t) && !busy) return t
+  }
+  return (
+    <div className="card week" ref={scroller}>
+      <div className="week-head">
+        <i />
+        {shown.map((d) => (
+          <div
+            key={dayKey(d)}
+            className={sameDay(now, d) ? 'today' : endOf(d) <= now ? 'past' : ''}
+          >
+            <small>{d.toLocaleDateString(undefined, { weekday: 'short' })}</small>
+            <b aria-current={sameDay(now, d) ? 'date' : undefined}>
+              {d.getDate()}
+            </b>
+            {endOf(d) > now && (
+              <button
+                type="button"
+                className="menu"
+                aria-label={'Add a post on ' + longDay(d)}
+                disabled={busy}
+                onClick={() => pick(nextFree(d, now))}
+              >
+                <Plus />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="week-body" style={{ height: 24 * hourHeight }}>
+        <div className="hours" aria-hidden>
+          {Array.from({ length: 23 }, (_, i) => (
+            <small key={i} style={{ top: (i + 1) * hourHeight }}>
+              {new Date(2026, 0, 1, i + 1).toLocaleTimeString(undefined, {
+                hour: 'numeric',
+              })}
+            </small>
+          ))}
+        </div>
+        {shown.map((d) => {
+          const aiming = aim !== undefined && sameDay(aim, d)
+          return (
+            <div
+              key={dayKey(d)}
+              className={
+                'day' +
+                (sameDay(now, d) ? ' today' : '') +
+                (endOf(d) <= now ? ' past' : '')
+              }
+              onMouseMove={(e) => setAim(gap(e, d))}
+              onMouseLeave={() => setAim(undefined)}
+              onClick={(e) => {
+                const t = gap(e, d)
+                if (t) pick(t)
+              }}
+              onDragOver={(e: DragEvent) => {
+                const t = at(e, d, 15)
+                if (!dragged || !free(t)) return setAim(undefined)
+                e.preventDefault()
+                setAim(t)
+              }}
+              onDrop={(e) => {
+                e.preventDefault()
+                const t = at(e, d, 15)
+                setAim(undefined)
+                drag(undefined)
+                if (dragged && free(t) && t !== dragged.due) drop(dragged, t)
+              }}
+            >
+              {sameDay(now, d) && (
+                <i className="now-line" style={{ top: top(now) }} aria-hidden />
+              )}
+              {aiming && (
+                <span
+                  className={dragged ? 'aim dropping' : 'aim'}
+                  style={{ top: top(aim) }}
+                  aria-hidden
+                >
+                  <Plus />
+                  {time(aim)}
+                </span>
+              )}
+              {lanes(on(d), (eventHeight / hourHeight) * 3600000).map(
+                ({ slot, lane, of, hidden }) => (
+                  <div
+                    key={slot.key}
+                    className="event"
+                    style={{
+                      top: Math.min(top(slot.due), 24 * hourHeight - eventHeight),
+                      left: `${(100 * lane) / of}%`,
+                      width: `${100 / of}%`,
+                    }}
+                  >
+                    {hidden ? (
+                      <button
+                        type="button"
+                        className="chip more"
+                        onClick={() => list(d)}
+                      >
+                        {hidden} more
+                      </button>
+                    ) : (
+                      <Chip slot={slot} open={open} drag={drag} busy={busy} />
+                    )}
+                  </div>
+                ),
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+function top(t: number) {
+  const d = new Date(t)
+  return (d.getHours() + d.getMinutes() / 60) * hourHeight
+}
+
+function Month({
+  shown,
+  now,
+  busy,
+  on,
+  open,
+  list,
+  pick,
+  drop,
+  month,
+  phone,
+}: View & { month: number; phone: boolean }) {
+  const [dragged, drag] = useState<Slot>()
+  const [over, setOver] = useState('')
+  // A post keeps its time of day when it changes days.
+  const moved = (s: Slot, d: Date) => {
+    const t = new Date(s.due)
+    return new Date(
+      d.getFullYear(),
+      d.getMonth(),
+      d.getDate(),
+      t.getHours(),
+      t.getMinutes(),
+    ).getTime()
+  }
+  return (
+    <div className="card month">
+      {shown.slice(0, 7).map((d) => (
+        <small key={d.getDay()} className="weekday">
+          {d.toLocaleDateString(undefined, {
+            weekday: phone ? 'narrow' : 'short',
+          })}
+        </small>
+      ))}
+      {shown.map((d) => {
+        const slots = on(d)
+        const past = endOf(d) <= now
+        // Two and a count take the same room as three.
+        const visible = slots.length > 3 ? slots.slice(0, 2) : slots
+        const className =
+          'cell' +
+          (d.getMonth() === month ? '' : ' outside') +
+          (past ? ' past' : '') +
+          (sameDay(now, d) ? ' today' : '') +
+          (over === dayKey(d) ? ' over' : '')
+        if (phone)
+          return (
+            <button
+              key={dayKey(d)}
+              type="button"
+              className={className}
+              aria-label={
+                longDay(d) +
+                (slots.length
+                  ? `, ${slots.length} ${slots.length === 1 ? 'post' : 'posts'}`
+                  : '')
+              }
+              onClick={() => list(d)}
+            >
+              <b>{d.getDate()}</b>
+              <span className="dots">
+                {slots.slice(0, 3).map((s) => (
+                  <i key={s.key} className={stateOf(s)} />
+                ))}
+              </span>
+            </button>
+          )
+        return (
+          <div
+            key={dayKey(d)}
+            className={className}
+            onDragOver={(e) => {
+              if (!dragged || moved(dragged, d) <= now) return setOver('')
+              e.preventDefault()
+              setOver(dayKey(d))
+            }}
+            onDragLeave={() => setOver('')}
+            onDrop={(e) => {
+              e.preventDefault()
+              setOver('')
+              drag(undefined)
+              if (dragged && !sameDay(dragged.due, d))
+                drop(dragged, moved(dragged, d))
+            }}
+          >
+            <div>
+              <b aria-current={sameDay(now, d) ? 'date' : undefined}>
+                {d.getDate()}
+              </b>
+              {!past && (
+                <button
+                  type="button"
+                  className="menu"
+                  aria-label={'Add a post on ' + longDay(d)}
+                  disabled={busy}
+                  onClick={() => pick(nextFree(d, now))}
+                >
+                  <Plus />
+                </button>
+              )}
+            </div>
+            {visible.map((s) => (
+              <Chip key={s.key} slot={s} open={open} drag={drag} busy={busy} />
+            ))}
+            {visible.length < slots.length && (
+              <button type="button" className="more" onClick={() => list(d)}>
+                {slots.length - visible.length} more
+              </button>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// A week on a phone, day by day.
+function Agenda({ shown, now, busy, on, open, pick }: View) {
+  // Past days without posts would only push today down.
+  const useful = shown.filter((d) => endOf(d) > now || on(d).length)
+  if (!useful.length) return null
+  return (
+    <div className="card list agenda">
+      {useful.map((d) => (
+        <div key={dayKey(d)} className={endOf(d) <= now ? 'past' : ''}>
+          <div>
+            <b aria-current={sameDay(now, d) ? 'date' : undefined}>
+              {d.toLocaleDateString(undefined, {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+              })}
+            </b>
+            {endOf(d) > now && (
+              <button
+                type="button"
+                className="menu"
+                aria-label={'Add a post on ' + longDay(d)}
+                disabled={busy}
+                onClick={() => pick(nextFree(d, now))}
+              >
+                <Plus />
+              </button>
+            )}
+          </div>
+          {on(d).map((s) => (
+            <Chip key={s.key} slot={s} open={open} />
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Details({
+  slot,
+  accounts,
+  busy,
+  close,
+  open,
+  move,
+  cancel,
+}: {
+  slot: Slot
+  accounts?: Account[]
+  busy: boolean
+  close: () => void
+  open: () => void
+  move: () => void
+  cancel: () => void
+}) {
+  const { jobs } = slot
+  const waiting = jobs.some((j) => j.status === 'scheduled')
+  const failed = jobs.some((j) => ['failed', 'attention'].includes(j.status))
+  return (
+    <>
+      <h2 dir="auto">{slot.name}</h2>
+      <p>{when(slot.due)}</p>
+      <div className="review-list">
+        {jobs.map((j) => (
+          <div key={j.id} className="outcome">
+            <PlatformIcon name={j.provider} />
+            <div>
+              <bdi>{j.label.trim() || 'Disconnected account'}</bdi>
+              {j.reason && <small>{j.reason}</small>}
+              <Stuck job={j} accounts={accounts} />
+              {j.outdated && j.status === 'scheduled' && (
+                <small>
+                  The draft changed since. This post keeps the text and video
+                  you confirmed.
+                </small>
+              )}
+              {j.link && (
+                <a
+                  className="link"
+                  href={j.link}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  View post
+                </a>
+              )}
+            </div>
+            <strong className={'status ' + j.status}>{status(j)}</strong>
+          </div>
+        ))}
+      </div>
+      {jobs[0].gone ? <p>The draft was deleted.</p> : null}
+      {waiting && (
+        <div className="changes">
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={move}
+          >
+            Change time
+          </button>
+          <button
+            type="button"
+            className="quiet"
+            disabled={busy}
+            onClick={cancel}
+          >
+            Cancel schedule
+          </button>
+        </div>
+      )}
+      <div className="bar">
+        <button type="button" className="secondary" onClick={close}>
+          Close
+        </button>
+        {!jobs[0].gone && (
+          <button
+            type="button"
+            className={failed ? 'primary' : 'secondary'}
+            disabled={busy}
+            onClick={open}
+          >
+            {failed ? 'Review and retry' : waiting ? 'Edit post' : 'Open draft'}
+          </button>
+        )}
+      </div>
+    </>
+  )
+}
+
+function TimeField({
+  label,
+  value,
+  set,
+}: {
+  label: string
+  value: string
+  set: (value: string) => void
+}) {
+  return (
+    <label>
+      {label} · {zone}
+      <input
+        type="datetime-local"
+        value={value}
+        onChange={(e) => set(e.target.value)}
+      />
+      {!isAhead(value) && <small>Choose a future time.</small>}
+    </label>
+  )
+}
+const isAhead = (value: string) => new Date(value).getTime() > Date.now()
+
+// What to put in a free slot.
+function Fill({
+  at,
+  posts,
+  working,
+  busy,
+  close,
+  create,
+  open,
+}: {
+  at: number
+  posts: Post[]
+  working?: string
+  busy: boolean
+  close: () => void
+  create: (slot: number) => void
+  open: (post: string, slot: number) => void
+}) {
+  const [value, set] = useState(() => local(at))
+  const due = new Date(value).getTime()
+  const blocked = busy || !isAhead(value)
+  return (
+    <>
+      <h2>Plan a post</h2>
+      <TimeField label="Goes out" value={value} set={set} />
+      {posts.length > 0 && (
+        <>
+          <h3>Use a draft</h3>
+          <div className="day-list">
+            {posts.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="secondary"
+                disabled={blocked}
+                onClick={() => open(p.id, due)}
+              >
+                <FileVideo />
+                <span dir="auto">{p.draft.title.trim() || p.name}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="bar">
+        <button type="button" className="secondary" onClick={close}>
+          Go back
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={blocked}
+          onClick={() => create(due)}
+        >
+          {working ? (
+            <span dir="auto">Continue {working}</span>
+          ) : (
+            <>
+              <Plus />
+              New post
+            </>
+          )}
+        </button>
+      </div>
+    </>
+  )
+}
+
+// Moves a post to another time, or cancels it when there's none.
+function Change({
+  slot,
+  to,
+  busy,
+  close,
+  act,
+}: {
+  slot: Slot
+  to?: number
+  busy: boolean
+  close: () => void
+  act: (fn: () => Promise<string>) => void
+}) {
+  const [value, set] = useState(() => (to ? local(to) : ''))
+  const due = new Date(value).getTime()
+  const waiting = slot.jobs.filter((j) => j.status === 'scheduled')
+  function confirm() {
+    close()
+    act(async () => {
+      const problems: string[] = []
+      // One account's failure must not hold back the others.
+      for (const j of waiting)
+        await api(
+          '/jobs/' + j.id,
+          to
+            ? { action: 'move', version: j.version, due }
+            : { action: 'cancel', version: j.version },
+          'PATCH',
+        ).catch((e) => problems.push(j.label.trim() + ': ' + e.message))
+      const done = waiting.length - problems.length
+      if (!done) throw Error(problems.join(' '))
+      const what = to ? `Moved to ${when(due)}` : 'Schedule canceled'
+      return problems.length
+        ? `${what} for ${done} of ${count(waiting.length)}. ${problems.join(' ')}`
+        : what + '.'
+    })
+  }
+  return (
+    <>
+      <h2>{to ? 'Change time?' : 'Cancel this schedule?'}</h2>
+      <p>
+        <b dir="auto">{slot.name}</b>
+      </p>
+      <p>
+        {to ? 'Was ' : 'Planned for '}
+        {when(slot.due)}, on {count(waiting.length)}.{' '}
+        {to
+          ? 'The text and video stay as you confirmed them.'
+          : 'The draft stays, so you can schedule it again.'}
+      </p>
+      {to && (
+        <TimeField label="Publishing starts" value={value} set={set} />
+      )}
+      <div className="bar">
+        <button type="button" className="secondary" onClick={close}>
+          Go back
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={
+            busy ||
+            !waiting.length ||
+            (!!to && (!isAhead(value) || due === slot.due))
+          }
+          onClick={confirm}
+        >
+          Confirm
+        </button>
+      </div>
+    </>
+  )
+}

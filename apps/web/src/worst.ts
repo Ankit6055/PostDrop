@@ -5,6 +5,8 @@ import type { Account, Accounts } from './accounts'
 import type { Job } from './delivery'
 import { empty, type Draft, type Post } from './draft'
 import type { Video } from './studio'
+import { sampleOverview, samplePosts } from '../../api/src/sample'
+import type { Overview, Posts } from '../../api/src/statistics'
 
 const states = {
   demo: 'Demo data',
@@ -14,7 +16,14 @@ const states = {
   many: '500 rows',
 }
 type State = keyof typeof states
-type Data = { user: User; accounts: Accounts; posts: Post[]; jobs: Job[] }
+type Data = {
+  user: User
+  accounts: Accounts
+  posts: Post[]
+  jobs: Job[]
+  // Shapes the statistics of an account, or fails for it.
+  stats?: (a: Account, answer: Overview | Posts) => object | null
+}
 
 const now = Date.now()
 const day = 86400000
@@ -53,6 +62,18 @@ const job = (a: Account, status: string, rest: Partial<Job> = {}): Job => ({
   ...rest,
 })
 
+// A day counted from today, at a time of day.
+const at = (days: number, hours: number, minutes = 0) => {
+  const d = new Date(now)
+  return new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() + days,
+    hours,
+    minutes,
+  ).getTime()
+}
+
 const kind = (): Data => {
   const ig = account('instagram', '17841400000000001', '@jane.travels')
   const yt = account('youtube', 'UC1234567890', 'Jane Travels @janetravels')
@@ -76,8 +97,25 @@ const kind = (): Data => {
       }),
     })),
     jobs: [
-      job(ig, 'scheduled'),
-      job(yt, 'published', { link: 'https://example.com/1' }),
+      job(ig, 'scheduled', { due: at(2, 18) }),
+      job(yt, 'scheduled', { due: at(2, 18) }),
+      job(ig, 'scheduled', { post: 'post-1', title: 'Lake swim', due: at(1, 9) }),
+      ...[-11, -8, -6, -3, -2, -1].flatMap((d, i) =>
+        [ig, yt].map((a) =>
+          job(a, 'published', {
+            post: 'old-' + d,
+            title: ['Packing list', 'Hut night', 'Ridge walk'][i % 3],
+            link: 'https://example.com/1',
+            due: at(d, i % 2 ? 18 : 9, 30),
+          }),
+        ),
+      ),
+      job(yt, 'failed', {
+        post: 'post-2',
+        title: 'Camp dinner',
+        reason: 'YouTube didn’t accept the video.',
+        due: at(-1, 20),
+      }),
     ],
   }
 }
@@ -93,7 +131,9 @@ const worst = (): Data => {
   // The longest names each platform allows, and the shortest.
   const ig = [
     account('instagram', '17841400000000001', '@aleksandra.wisniewska_kowalczyk'),
+    // Its statistics can't be read.
     account('instagram', '17841400000000002', '@j', {
+      insights: false,
       expires: now - day,
       problem: 'reconnect',
     }),
@@ -133,7 +173,62 @@ const worst = (): Data => {
   }))
   const reason =
     'The outcome is unclear. Check the platform before you try again, so nothing is published twice.'
+  const huge = (x: number | null) => x && x * 98765
   return {
+    stats: (a, answer) => {
+      if (a.insights === false) return null
+      // Nothing at all, as for a new account.
+      if (a === yt[1])
+        return 'posts' in answer
+          ? { posts: [], more: false }
+          : {
+              ...answer,
+              followers: null,
+              totals: {},
+              daily: { views: answer.daily.views.map(() => null) },
+              sources: [],
+              ages: [],
+              genders: [],
+              countries: [],
+            }
+      if ('posts' in answer)
+        return {
+          more: true,
+          posts: answer.posts.map((p, i) => ({
+            ...p,
+            title: [caption, '', title, 'نور الهدى'][i % 4],
+            link: 'https://example.com/' + i,
+            image: i % 2 ? 'https://example.com/missing.jpg' : '',
+            stats: Object.fromEntries(
+              Object.entries(p.stats).map(([k, v]) => [k, i ? huge(v) : null]),
+            ),
+          })),
+        }
+      return {
+        ...answer,
+        problem:
+          'The platform’s limit for reading statistics is used up. Try again in an hour.',
+        followers: 1234567890,
+        totals: Object.fromEntries(
+          Object.entries(answer.totals).map(([k, t]) => [
+            k,
+            k === 'percent' || k === 'watched'
+              ? { now: 100, before: 0 }
+              : { now: huge(t.now), before: 3 },
+          ]),
+        ),
+        daily: Object.fromEntries(
+          Object.entries(answer.daily).map(([k, list]) => [
+            k,
+            list.map((v, i) => (i % 5 === 2 ? null : huge(v))),
+          ]),
+        ),
+        sources: answer.sources.map((s, i) => ({
+          key: i ? s.key : 'SOMETHING_ENTIRELY_NEW_FROM_THE_PLATFORM',
+          value: huge(s.value)!,
+        })),
+      }
+    },
     user: {
       id: 'u',
       name: 'Aleksandra Wiśniewska-Kowalczyk Montgomery III',
@@ -196,6 +291,14 @@ const worst = (): Data => {
         due: now + 400 * day,
       }),
       job(ig[0], 'canceled', { post: 'gone', gone: 1, title: name }),
+      // A crowded day, with posts at the same minute and around midnight.
+      ...[0, 0, 0, 5, 20, 40, 700, 720, 1438, 1439].map((minutes, i) =>
+        job(i % 2 ? yt[0] : ig[0], i % 3 ? 'scheduled' : 'published', {
+          post: 'crowd-' + i,
+          title: i % 4 ? title : '',
+          due: at(1, 0, minutes),
+        }),
+      ),
     ],
   }
 }
@@ -249,7 +352,7 @@ export function start() {
   }
   const real = window.fetch
   window.fetch = async (input, init) => {
-    const { pathname: path } = new URL(
+    const { pathname: path, searchParams } = new URL(
       input instanceof Request ? input.url : String(input),
       location.origin,
     )
@@ -272,6 +375,30 @@ export function start() {
             reason: j.reason,
           })),
         )
+      const [, id, list] =
+        path.match(/^\/api\/analytics\/([^/]+)(\/posts)?$/) ?? []
+      const asked = data.accounts.accounts.find((a) => a.id === id)
+      if (asked) {
+        const days = Number(searchParams.get('days'))
+        const answer = list
+          ? samplePosts(asked, days)
+          : sampleOverview(asked, days)
+        const shaped = data.stats ? data.stats(asked, answer) : answer
+        return shaped
+          ? Response.json({
+              ...shaped,
+              at: Date.now(),
+              sample: !data.stats || undefined,
+            })
+          : Response.json(
+              {
+                code: 'statistics',
+                error:
+                  'PostDrop isn’t allowed to read this account’s statistics. Reconnect it and allow that too.',
+              },
+              { status: 409 },
+            )
+      }
       if (post) return Response.json({ ...post, video, extra: null })
     }
     return Response.json(

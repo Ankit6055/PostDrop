@@ -6,12 +6,16 @@ import {
   channelsFor,
   platformName,
   platforms,
+  textFor,
   type Snapshot,
   type Text,
 } from './draft'
 import { api } from './api'
 import { go } from './sidebar'
 import { capitalize, when } from './page'
+import { soon } from './dates'
+import { chosenOptions } from './options'
+import { crowded, tagLength } from '../../api/src/text'
 export type Job = {
   title: string
   id: string
@@ -57,15 +61,18 @@ type Row = {
 type Action = 'publish' | 'schedule' | 'update' | 'cancel' | 'resume'
 type Review = { action: Action; rows: Row[] }
 
-const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-const local = (time: number) =>
+export const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+export const local = (time: number) =>
   new Date(time - new Date(time).getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 16)
-const count = (n: number) => (n === 1 ? '1 account' : n + ' accounts')
+export const count = (n: number) => (n === 1 ? '1 account' : n + ' accounts')
 
 function missing(p: Platform, t: Text) {
-  if (p === 'instagram') return ''
+  if (p === 'instagram')
+    return crowded(t.caption)
+      ? 'Use up to 30 hashtags and 20 mentions in the caption.'
+      : ''
   const parts = [
     !t.title.trim() && 'a title',
     !t.privacy && 'the visibility',
@@ -76,6 +83,8 @@ function missing(p: Platform, t: Text) {
   // YouTube counts bytes, and most letters outside English take two or more.
   if (new TextEncoder().encode(t.description).length > 5000)
     return 'Shorten the description. Emoji and non-English letters count as more than one character on YouTube.'
+  if (tagLength(t.short?.tags ?? []) > 500)
+    return 'Remove some tags. Together they can have up to 500 characters.'
   return /[<>]/.test(t.title + t.description)
     ? 'Remove < and > from the title and description.'
     : ''
@@ -93,7 +102,7 @@ function rowsFor(
       return accounts
         .filter((a) => picked.some((c) => c.id === a.id))
         .map((a) => {
-          const text = { ...d, ...picked.find((c) => c.id === a.id)!.custom }
+          const text = textFor(d, picked.find((c) => c.id === a.id)!.custom)
           return {
             key: a.id,
             provider: p,
@@ -134,6 +143,7 @@ export function Publishing({
   problems,
   demo,
   unsaved,
+  slot,
   submit,
 }: {
   post: string
@@ -143,6 +153,8 @@ export function Publishing({
   problems: Record<Platform, string>
   demo: boolean
   unsaved: boolean
+  // A time picked in the calendar.
+  slot?: number
   // Shows the message the callback resolves to.
   submit: (fn: () => Promise<string>, skipSave?: boolean) => void
 }) {
@@ -443,7 +455,7 @@ export function Publishing({
               type="button"
               className="secondary"
               disabled={!chosen.length}
-              onClick={() => ask('schedule', chosen)}
+              onClick={() => ask('schedule', chosen, slot)}
             >
               <CalendarClock />
               Schedule
@@ -475,6 +487,21 @@ export function Publishing({
         {action === 'publish' && <p>Publishing starts now.</p>}
         {action === 'update' && (
           <p>Start times stay the same. Only the text and video change.</p>
+        )}
+        {action === 'schedule' && (
+          <div className="quick" role="group" aria-label="Suggested times">
+            {soon().map((t) => (
+              <button
+                key={t.time}
+                type="button"
+                className="secondary"
+                aria-pressed={due === t.time}
+                onClick={() => setTime(local(t.time))}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         )}
         {action === 'schedule' && (
           <label>
@@ -515,6 +542,11 @@ export function Publishing({
                       </small>
                     </>
                   )}
+                  {chosenOptions(r.provider, r.text).map((line) => (
+                    <small key={line} className="option">
+                      {line}
+                    </small>
+                  ))}
                   {demo && !r.job && (
                     <label className="check">
                       <input

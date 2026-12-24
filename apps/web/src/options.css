@@ -1,0 +1,147 @@
+/* More options for one platform */
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  font-weight: 420;
+  font-variant-numeric: tabular-nums;
+}
+.more-options {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.more-options summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: var(--radius);
+  font-weight: 520;
+}
+.more-options summary:hover {
+  background: var(--soft);
+}
+.more-options summary::-webkit-details-marker {
+  display: none;
+}
+.more-options summary::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 0 1px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.more-options[open] > summary::before {
+  transform: rotate(45deg);
+}
+.more-options summary small {
+  min-width: 0;
+  font-weight: 420;
+}
+.more-options > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 8px 12px 14px;
+}
+.more-options label:not(.check),
+.word-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  font-weight: 520;
+}
+.more-options small {
+  font-weight: 420;
+}
+.studio .more-options select {
+  text-overflow: ellipsis;
+}
+.more-options .check {
+  align-items: flex-start;
+}
+.more-options .check input {
+  margin-top: 2px;
+}
+.more-options .check:has(:disabled) {
+  opacity: 0.6;
+}
+.word-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-height: 36px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--control);
+}
+.word-list.off {
+  opacity: 0.6;
+}
+.word-list:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.word-list > span {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding-left: 9px;
+  border-radius: 7px;
+  background: var(--soft);
+  font-size: 0.8125rem;
+}
+.word-list bdi {
+  min-width: 0;
+}
+.word-list button {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.studio .word-list .lucide {
+  width: 13px;
+  height: 13px;
+}
+.studio .word-list input:not([type='checkbox'], [type='file']) {
+  flex: 1 1 110px;
+  width: auto;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0 7px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* Times worth a tap, above the exact one */
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.studio .quick button {
+  min-height: 32px;
+  font-size: 0.8125rem;
+}
+@media (max-width: 740px) {
+  .word-list button {
+    width: 34px;
+    height: 34px;
+  }
+  .studio .word-list input:not([type='checkbox'], [type='file']) {
+    min-height: 34px;
+  }
+  .more-options .check {
+    min-height: 34px;
+  }
+}

@@ -655,9 +655,9 @@
   padding: 0;
   border: 0;
 }
-.publishing {
-  grid-column: 1/-1;
+.view .publishing {
   min-width: 0;
+  margin-top: 20px;
 }
 .composer aside {
   display: grid;
@@ -1166,9 +1166,6 @@ progress {
 }
 .studio [role='alert']:empty {
   display: none;
-}
-.deliveries {
-  grid-column: 1/-1;
 }
 .deliveries h2 {
   margin-top: 12px;

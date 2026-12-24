@@ -234,6 +234,42 @@ default allowance is 100 video uploads a day for the whole app, across all
 creators and channels. Apply migration 0008 before deploying this code. Real
 sign-ins with several accounts have only run against mocks.
 
+#### Calendar
+The calendar shows a week or a month of posts, and on a phone a list of days. A post
+to several accounts is one entry. Dragging it, or Change time in its details, moves
+every account that is still waiting; `PATCH /api/jobs/:id` with the action `move`
+keeps the text and video that were confirmed. Choosing a free time opens a draft or a
+new post with that time filled in. Times are in the browser's time zone. The studio
+follows the latest 500 posts, and the calendar asks for the weeks it shows when there
+are more.
+
+#### Analytics
+`GET /api/analytics/:account` and `/posts` read one account's statistics for 7, 30 or
+90 days (`insights.ts`). Answers are kept for 15 minutes in `account_insights` and
+deleted after a week or with the account. If a refresh fails, the older numbers are
+shown with the reason. The demo makes its numbers up (`sample.ts`) and says so.
+
+- Reading statistics is an optional permission. Accounts connected before it existed
+  keep publishing, and ask to be reconnected in Analytics.
+- YouTube's developer policies (III.E.4) don't allow adding channels together or
+  working out new numbers from theirs. PostDrop shows YouTube's own numbers, with the
+  earlier period next to them. Percent changes, engagement and best times are only
+  worked out for Instagram.
+- Instagram counts reach for up to 30 days at a time, and the same person can be in
+  two of those, so 90 days has no total reach. Audience details need 100 followers.
+- Both platforms count days in Pacific time. Periods end yesterday.
+
+Before live use, add `instagram_business_manage_insights` to the Meta app (App Review
+for other people's accounts), and enable the YouTube Analytics API and add
+`yt-analytics.readonly` to the Google consent screen. Apply migration 0010 before
+deploying this code. Statistics have only run against mocked providers.
+
+#### Post options
+Instagram Reels can start as a trial, stay out of the feed, invite up to three
+collaborators and carry the AI label. YouTube Shorts can have tags and the label for
+altered or synthetic content. An account with its own text has its own options.
+These have only run against mocked providers too.
+
 #### Limits, recovery and unsaved work
 A creator can start 50 Instagram and 20 YouTube posts a day (`daily` in `jobs.ts`)
 and make 60 changes a minute (`LIMITER` in `wrangler.jsonc`). Problems are logged as
