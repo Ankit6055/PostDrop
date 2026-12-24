@@ -36,8 +36,10 @@ export async function api(
 ) {
   const res = await fetch('/api' + path, {
     method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    headers: {
+      'Content-Type': body instanceof Blob ? body.type : 'application/json',
+    },
+    body: body instanceof Blob ? body : JSON.stringify(body),
   }).catch(() => {
     throw Error('Can’t reach PostDrop. Check your connection, then try again.')
   })

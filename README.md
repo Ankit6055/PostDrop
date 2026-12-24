@@ -130,6 +130,18 @@ Wrangler uses authenticated PUTs to its R2 emulator. Validation checks size,
 container and track metadata, not a full decode. Benchmark 2–3 GB with elapsed
 time, memory, retries and final integrity before claiming large-file support.
 
+#### Covers and thumbnails
+Each platform has its own still image, and an account with its own text has its own too.
+It is a frame of the video or an uploaded JPG, PNG or WebP. The browser turns both into a
+JPEG of at most 2 MB, which `/api/images` stores next to the videos, with the same limits
+and cleanup. A frame is dropped when its video is replaced. An uploaded image stays.
+
+Instagram gets a signed `cover_url`. YouTube gets the image through `thumbnails.set`,
+which the upload permission covers, once processing is over. After half an hour it is sent
+anyway, and a refusal leaves the post published with a note. A scheduled post keeps the
+image that was confirmed until it is updated. Neither call has been tried against the real
+platforms, and YouTube may not offer custom thumbnails on Shorts to every channel.
+
 ### 3. Publishing connections
 Local typecheck, build and tests cover two demo identities, confirmation
 ownership, replay, replacement, disconnect and secret omission. Start with
@@ -203,8 +215,8 @@ bodies now separate expired grants, rate limits and YouTube quota. Live
 provider behavior is still verified only against mocks.
 
 #### Draft deletion
-`DELETE /api/posts/:id` hides a draft, erases its text and removes its video from
-R2. It is refused while a destination is scheduled, uploading or processing.
+`DELETE /api/posts/:id` hides a draft, erases its text and removes its video and covers
+from R2. It is refused while a destination is scheduled, uploading or processing.
 Publishing history stays. Migration 0006 must be applied before this code is
 deployed.
 
@@ -238,7 +250,7 @@ sign-ins with several accounts have only run against mocks.
 The calendar shows a week or a month of posts, and on a phone a list of days. A post
 to several accounts is one entry. Dragging it, or Change time in its details, moves
 every account that is still waiting; `PATCH /api/jobs/:id` with the action `move`
-keeps the text and video that were confirmed. Choosing a free time opens a draft or a
+keeps the text, cover and video that were confirmed. Choosing a free time opens a draft or a
 new post with that time filled in. Times are in the browser's time zone. The studio
 follows the latest 500 posts, and the calendar asks for the weeks it shows when there
 are more.

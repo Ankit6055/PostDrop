@@ -849,8 +849,8 @@ function Details({
               <Stuck job={j} accounts={accounts} />
               {j.outdated && j.status === 'scheduled' && (
                 <small>
-                  The draft changed since. This post keeps the text and video
-                  you confirmed.
+                  The draft changed since. This post keeps the text, cover and
+                  video you confirmed.
                 </small>
               )}
               {j.link && (
@@ -1057,7 +1057,7 @@ function Change({
         {to ? 'Was ' : 'Planned for '}
         {when(slot.due)}, on {count(waiting.length)}.{' '}
         {to
-          ? 'The text and video stay as you confirmed them.'
+          ? 'The text, cover and video stay as you confirmed them.'
           : 'The draft stays, so you can schedule it again.'}
       </p>
       {to && (

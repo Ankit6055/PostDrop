@@ -165,6 +165,9 @@ const worst = (): Data => {
     description: caption,
     privacy: 'unlisted',
     audience: 'general',
+    // One image that is gone, and one that doesn't fit.
+    cover: { id: 'gone', frame: { video: 'video', at: 5999.9 } },
+    thumbnail: { id: 'wide', frame: null },
   }
   const channels = [...ig, ...yt].map((a, i) => ({
     provider: a.provider,

@@ -11,6 +11,7 @@ import {
   type Text,
 } from './draft'
 import { api } from './api'
+import { CoverNote } from './cover'
 import { go } from './sidebar'
 import { capitalize, when } from './page'
 import { soon } from './dates'
@@ -155,8 +156,12 @@ export function Publishing({
   unsaved: boolean
   // A time picked in the calendar.
   slot?: number
-  // Shows the message the callback resolves to.
-  submit: (fn: () => Promise<string>, skipSave?: boolean) => void
+  // Saves the draft first, unless what was saved is all that's needed. Shows
+  // the message the callback resolves to.
+  submit: (
+    fn: () => Promise<string>,
+    how?: { asSaved?: boolean; keepTime?: boolean },
+  ) => void
 }) {
   const rows = rowsFor(snapshot, accounts, jobs, problems)
   const [picks, pick] = useState<Record<string, boolean>>({})
@@ -213,6 +218,18 @@ export function Publishing({
   }
   function confirm() {
     dialog.current?.close()
+    // The planned time stays until every scheduled account has moved to it.
+    const waiting = (r: Row) => r.job?.status === 'scheduled'
+    const unmoved =
+      !!slot &&
+      time === local(slot) &&
+      review.rows.every(waiting) &&
+      rows.some(
+        (r) =>
+          waiting(r) &&
+          local(r.job!.due) !== time &&
+          !review.rows.some((x) => x.key === r.key),
+      )
     submit(
       async () => {
         const problems: string[] = []
@@ -233,7 +250,10 @@ export function Publishing({
           ? `${verb}${done} of ${count(review.rows.length)}. ${problems.join(' ')}`
           : verb + count(done) + '.'
       },
-      action === 'cancel' || action === 'resume',
+      {
+        asSaved: action === 'cancel' || action === 'resume',
+        keepTime: action === 'schedule' ? unmoved : action !== 'publish',
+      },
     )
   }
   const retrying =
@@ -433,7 +453,7 @@ export function Publishing({
         {outdated.length > 0 && (
           <div className="foot">
             <small>
-              Scheduled posts keep the text and video you confirmed.
+              Scheduled posts keep the text, cover and video you confirmed.
             </small>
             <button
               type="button"
@@ -488,7 +508,7 @@ export function Publishing({
         )}
         {action === 'publish' && <p>Publishing starts now.</p>}
         {action === 'update' && (
-          <p>Start times stay the same. Only the text and video change.</p>
+          <p>Start times stay the same. Only the text, cover and video change.</p>
         )}
         {action === 'schedule' && (
           <div className="quick" role="group" aria-label="Suggested times">
@@ -544,6 +564,7 @@ export function Publishing({
                       </small>
                     </>
                   )}
+                  <CoverNote p={r.provider} text={r.text} />
                   {chosenOptions(r.provider, r.text).map((line) => (
                     <small key={line} className="option">
                       {line}

@@ -1,6 +1,6 @@
 import type { jobs } from './db/schema'
 import { graph, seal, unseal } from './accounts'
-import { signed, type Asset, type Content } from './media'
+import { coverOf, signed, type Asset, type Content } from './media'
 import { report } from './shared'
 
 export type Job = typeof jobs.$inferSelect
@@ -14,6 +14,8 @@ export type Checkpoint = {
   at?: number
   last?: boolean
   video?: string
+  // How often the thumbnail was sent.
+  thumbnail?: number
   simulateFailure?: boolean
 }
 type Outcome = {
@@ -46,7 +48,7 @@ export function halted(cp: Checkpoint, reason: string): Outcome {
 }
 const failed: Outcome = {
   status: 'failed',
-  reason: 'Provider rejected this export. Check the video and settings.',
+  reason: 'Provider rejected this export. Check the video, cover and settings.',
 }
 const processing: Outcome = { status: 'processing' }
 const uploading: Outcome = { status: 'uploading' }
@@ -58,6 +60,13 @@ const full: Outcome = {
   status: 'failed',
   reason: 'Instagram’s daily posting limit reached. Retry this tomorrow.',
 }
+// The video is out, so a refused thumbnail must not look like a failed post.
+const plain =
+  'Posted, but without your thumbnail. YouTube didn’t take it. Your channel may not be able to use custom ones yet. You can set it in YouTube Studio.'
+const thumbnailTries = 12
+// Steps to wait for processing to end before sending the thumbnail anyway. It
+// has to end before a post is given up on, since this one is already out.
+const patience = 360
 // How long a publish call without a clear answer is given to show up.
 const grace = 300000
 // Status codes alone are ambiguous: Instagram reports expired tokens and rate
@@ -101,6 +110,7 @@ export async function advance(
   save: () => Promise<void>,
 ): Promise<Outcome> {
   const d: Content = JSON.parse(j.metadata)
+  const cover = coverOf(j.provider, d)
   const headers = { Authorization: 'Bearer ' + token }
   const get = (url: string, init: RequestInit = {}) =>
     fetch(url, {
@@ -116,6 +126,7 @@ export async function advance(
         caption: d.caption,
         video_url: await signed(e, a),
       })
+      if (cover) body.set('cover_url', await signed(e, { ...a, id: cover }))
       const { trial, feed, collaborators, ai } = d.reel ?? {}
       // A trial Reel can't have collaborators, and isn't shown in the feed yet.
       if (trial)
@@ -209,12 +220,41 @@ export async function advance(
     if (
       status === 'processed' ||
       item?.processingDetails?.processingStatus === 'succeeded'
-    )
-      return {
+    ) {
+      const done: Outcome = {
         status: 'published',
         remote: cp.video,
         link: 'https://www.youtube.com/watch?v=' + encodeURIComponent(cp.video),
       }
+      if (!cover) return done
+      // A Short may ignore a thumbnail set before processing is over.
+      if (
+        item?.processingDetails?.processingStatus === 'processing' &&
+        j.tries < patience
+      )
+        return processing
+      const without: Outcome = { ...done, reason: plain }
+      const image =
+        (cp.thumbnail ?? 0) < thumbnailTries && (await e.MEDIA.get(cover))
+      if (!image) return without
+      cp.thumbnail = (cp.thumbnail ?? 0) + 1
+      await save()
+      // Setting the same thumbnail again after a lost answer changes nothing.
+      const set = await get(
+        'https://www.googleapis.com/upload/youtube/v3/thumbnails/set?uploadType=media&videoId=' +
+          encodeURIComponent(cp.video),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'image/jpeg' },
+          body: await image.arrayBuffer(),
+        },
+      )
+      if (set.ok) return done
+      const o = await wait(set)
+      // Unlike elsewhere, 403 means this channel can't use thumbnails.
+      if (set.status === 401) return revoked
+      return o.status === 'processing' ? processing : without
+    }
     if (
       ['failed', 'rejected', 'deleted'].includes(status) ||
       item?.processingDetails?.processingStatus === 'failed'
