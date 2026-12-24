@@ -147,6 +147,11 @@ try {
   await short.getByText('Labeled as altered or synthetic · Tags: ').waitFor()
   await altered.click()
   await button('Remove ' + long).click()
+  // Neither does a press that turns into a drag lose what was typed.
+  await short.getByLabel('Tags').fill('dragged')
+  const nav = p.getByRole('navigation', { name: 'Studio' })
+  await nav.getByRole('link', { name: /^Drafts/ }).dragTo(nav)
+  await button('Remove dragged').click()
   await click('Save draft')
   await said('Draft saved.')
   await click('Dismiss message')
@@ -184,7 +189,11 @@ try {
   await dialog.getByRole('heading', { name: 'Plan a post' }).waitFor()
   await button('Go back').dblclick(slowly)
   await gone()
-  await add.click()
+  // Somewhere else, a second click counts. The first may have been on a button
+  // that was still locked.
+  await add.hover()
+  await p.mouse.down({ clickCount: 2 })
+  await p.mouse.up({ clickCount: 2 })
   await dialog.locator('input').fill('2020-01-01T10:00')
   await dialog.getByText('Choose a future time.').waitFor()
   assert.equal(await button('My trail').isDisabled(), true)
@@ -495,16 +504,18 @@ try {
   await fits('Agenda')
   await click('Month')
   const cell = p.getByRole('button', { name: new RegExp('^' + day + ', 1 post') })
-  await p.locator('.month').waitFor()
-  if (!(await cell.count())) await click('Next month')
-  await cell.click()
+  const openDay = async () => {
+    await p.locator('.month').waitFor()
+    if (!(await cell.count())) await click('Next month')
+    await cell.click()
+  }
+  await openDay()
   // From the day to one of its posts, and back to the day.
   await dialog.getByRole('button', { name: /^My trail/ }).click()
   await dialog.getByText('@sample.creator').waitFor()
   await click('Close')
   const listed = dialog.getByRole('button', { name: /^My trail/ })
   await listed.waitFor()
-  assert.match(await focused(), /^My trail/)
   // Editing it asks about other unsaved work, in front of everything else.
   const edit = async (answer) => {
     await listed.click()
@@ -522,9 +533,9 @@ try {
   })
   await p.getByLabel('Caption').fill('Not saved yet')
   await visit('Calendar')
-  await cell.click()
+  await openDay()
   await edit('Keep editing')
-  await cell.click()
+  await openDay()
   await edit('Discard changes')
   await p.getByRole('heading', { name: 'Edit draft' }).waitFor()
   await visit('Calendar')

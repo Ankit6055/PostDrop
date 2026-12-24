@@ -151,17 +151,20 @@ function Words({
           onBlur={(e) => {
             const field = e.currentTarget
             // Adding it moves what's below, so a click there has to land first.
-            // The list of a select opens before the button is let go.
+            // A select and anything locked don't tell when it's let go.
             if (
               !document.querySelector(':active') ||
-              document.querySelector('select:active')
+              document.querySelector(':is(select, :disabled):active')
             )
               return add(text)
-            addEventListener(
-              'mouseup',
-              () => field.isConnected && finish.current(),
-              { once: true },
-            )
+            const done = new AbortController()
+            const release = () => {
+              done.abort()
+              if (field.isConnected) finish.current()
+            }
+            // One that turns into a drag ends without a mouseup.
+            for (const end of ['mouseup', 'dragend'])
+              addEventListener(end, release, { signal: done.signal })
           }}
         />
       </div>
