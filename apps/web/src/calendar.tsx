@@ -158,6 +158,8 @@ export function Calendar({
 
   // One of its posts, since its time can change while it's open.
   const [detail, setDetail] = useState<string>()
+  // The post that was opened from a day, to return to in its list.
+  const seen = useRef('')
   const [listed, setListed] = useState<Date>()
   const [picking, pick] = useState<number>()
   const [change, setChange] = useState<{ slot: Slot; to?: number }>()
@@ -200,7 +202,10 @@ export function Calendar({
     now,
     on,
     busy,
-    open: (s: Slot) => setDetail(s.key),
+    open: (s: Slot) => {
+      seen.current = s.key
+      setDetail(s.key)
+    },
     list: setListed,
     pick,
     drop: ask,
@@ -274,7 +279,11 @@ export function Calendar({
               accounts={accounts}
               busy={busy}
               close={close}
-              open={() => open(opened.post)}
+              open={() => {
+                // The day it was opened from would cover the next question.
+                setListed(undefined)
+                open(opened.post)
+              }}
               move={() => ask(opened, opened.due)}
               cancel={() => ask(opened)}
             />
@@ -288,7 +297,12 @@ export function Calendar({
               <h2>{longDay(listed)}</h2>
               <div className="day-list">
                 {on(listed).map((s) => (
-                  <Chip key={s.key} slot={s} open={view.open} />
+                  <Chip
+                    key={s.key}
+                    slot={s}
+                    open={view.open}
+                    last={s.key === seen.current}
+                  />
                 ))}
                 {!on(listed).length && <p>Nothing on this day.</p>}
               </div>
@@ -375,6 +389,7 @@ function Dialog({
   useLayoutEffect(() => {
     const el = dialog.current!
     el.showModal()
+    el.querySelector<HTMLElement>('[data-last]')?.focus()
     return () => el.close()
   }, [])
   return (
@@ -410,12 +425,15 @@ function Chip({
   open,
   drag,
   busy,
+  last,
 }: {
   slot: Slot
   open: (s: Slot) => void
   // Called with the post as it's picked up, and with nothing once let go.
   drag?: (s?: Slot, e?: DragEvent) => void
   busy?: boolean
+  // Whether it was open just before, and gets the focus back.
+  last?: boolean
 }) {
   const state = stateOf(slot)
   const Icon = icons[state] ?? LoaderCircle
@@ -425,6 +443,7 @@ function Chip({
     <button
       type="button"
       className={'chip ' + state}
+      data-last={last || undefined}
       draggable={!!drag && waiting && !busy}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', slot.name)
@@ -969,6 +988,7 @@ function Fill({
                 key={p.id}
                 type="button"
                 className="secondary"
+                title={p.draft.title.trim() || p.name}
                 disabled={blocked}
                 onClick={() => {
                   close()

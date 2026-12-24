@@ -230,7 +230,11 @@ export function CoverField({
   const known = value && size.id === value.id && size.height > 0
   const cropped =
     known && Math.abs(size.width / size.height / (9 / 16) - 1) > 0.03
-  const small = known && !value.frame && size.height < 640
+  // Of a tall image, only as much height is left as fits its width.
+  const small =
+    known &&
+    !value.frame &&
+    Math.min(size.height, (size.width * 16) / 9) < 640
   return (
     <div className="cover-field" role="group" aria-label={name} ref={field}>
       <span>{name}</span>

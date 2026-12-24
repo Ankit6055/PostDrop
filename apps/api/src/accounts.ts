@@ -107,7 +107,11 @@ export async function channel(token: string) {
   const { id, snippet } = list.items[0]
   return {
     external: String(id),
-    label: snippet.title + ' ' + (snippet.customUrl || ''),
+    // The mark keeps the @ in front of the handle after an Arabic name.
+    label:
+      snippet.title +
+      ' ' +
+      (snippet.customUrl ? '\u200e' + snippet.customUrl : ''),
   }
 }
 export function professional(type: string) {

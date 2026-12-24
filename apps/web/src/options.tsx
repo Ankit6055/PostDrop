@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import {
   hashtags,
   mentions,
@@ -12,12 +12,13 @@ import type { Reel, Short, Text } from './draft'
 import './options.css'
 
 // What was chosen beyond the usual, in the words of the review before posting.
+// The longest is last, since the summary above the options is cut short.
 export function chosenOptions(p: Platform, t: Partial<Text>) {
   if (p === 'youtube') {
     const { tags, ai } = t.short ?? shortDefaults
     return [
-      tags.length > 0 && 'Tags: ' + tags.join(', '),
       ai && 'Labeled as altered or synthetic',
+      tags.length > 0 && 'Tags: ' + tags.join(', '),
     ].filter((x) => x !== false)
   }
   const { trial, feed, collaborators, ai } = t.reel ?? reelDefaults
@@ -25,10 +26,10 @@ export function chosenOptions(p: Platform, t: Partial<Text>) {
     trial === 'manual' && 'Trial Reel, until you share it with everyone',
     trial === 'auto' && 'Trial Reel, shared with everyone if it does well',
     !trial && !feed && 'Only in the Reels tab',
+    ai && 'Labeled as made with AI',
     !trial &&
       collaborators.length > 0 &&
       'With ' + collaborators.map((x) => '@' + x).join(', '),
-    ai && 'Labeled as made with AI',
   ].filter((x) => x !== false)
 }
 
@@ -95,6 +96,9 @@ function Words({
     type(left.join(', '))
     say(why)
   }
+  // With the values of that moment, whenever it gets called.
+  const finish = useRef(() => {})
+  finish.current = () => add(text)
   return (
     <div className="word-field">
       <label htmlFor={id}>{label}</label>
@@ -144,7 +148,21 @@ function Words({
             if (e.key === 'Backspace' && !text && values.length)
               change(values.slice(0, -1))
           }}
-          onBlur={() => add(text)}
+          onBlur={(e) => {
+            const field = e.currentTarget
+            // Adding it moves what's below, so a click there has to land first.
+            // The list of a select opens before the button is let go.
+            if (
+              !document.querySelector(':active') ||
+              document.querySelector('select:active')
+            )
+              return add(text)
+            addEventListener(
+              'mouseup',
+              () => field.isConnected && finish.current(),
+              { once: true },
+            )
+          }}
         />
       </div>
       <small id={id + 'hint'} className={problem ? 'error' : undefined}>

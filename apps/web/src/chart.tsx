@@ -89,10 +89,13 @@ export function Chart({
   const most = Math.max(0, ...values.map((v) => v ?? 0))
   const steps = ticks(most / unit).map((x) => x * unit)
   const top = steps.at(-1)!
+  // Millions are written out in some languages, as in "15 Mio. h".
+  const longest = Math.max(...steps.map((v) => short(v).length))
+  const left = Math.max(pad.left, 14 + 7 * longest)
   const last = days.length - 1
-  const wide = Math.max(1, width - pad.left - pad.right)
+  const wide = Math.max(1, width - left - pad.right)
   const tall = height - pad.top - pad.bottom
-  const x = (i: number) => pad.left + (wide * i) / Math.max(1, last)
+  const x = (i: number) => left + (wide * i) / Math.max(1, last)
   const y = (v: number) => pad.top + tall * (1 - v / top)
   const at = ([i, v]: [number, number]) => [x(i), y(v)]
   // A shorter period may have fewer days than the one pointed at.
@@ -114,7 +117,7 @@ export function Chart({
   }
   function point(e: PointerEvent) {
     const from = e.currentTarget.getBoundingClientRect().left
-    const near = Math.round(((e.clientX - from - pad.left) / wide) * last)
+    const near = Math.round(((e.clientX - from - left) / wide) * last)
     pick(Math.min(last, Math.max(0, near)))
   }
   return (
@@ -138,12 +141,12 @@ export function Chart({
             <g key={v}>
               <line
                 className={v ? 'grid' : 'grid base'}
-                x1={pad.left}
+                x1={left}
                 x2={width - pad.right}
                 y1={y(v)}
                 y2={y(v)}
               />
-              <text x={pad.left - 8} y={y(v)} dy="0.32em" textAnchor="end">
+              <text x={left - 8} y={y(v)} dy="0.32em" textAnchor="end">
                 {short(v)}
               </text>
             </g>

@@ -216,13 +216,16 @@ ul.waiting li {
 .panel > div:first-child h2 {
   margin-right: auto;
 }
-.panel > .secondary,
-.panel > .quiet {
+.studio .panel > :is(.secondary, .quiet) {
   justify-self: start;
   max-width: 100%;
   height: auto;
   white-space: normal;
   text-align: left;
+}
+/* Three names don't fit beside each other on a small phone. */
+.panel .segments {
+  flex-wrap: wrap;
 }
 .panel select {
   width: auto;
@@ -332,11 +335,25 @@ ul.waiting li {
   padding-left: 0;
   text-align: left;
 }
-.days thead th {
+/* A number never breaks. The table scrolls instead, under its days. */
+.days :is(td, tbody th) {
+  white-space: nowrap;
+}
+.days :is(thead th, tr > :first-child) {
   position: sticky;
-  top: 0;
   background: var(--surface);
+}
+.days tr > :first-child {
+  left: 0;
+}
+.days thead th {
+  top: 0;
+  z-index: 1;
+  overflow-wrap: normal;
   color: var(--muted);
+}
+.days thead > tr > :first-child {
+  z-index: 2;
 }
 .analytics tbody tr:last-child > * {
   border-bottom: 0;
@@ -483,8 +500,9 @@ ul.waiting li {
 .post-cards li + li {
   border-top: 1px solid var(--line);
 }
+/* Fits every name, since two of them only differ at their end. */
 .post-cards dl {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(7.25rem, 100%), 1fr));
   gap: 8px;
 }
 .post-cards dt {
