@@ -1,6 +1,6 @@
 import { PlatformIcon } from './brand'
 import { CalendarClock, Send } from 'lucide-react'
-import { useState, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { expired, type Account, type Platform } from './accounts'
 import {
   channelsFor,
@@ -164,6 +164,8 @@ export function Publishing({
   const [time, setTime] = useState('')
   const [review, setReview] = useState<Review>({ action: 'publish', rows: [] })
   const dialog = useRef<HTMLDialogElement>(null)
+  // The time planned for this post, until another one is typed.
+  useEffect(() => setTime(slot ? local(slot) : ''), [slot])
   const due = new Date(time).getTime()
   const { action } = review
   const late = action === 'schedule' && !(due > Date.now())

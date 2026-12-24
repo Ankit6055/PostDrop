@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react'
 
 const height = 230
 const pad = { top: 14, right: 14, bottom: 26, left: 46 }
@@ -56,6 +62,7 @@ export function Chart({
   days,
   values,
   marks,
+  unit = 1,
   show,
   short,
   name,
@@ -65,6 +72,8 @@ export function Chart({
   values: (number | null)[]
   // Posts, shown on the day they went out.
   marks: Mark[]
+  // What the axis counts in, such as 60 for hours when the values are minutes.
+  unit?: number
   show: (n: number) => string
   short: (n: number) => string
   name: (day: string) => string
@@ -77,7 +86,8 @@ export function Chart({
     watch.observe(box.current!)
     return () => watch.disconnect()
   }, [])
-  const steps = ticks(Math.max(0, ...values.map((v) => v ?? 0)))
+  const most = Math.max(0, ...values.map((v) => v ?? 0))
+  const steps = ticks(most / unit).map((x) => x * unit)
   const top = steps.at(-1)!
   const last = days.length - 1
   const wide = Math.max(1, width - pad.left - pad.right)
@@ -102,6 +112,11 @@ export function Chart({
     e.preventDefault()
     pick(next)
   }
+  function point(e: PointerEvent) {
+    const from = e.currentTarget.getBoundingClientRect().left
+    const near = Math.round(((e.clientX - from - pad.left) / wide) * last)
+    pick(Math.min(last, Math.max(0, near)))
+  }
   return (
     <div
       ref={box}
@@ -112,12 +127,10 @@ export function Chart({
       aria-label={label + ' by day. Use the arrow keys to read each day.'}
       onKeyDown={move}
       onBlur={() => pick(undefined)}
-      onPointerLeave={() => pick(undefined)}
-      onPointerMove={(e) => {
-        const from = e.currentTarget.getBoundingClientRect().left
-        const near = Math.round(((e.clientX - from - pad.left) / wide) * last)
-        pick(Math.min(last, Math.max(0, near)))
-      }}
+      onPointerDown={point}
+      onPointerMove={point}
+      // A finger leaves as it lifts, which is when there's time to read.
+      onPointerLeave={(e) => e.pointerType === 'touch' || pick(undefined)}
     >
       {width > 0 && (
         <svg width={width} height={height} aria-hidden>
@@ -204,9 +217,11 @@ export function Chart({
           i === undefined
             ? undefined
             : // Beside the day, on the side with more room.
-              x(i) < width / 2
-              ? { left: x(i) + 12 }
-              : { right: width - x(i) + 12 }
+              {
+                [x(i) < width / 2 ? 'left' : 'right']:
+                  Math.min(x(i), width - x(i)) + 12,
+                maxWidth: Math.min(184, Math.max(x(i), width - x(i)) - 12),
+              }
         }
       >
         {i !== undefined && (

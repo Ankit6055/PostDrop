@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
 
 const below = (width: string) => {
   const query = matchMedia(`(max-width: ${width})`)
@@ -14,6 +14,28 @@ export const usePhone = below('740px')
 // Where a wide table no longer fits next to the sidebar. Larger text, as set in
 // the browser, needs more room.
 export const useNarrow = below('68.75em')
+
+// A choice this browser remembers.
+export function useSaved(key: string, choices: string[], otherwise: string) {
+  const [value, set] = useState(() => {
+    try {
+      const value = localStorage.getItem(key)
+      if (value && choices.includes(value)) return value
+    } catch {
+      // The usual choice works too when storage is blocked.
+    }
+    return otherwise
+  })
+  function choose(next: string) {
+    set(next)
+    try {
+      localStorage.setItem(key, next)
+    } catch {
+      // It still changes on this page.
+    }
+  }
+  return [value, choose] as const
+}
 
 export const when = (time: number) =>
   new Date(time).toLocaleString(undefined, {
@@ -37,7 +59,8 @@ export function Head({
 }) {
   return (
     <header className="head">
-      <h1>{title}</h1>
+      {/* Takes the focus when what had it is gone. */}
+      <h1 tabIndex={-1}>{title}</h1>
       {children}
     </header>
   )

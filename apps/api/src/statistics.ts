@@ -47,9 +47,10 @@ export function midnight(day: string) {
   return dayOf(winter - 3600000) === day ? winter - 3600000 : winter
 }
 export type Span = { from: string; to: string }
-// Whole days that are over, since today's numbers would always look like a drop.
-export function spans(days: number, now = Date.now()) {
-  const to = shift(dayOf(now), -1)
+// Whole days that are counted, since the others would always look like a drop.
+// YouTube takes up to three days to count one.
+export function spans(provider: string, days: number, now = Date.now()) {
+  const to = shift(dayOf(now), provider === 'youtube' ? -3 : -1)
   const from = shift(to, 1 - days)
   return {
     now: { from, to },

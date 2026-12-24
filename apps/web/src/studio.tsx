@@ -158,6 +158,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     setExtra(p?.extra || null)
     setBase(p?.updated ?? 0)
     keep(content(draft, p?.video, p?.extra))
+    // The time was for the post that was here before.
+    plan(undefined)
     toTop()
   }
   // Asks first when the composer has changes that aren't saved.
@@ -174,7 +176,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   }
   function reopen(key: string, time?: number) {
     const show = () => {
-      plan(time)
+      if (time) plan(time)
       go('create')
     }
     // It's already open, along with its unsaved changes.
@@ -409,7 +411,10 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               <button
                 type="button"
                 className="quiet"
-                onClick={() => plan(undefined)}
+                onClick={(e) => {
+                  e.currentTarget.closest('section')!.querySelector('h1')!.focus()
+                  plan(undefined)
+                }}
               >
                 Remove time
               </button>

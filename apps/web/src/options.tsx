@@ -1,12 +1,15 @@
 import { X } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
-import { hashtags, mentions, tagLength } from '../../api/src/text'
+import {
+  hashtags,
+  mentions,
+  reelDefaults,
+  shortDefaults,
+  tagLength,
+} from '../../api/src/text'
 import type { Platform } from './accounts'
 import type { Reel, Short, Text } from './draft'
 import './options.css'
-
-const reelDefaults: Reel = { trial: '', feed: true, collaborators: [], ai: false }
-const shortDefaults: Short = { tags: [], ai: false }
 
 // What was chosen beyond the usual, in the words of the review before posting.
 export function chosenOptions(p: Platform, t: Partial<Text>) {
@@ -67,8 +70,8 @@ function Words({
   most: number
   disabled?: boolean
   clean: (word: string) => string
-  // Why a word can't be added, if it can't.
-  refuse: (word: string) => string
+  // Why a word can't join the others, if it can't.
+  refuse: (word: string, others: string[]) => string
   change: (next: string[]) => void
 }) {
   const id = useId()
@@ -81,7 +84,7 @@ function Words({
     for (const word of entry.split(/[,\n]/).map(clean)) {
       if (!word || next.includes(word)) continue
       const reason =
-        next.length >= most ? `You can add up to ${most}.` : refuse(word)
+        next.length >= most ? `You can add up to ${most}.` : refuse(word, next)
       if (reason) left.push(word)
       else next.push(word)
       why ||= reason
@@ -102,7 +105,13 @@ function Words({
               type="button"
               aria-label={'Remove ' + word}
               disabled={disabled}
-              onClick={() => change(values.filter((x) => x !== word))}
+              onClick={(e) => {
+                // This button is about to go, so the focus moves to the next.
+                const next = e.currentTarget.parentElement!
+                  .nextElementSibling as HTMLElement
+                ;(next.querySelector('button') ?? next).focus()
+                change(values.filter((x) => x !== word))
+              }}
             >
               <X />
             </button>
@@ -235,12 +244,12 @@ export function ShortOptions({ value, edit }: Props) {
         values={short.tags}
         most={100}
         clean={(x) => x.trim().replace(/^#/, '').replace(/\s+/g, ' ')}
-        refuse={(x) =>
+        refuse={(x, others) =>
           x.length > 100
             ? 'A tag can have up to 100 characters.'
             : /[<>]/.test(x)
               ? 'Tags can’t have < or >.'
-              : tagLength([...short.tags, x]) > 500
+              : tagLength([...others, x]) > 500
                 ? 'All tags together can have up to 500 characters.'
                 : ''
         }

@@ -24,7 +24,7 @@ import { PlatformIcon } from './brand'
 import { Bars, Chart, Spark, type Bar } from './chart'
 import { bestTimes, firstDay, median, nextTime } from './dates'
 import { platformName, platforms } from './draft'
-import { Empty, Head, Segments, useNarrow, when } from './page'
+import { Empty, Head, Segments, useNarrow, useSaved, when } from './page'
 import './analytics.css'
 
 type Extra = {
@@ -147,15 +147,6 @@ function useStats<T>(account: string, days: string, rest = '') {
     },
   }
 }
-function saved(key: string, choices: string[], otherwise: string) {
-  try {
-    const value = localStorage.getItem(key)
-    if (value && choices.includes(value)) return value
-  } catch {
-    // The usual choice works too when storage is blocked.
-  }
-  return otherwise
-}
 const periods = { '7': '7 days', '30': '30 days', '90': '90 days' }
 
 export function Analytics({
@@ -166,23 +157,19 @@ export function Analytics({
   // Starts a post for a time.
   plan: (time: number) => void
 }) {
-  const [days, setDays] = useState(() =>
-    saved('postdrop-period', Object.keys(periods), '30'),
+  const [days, setDays] = useSaved(
+    'postdrop-period',
+    Object.keys(periods),
+    '30',
   )
   const [chosen, choose] = useState('')
+  // The account that was opened from its row. The focus follows it in and out.
+  const [visited, visit] = useState('')
   const accounts = data?.accounts ?? []
   const account =
     accounts.length === 1
       ? accounts[0]
       : accounts.find((a) => a.id === chosen)
-  function period(next: string) {
-    setDays(next)
-    try {
-      localStorage.setItem('postdrop-period', next)
-    } catch {
-      // It still changes on this page.
-    }
-  }
   return (
     <section>
       <Head title="Analytics">
@@ -190,7 +177,10 @@ export function Analytics({
           <select
             aria-label="Account"
             value={account?.id ?? ''}
-            onChange={(e) => choose(e.target.value)}
+            onChange={(e) => {
+              choose(e.target.value)
+              visit('')
+            }}
           >
             <option value="">All accounts</option>
             {platforms.map((p) => {
@@ -214,7 +204,7 @@ export function Analytics({
             label="Period"
             choices={periods}
             value={days}
-            choose={period}
+            choose={setDays}
           />
         )}
       </Head>
@@ -233,6 +223,7 @@ export function Analytics({
           account={account}
           days={days}
           plan={plan}
+          focused={visited === account.id}
           back={accounts.length > 1 ? () => choose('') : undefined}
         />
       ) : (
@@ -253,7 +244,11 @@ export function Analytics({
                           key={a.id}
                           account={a}
                           days={days}
-                          open={() => choose(a.id)}
+                          focused={visited === a.id}
+                          open={() => {
+                            choose(a.id)
+                            visit(a.id)
+                          }}
                         />
                       ))}
                     </div>
@@ -279,16 +274,23 @@ const firstMetrics = {
 function Row({
   account: a,
   days,
+  focused,
   open,
 }: {
   account: Account
   days: string
+  focused: boolean
   open: () => void
 }) {
   const { data, error, waiting, retry } = useStats<Overview>(a.id, days)
   return (
     <div className={waiting ? 'channel-row waiting' : 'channel-row'}>
-      <button type="button" className="channel-name" onClick={open}>
+      <button
+        type="button"
+        className="channel-name"
+        autoFocus={focused}
+        onClick={open}
+      >
         <b>
           <bdi>{a.label}</bdi>
         </b>
@@ -409,7 +411,8 @@ function Change({
         size >= 1000
         ? compact.format(total.now / total.before) + '×'
         : (size < 10 ? decimal : full).format(size) + '%'
-  const flat = !/[1-9]/.test(text)
+  // Too small to show, as rounded above.
+  const flat = size < 0.05
   const Icon = by > 0 ? ArrowUpRight : ArrowDownRight
   return (
     <small
@@ -470,11 +473,13 @@ function Channel({
   account: a,
   days,
   plan,
+  focused,
   back,
 }: {
   account: Account
   days: string
   plan: (time: number) => void
+  focused: boolean
   back?: () => void
 }) {
   const ig = a.provider === 'instagram'
@@ -487,6 +492,7 @@ function Channel({
           type="button"
           className="menu"
           aria-label="Back to all accounts"
+          autoFocus={focused}
           onClick={back}
         >
           <ChevronLeft />
@@ -602,7 +608,7 @@ function Channel({
       </div>
       {quiet && (
         <p className="card none">
-          Nothing to show for this period yet. New numbers can take up to two
+          Nothing to show for this period yet. New numbers can take up to three
           days to arrive.
         </p>
       )}
@@ -635,7 +641,13 @@ function Channel({
               }))}
           />
         </Panel>
-        {ig && <BestTimes posts={posts.data?.posts} plan={plan} />}
+        {ig && (
+          <BestTimes
+            posts={posts.data?.posts}
+            failed={!!posts.error}
+            plan={plan}
+          />
+        )}
         <Panel title="Age">
           <Breakdown
             rows={data.ages.map((x) => ({
@@ -673,9 +685,12 @@ function Channel({
       <small className="source">
         {ig
           ? 'Numbers from Instagram. PostDrop works out the engagement rate, comparisons and best times from them.'
-          : 'Numbers from YouTube Analytics.'}{' '}
-        Days follow Pacific time and end yesterday. The latest can still change
-        for two days. Updated {when(data.at)}.
+          : 'Numbers from YouTube Analytics, which takes up to three days to count a day.'}{' '}
+        {ig &&
+          days === '90' &&
+          'Instagram keeps them for 90 days, so there’s no earlier period to compare with. '}
+        Days follow Pacific time, and the latest can still change. Updated{' '}
+        {when(data.at)}.
       </small>
     </div>
   )
@@ -753,6 +768,8 @@ function Daily({
   const values = data.daily[metric] ?? []
   const days = daysIn(data)
   const { kind } = metrics[metric] ?? {}
+  // From where minutes are shown as hours, the axis counts in hours too.
+  const hours = kind === 'minutes' && values.some((v) => v !== null && v >= 120)
   const show = (n: number | null, key = metric) => {
     const { kind } = metrics[key]
     return (
@@ -829,8 +846,11 @@ function Daily({
             day: dayOf(p.at),
             title: p.title.trim() || 'Untitled post',
           }))}
+          unit={hours ? 60 : 1}
           show={show}
-          short={(n) => amount(n, kind)}
+          short={(n) =>
+            hours ? compact.format(n / 60) + ' h' : amount(n, kind)
+          }
           name={dayName}
         />
       )}
@@ -847,11 +867,19 @@ function Daily({
 
 const parts = ['Night', 'Morning', 'Afternoon', 'Evening']
 const enough = 5
+// Short enough for a narrow cell, which it isn't in every language.
+const english = /^en\b/.test(navigator.language)
+const brief = new Intl.NumberFormat(english ? undefined : 'en', {
+  notation: 'compact',
+  maximumSignificantDigits: 2,
+})
 function BestTimes({
   posts,
+  failed,
   plan,
 }: {
   posts?: Post[]
+  failed: boolean
   plan: (time: number) => void
 }) {
   const cells = bestTimes(posts ?? [])
@@ -875,7 +903,9 @@ function BestTimes({
         <p className="none">
           {posts
             ? `Publish at least ${enough} posts in this period to see which times work best.`
-            : 'Loading…'}
+            : failed
+              ? 'These come from your posts, which couldn’t be loaded.'
+              : 'Loading…'}
         </p>
       </Panel>
     )
@@ -886,6 +916,8 @@ function BestTimes({
   return (
     <Panel title="Best times to post">
       <p>
+        {/* The table may show a single post that did better. */}
+        {best.average < top && 'Among times with several posts, '}
         {named(best.weekday, 'long')} {parts[best.part].toLowerCase()} did best:{' '}
         <b>{amount(best.average)} views</b> a post, from{' '}
         {best.posts.length === 1 ? 'one post' : best.posts.length + ' posts'}.
@@ -920,7 +952,7 @@ function BestTimes({
                       `${named(d, 'long')} ${name.toLowerCase()}: ${amount(cell.average, undefined, true)} views a post, from ${cell.posts.length}`
                     }
                   >
-                    {cell && amount(cell.average)}
+                    {cell && brief.format(cell.average)}
                   </td>
                 )
               })}

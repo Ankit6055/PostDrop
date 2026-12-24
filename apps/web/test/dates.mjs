@@ -28,8 +28,19 @@ test('weeks and months count days, not hours', () => {
   assert.equal(addDays(new Date(2026, 9, 31), 1).getHours(), 0)
   assert.equal(addDays(new Date(2026, 10, 1), 1).getDate(), 2)
   assert.equal(days(new Date(2026, 9, 26), new Date(2026, 11, 6)).length, 42)
-  const start = startOfWeek(new Date(2026, 10, 4))
-  assert.ok(start <= new Date(2026, 10, 4) && start > new Date(2026, 9, 28))
+})
+
+test('a week starts on the day it does where the reader lives', () => {
+  const language = (value) =>
+    Object.defineProperty(navigator, 'language', { value, configurable: true })
+  const was = navigator.language
+  // Sunday 25 October to Sunday 1 November, over the end of a month.
+  const starts = () => days(new Date(2026, 9, 25), new Date(2026, 10, 1)).map((d) => dayKey(startOfWeek(d)))
+  language('en-US')
+  assert.deepEqual(starts(), [...Array(7).fill('2026-10-25'), '2026-11-1'])
+  language('en-GB')
+  assert.deepEqual(starts(), ['2026-10-19', ...Array(7).fill('2026-10-26')])
+  language(was)
 })
 
 test('a free time is always ahead, and on the day asked for', () => {
@@ -65,6 +76,9 @@ test('one post to several accounts is one entry', () => {
     ['a,c', 'b', 'd'],
   )
   assert.equal(new Set(slots.map((s) => s.key)).size, 3)
+  // The latest change comes first from the API, which mustn't rename an entry.
+  const pair = [job('a', 'one', now), job('b', 'one', now)]
+  assert.equal(gather(pair)[0].key, gather(pair.toReversed())[0].key)
   // Its name doesn't depend on which account comes first.
   const named = (...jobs) =>
     gather(jobs, new Map([['one', 'Draft title']])).map((s) => s.name)
@@ -89,6 +103,10 @@ test('posts that would cover each other sit side by side', () => {
   // The second place stands for itself and the two that don't fit.
   assert.deepEqual(place(0, 5, 10, 15), [[0, 2, 0], [1, 2, 3]])
   assert.deepEqual(place(0, 5, 10, 200), [[0, 2, 0], [1, 2, 2], [0, 1, 0]])
+  // At the end of a day they are shown higher up, where they can meet.
+  const late = gather([job('a', 'a', now), job('b', 'b', now + hour)])
+  assert.deepEqual(lanes(late, 50 * 60000).map((p) => p.of), [1, 1])
+  assert.deepEqual(lanes(late, 50 * 60000, () => 0).map((p) => p.of), [2, 2])
 })
 
 test('the best time comes from what was posted then', () => {

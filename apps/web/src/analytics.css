@@ -202,6 +202,10 @@ ul.waiting li {
   gap: 12px;
   padding: 14px 16px 16px;
 }
+/* Seven columns of numbers need more room. */
+.panel:has(.times) {
+  flex-basis: min(380px, 100%);
+}
 .panel > div:first-child {
   display: flex;
   flex-wrap: wrap;
@@ -378,11 +382,12 @@ ul.waiting li {
   font-weight: 480;
 }
 .times tr > :first-child {
-  width: 66px;
+  width: 58px;
   text-align: left;
 }
 .times td:not(:first-child) {
   height: 30px;
+  padding: 0;
   overflow: hidden;
   border-radius: 5px;
   background: var(--soft);
@@ -488,6 +493,16 @@ ul.waiting li {
   white-space: nowrap;
 }
 
+@media (max-width: 340px) {
+  .analytics .times {
+    font-size: 0.625rem;
+    letter-spacing: -0.03em;
+    border-spacing: 1px;
+  }
+  .times tr > :first-child {
+    width: 50px;
+  }
+}
 @media (max-width: 960px) {
   .channel-row {
     grid-template-columns: minmax(0, 1fr) 16px;

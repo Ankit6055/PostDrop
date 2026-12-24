@@ -1,9 +1,8 @@
 import type { Post } from '../../api/src/statistics'
 import type { Job } from './delivery'
 
-export const startOfDay = (d: Date) =>
-  new Date(d.getFullYear(), d.getMonth(), d.getDate())
-// By calendar day, since a day can have 23 or 25 hours.
+// The start of another day, or of this one with 0. It goes by the calendar,
+// since a day can have 23 or 25 hours.
 export const addDays = (d: Date, n: number) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 // The day a week starts on where the reader lives, counted from Sunday.
@@ -41,7 +40,7 @@ export function nextFree(d: Date, now: number) {
   // An hour from now can already be tomorrow.
   return sameDay(next.getTime(), d)
     ? next.getTime()
-    : Math.min(addDays(startOfDay(d), 1).getTime() - 60000, now + 600000)
+    : Math.min(addDays(d, 1).getTime() - 60000, now + 600000)
 }
 
 // Times people often post at, that are still ahead.
@@ -87,7 +86,10 @@ export function gather(
 ): Slot[] {
   const slots: Slot[] = []
   const latest = new Map<string, Slot>()
-  for (const j of [...jobs].sort((a, b) => a.due - b.due)) {
+  // Those at the same moment keep their order, whichever changed last.
+  for (const j of jobs.toSorted(
+    (a, b) => a.due - b.due || (a.id < b.id ? -1 : 1),
+  )) {
     const slot = latest.get(j.post)
     // "Publish now" reaches each account a moment later than the last.
     if (slot && j.due - slot.due < 60000) {
@@ -118,23 +120,29 @@ type Placed = {
   // For the last lane, how many posts it stands for when they don't fit.
   hidden: number
 }
-// Puts posts that would cover each other side by side, two at most.
-export function lanes(slots: Slot[], length: number): Placed[] {
+// Puts posts that would cover each other side by side, two at most. Where a
+// post is shown can differ from its time, as at the very end of a day.
+export function lanes(
+  slots: Slot[],
+  length: number,
+  place = (s: Slot) => s.due,
+): Placed[] {
   const placed: Placed[] = []
   let group: Placed[] = []
   let ends = [0, 0]
   for (const slot of slots) {
-    if (slot.due >= Math.max(...ends)) {
+    const start = place(slot)
+    if (start >= Math.max(...ends)) {
       group = []
       ends = [0, 0]
     }
-    const lane = ends.findIndex((end) => slot.due >= end)
+    const lane = ends.findIndex((end) => start >= end)
     if (lane === -1) {
       const last = group.findLast((p) => p.lane === 1)!
       last.hidden = (last.hidden || 1) + 1
       continue
     }
-    ends[lane] = slot.due + length
+    ends[lane] = start + length
     const next = { slot, lane, of: 1, hidden: 0 }
     group.push(next)
     placed.push(next)

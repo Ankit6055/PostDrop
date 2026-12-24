@@ -85,6 +85,9 @@
 .studio .chip small {
   font-size: 0.6875rem;
 }
+.chip em {
+  font-style: normal;
+}
 .chip > b {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -110,11 +113,14 @@
 .chip[draggable='true'] {
   cursor: grab;
 }
-.chip.more {
+.studio .chip.more {
   height: 100%;
   place-content: center;
+  padding-inline: 0;
   color: var(--muted);
   text-align: center;
+  white-space: normal;
+  overflow-wrap: normal;
 }
 
 /* Week */
@@ -245,28 +251,43 @@
   height: 100%;
 }
 /* Side by side, there's only room for the time and its state. */
-@container (max-width: 84px) {
+@container (max-width: 7rem) {
   .chip .platform,
   .chip span small {
     display: none;
   }
 }
-/* Too narrow for a word, so the time stands above its state. */
-@container (max-width: 58px) {
-  .chip {
-    padding-inline: 4px;
+/* AM or PM moves to a line of its own. */
+@container (max-width: 5.25rem) {
+  .chip > span {
+    flex-wrap: wrap;
+    gap: 0 4px;
   }
+}
+/* Too narrow for a word, so the time stands above its state. */
+@container (max-width: 4.5rem) {
   .chip > b {
     display: none;
   }
   .chip > span {
-    flex-wrap: wrap;
-    gap: 2px;
+    font-size: 0.6875rem;
   }
   .chip time {
     order: -1;
     width: 100%;
-    font-size: 0.6875rem;
+  }
+}
+@container (max-width: 3rem) {
+  .chip {
+    padding-inline: 2px;
+  }
+  .chip > span {
+    gap: 0 2px;
+    font-size: 0.625rem;
+  }
+  .studio .chip svg {
+    width: 10px;
+    height: 10px;
   }
 }
 
@@ -321,6 +342,15 @@
 .month .chip .platform,
 .month .chip small {
   display: none;
+}
+div.cell {
+  container-type: inline-size;
+}
+/* The title gets a line of its own. */
+@container (max-width: 7rem) {
+  .month .chip {
+    display: grid;
+  }
 }
 .month .more {
   justify-content: flex-start;
