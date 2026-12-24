@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 // The smallest D1 surface the app needs, over the real migrations.
 export function database() {
   const db = new DatabaseSync(':memory:')
-  const folder = new URL('../drizzle/', import.meta.url)
+  const folder = new URL('../migrations/', import.meta.url)
   for (const f of readdirSync(folder).sort())
     if (f.endsWith('.sql')) db.exec(readFileSync(new URL(f, folder), 'utf8'))
   const statement = (sql, args = []) => ({

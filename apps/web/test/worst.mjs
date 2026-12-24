@@ -15,6 +15,8 @@ async function sweep(state, large = false) {
   const p = await b.newPage()
   p.setDefaultTimeout(6000)
   p.on('pageerror', (e) => problems.push(`${state}: ${e.message}`))
+  // The made-up video doesn't exist, and there's no API to ask.
+  await p.route('**/api/media/**', (route) => route.fulfill({ status: 404 }))
   const open = (view) =>
     p.goto(`http://localhost:5199/?data=${state}#${view}`)
   for (const view of ['create', 'scheduled', 'drafts', 'history', 'connections', 'account']) {

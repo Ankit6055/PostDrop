@@ -12,15 +12,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
-        with:
-          version: 11.9.0
       - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: |
-          (cd backend && pnpm install --frozen-lockfile)
-          (cd frontend && pnpm install --frozen-lockfile)
+      - run: pnpm install --frozen-lockfile
       # A throwaway secret. No real credentials are used here.
-      - run: echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" > backend/.dev.vars
+      - run: echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" > .dev.vars
       - run: ./check.sh

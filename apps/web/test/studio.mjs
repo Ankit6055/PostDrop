@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { createUser, signIn } from '../../backend/test/identity.mjs'
+import { createUser, signIn } from '../../api/test/identity.mjs'
 const buffer = execFileSync('ffmpeg', [
   '-loglevel',
   'error',

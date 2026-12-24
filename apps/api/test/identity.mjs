@@ -12,7 +12,7 @@ import {
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
-const root = join(import.meta.dirname, '..')
+const root = join(import.meta.dirname, '../../..')
 const secret = readFileSync(join(root, '.dev.vars'), 'utf8')
   .match(/^BETTER_AUTH_SECRET=(.+)$/m)[1]
   .trim()

@@ -2,10 +2,13 @@
 
 **V1 is deployed in demo mode. Social publishing is disabled.** The verification log below tracks each phase.
 
-| Folder      | What                                   | Cloudflare Worker |
-|-------------|----------------------------------------|-------------------|
-| `frontend/` | Vite app (static assets) + `/api` proxy | `postdrop-web` (public) |
-| `backend/`  | Hono API + Better Auth + D1 (Drizzle)  | `postdrop-api` (private, reached via service binding) |
+| Folder      | What                                   |
+|-------------|----------------------------------------|
+| `apps/web/` | The web app (Vite and React)           |
+| `apps/api/` | The API (Hono, Better Auth, D1 with Drizzle) |
+
+Both ship together as one Cloudflare Worker, `postdrop-web`. There is one `package.json`,
+one lockfile and one `wrangler.jsonc`, and every command runs from the top folder.
 
 [Open the Cloudflare demo](https://postdrop-web.ankit-kumarrrrr6055.workers.dev)
 
@@ -15,7 +18,7 @@ Instagram and YouTube use sample accounts and simulated responses. With
 the private bucket. With signing keys, browsers send parts straight to R2. Either
 way the hosted demo allows 64 MB per file, 256 MB per creator and 1 GB in total,
 including incomplete uploads and saved drafts. Live mode allows 4 GB per file and
-20 GB per creator. The numbers are in `limits` in `backend/src/media.ts`.
+20 GB per creator. The numbers are in `limits` in `apps/api/src/media.ts`.
 Use generated clips for testing. Saved drafts retain their media.
 
 On 2026-12-17 the hosted Chrome check passed signup, session reload, a
@@ -25,32 +28,29 @@ sign-in. D1 showed one demo job at version 1 and the retried job at version 2.
 Anonymous profile, post and job requests returned 401. All 19 local backend
 tests and the local Chrome demo also passed.
 
-The browser only ever talks to `postdrop-web`. Requests to `/api/*` are forwarded to
-`postdrop-api` through a [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/),
-so frontend and API share one origin: auth cookies are first-party and API calls need no CORS. Direct R2 PUTs require separate bucket CORS.
+Requests to `/api/*` run the code in `apps/api`; everything else is a static file from
+the web app's build. They share one origin, so auth cookies are first-party and API calls
+need no CORS. Direct R2 PUTs require separate bucket CORS.
 Frontend code should call the API with relative URLs (`fetch('/api/me')`).
 
 ## Local development
 
 ```sh
-# terminal 1 — API on :8787
-cd backend
 cp -n .dev.vars.example .dev.vars        # set BETTER_AUTH_SECRET and the GOOGLE_* sign-in credentials
 pnpm install
 pnpm db:migrate:local
-pnpm dev
-
-# terminal 2 — frontend on :5173 (proxies /api to :8787)
-cd frontend
-pnpm install
-pnpm dev
+pnpm dev                                 # web app on :5173, which passes /api to the Worker on :8787
 ```
+
+- After changing the auth config, run `pnpm auth:generate`. After any schema change, run
+  `pnpm db:generate`, then `pnpm db:migrate:local`.
+- After editing `wrangler.jsonc` or `.dev.vars`, run `pnpm cf-typegen`.
 
 ## Verify the demo
 
-Use Node 24, pnpm, ffmpeg and Chrome. Start both servers with `MODE=demo`,
+Use Node 24, pnpm, ffmpeg and Chrome. Run `pnpm dev` with `MODE=demo`,
 `LOCAL_UPLOAD=true`, a local auth secret and the localhost origins from
-`backend/.dev.vars.example`. Never overwrite an existing secret. No publishing
+`.dev.vars.example`. Never overwrite an existing secret. No publishing
 credentials are needed. Open http://localhost:5173 and sign in with Google.
 Connect each sample identity, upload an MP4, set YouTube visibility and audience,
 then save. Simulate a failure for Instagram and submit both destinations.
@@ -60,43 +60,42 @@ Retry Instagram and compare the other destination's history before and after.
 ./check.sh
 ```
 
-This type checks, builds, starts both Workers on a throwaway database and runs
-every test in about half a minute. It needs ports 5173 and 8787 to be free. GitHub
+This type checks, builds, starts the Worker on a throwaway database and runs
+every test in about half a minute. It needs ports 5173 and 5199 to be free. GitHub
 runs the same script on every push to main. Security headers are in
-`frontend/public/_headers`; the test says what to change when the inline script in
+`apps/web/public/_headers`; the test says what to change when the inline script in
 `index.html` does.
 
-`pnpm test` in either folder runs its tests against servers you started. These
-create disposable local records and media. Backend tests use
-127.0.0.1:8787 and write sessions straight into its local D1, so they need no
-Google credentials. Set `D1_STATE` if Wrangler runs with `--persist-to`. Frontend tests drive Chrome via Vite on localhost:5173.
+The `test:*` scripts run one group against `pnpm dev`. They create disposable local
+records and media. The API tests use 127.0.0.1:8787, or the address in `API`, and write
+sessions straight into the local D1, so they need no Google credentials. Set `D1_STATE`
+if Wrangler runs with `--persist-to`. `test:web` drives Chrome on localhost:5173.
 Demo identities and jobs have a separate mode in D1. A demo job never calls a
 provider. Use an isolated database and bucket for any future live test.
 
 ## Deploying the demo
 
-Deploy the backend first (the frontend's service binding points at it):
-
 ```sh
-cd backend
-pnpm db:migrate:remote   # only when there are new files in backend/drizzle/
-pnpm run deploy
-
-cd ../frontend
-pnpm run deploy              # vite build + wrangler deploy
+pnpm db:migrate:remote   # only when there are new files in apps/api/migrations/
+pnpm run deploy          # type check, build and wrangler deploy
 ```
+
+To let Cloudflare build on every push instead, connect the repository to `postdrop-web`
+with the root directory `/`, the build command `pnpm run build` and the deploy command
+`npx wrangler deploy`. Migrations stay a separate step, before the push that needs them.
 
 Existing configuration to preserve and verify before any deployment
 
-- D1 database `postdrop` — id in `backend/wrangler.jsonc`.
-- Secrets: `cd backend && npx wrangler secret put <NAME>` for `BETTER_AUTH_SECRET`,
-  `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The Google OAuth client needs the redirect
+- D1 database `postdrop` — id in `wrangler.jsonc`.
+- Secrets: `npx wrangler secret put <NAME>` for `BETTER_AUTH_SECRET`,
+  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and
+  `R2_SECRET_ACCESS_KEY`. The Google OAuth client needs the redirect
   URI `{BETTER_AUTH_URL}/api/auth/callback/google`.
-- `BETTER_AUTH_URL` / `TRUSTED_ORIGINS` are `vars` in `backend/wrangler.jsonc`.
-  If you add a custom domain to `postdrop-web`, update both and redeploy the backend.
+- `BETTER_AUTH_URL` / `TRUSTED_ORIGINS` are `vars` in `wrangler.jsonc`.
+  If you add a custom domain, update both and deploy again.
 
-Logs: Cloudflare dashboard → Workers & Pages → `postdrop-api` / `postdrop-web` → Logs,
-or `npx wrangler tail postdrop-api`.
+Logs: Cloudflare dashboard → Workers & Pages → `postdrop-web` → Logs,
+or `npx wrangler tail`.
 
 ## V1 verification log
 
@@ -105,7 +104,7 @@ database and auth secret. Google is the only sign-in method since 2026-12-23. Ol
 password accounts have unverified emails and are not linked automatically.
 
 ### 1. Sessions
-Run the two local servers above, then run `pnpm test` in backend. Tests create
+Run `pnpm dev`, then `pnpm test:accounts`. Tests create
 disposable accounts in **local** D1. Check Google sign-in, reload and sign-out in the UI.
 The API denies unauthenticated application routes, scopes profile edits to the
 session owner and checks mutation origins. The session token stays out of /api/me.
@@ -123,7 +122,7 @@ reopen/playable metadata → sign out, including a 375px overflow check.
 Typecheck and frontend build passed.
 
 Direct signed uploads remain unverified. For isolated live tests, configure the three
-R2 values in backend/.dev.vars.example as secrets, omit LOCAL_UPLOAD, allow
+R2 values in .dev.vars.example as secrets, omit LOCAL_UPLOAD, allow
 PUT from the exact web origin and expose ETag in bucket CORS. Check that part
 PUTs go directly to R2, expire after 15 minutes, and resume after a reload
 and same-file selection. The browser hashes chunks before transfer. Local
@@ -218,7 +217,7 @@ identifiers from history 6 days after a disconnect. These rules have only run
 against a mocked YouTube. Apply migration 0007 before deploying this code.
 
 #### Worst-case data
-`pnpm dev` in `frontend/`, then `/?data=worst`, fills the studio with long names, missing
+`pnpm dev`, then `/?data=worst`, fills the studio with long names, missing
 fields and every status, with a switch for the other sets. It needs no backend and is left
 out of builds. `pnpm test:worst` opens every screen with it and is part of `check.sh`.
 
@@ -259,7 +258,7 @@ verified against mocks, as is the signed size of direct uploads against real R2.
 | Identity | Better Auth Google sign-in against a mocked Google, sessions with local D1, mock professional and channel identities | No real Instagram or YouTube account type has passed. Verify Creator/Business tester and owned YouTube channel, revocation and consent. |
 | Video | Generated 180×320 H.264 MP4 clips of 2 and 4 seconds and a padded two-part file just over 16 MiB | Direct signed R2 PUT and GET, CORS, expiry, realistic 2–3 GB benchmark, MOV and HEVC exports |
 | Delivery | Local Workflows, fixture OAuth and HTTP responses, offline URL signatures, mock replay and independent retry | Explicit permission for a designated Instagram test and a private YouTube test, real links, Shorts placement, revoked grants, lost responses and two scheduled times with browsers closed |
-| Hosting | Both Workers deployed and hosted demo verified above | Hosted cross-user isolation, missed dispatch, cleanup, quotas and workflow timing |
+| Hosting | Hosted demo verified above | Hosted cross-user isolation, missed dispatch, cleanup, quotas and workflow timing |
 | Approvals | No public-launch approvals verified | Confirm applicable Meta review and Advanced Access, Google consent and OAuth verification, and YouTube upload audit restrictions |
 
 The 4 GiB request ceiling is a validation bound, not a measured capability.

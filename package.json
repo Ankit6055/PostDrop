@@ -1,0 +1,50 @@
+{
+  "name": "postdrop",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "dev": "pnpm run \"/^dev:/\"",
+    "dev:web": "vite",
+    "dev:api": "mkdir -p apps/web/dist && wrangler dev",
+    "typecheck": "tsc -p apps/web && tsc -p apps/api",
+    "build": "pnpm typecheck && vite build",
+    "deploy": "pnpm build && wrangler deploy",
+    "cf-typegen": "wrangler types apps/api/worker-configuration.d.ts --env-interface CloudflareBindings",
+    "auth:generate": "auth generate --config apps/api/src/lib/auth-cli.ts --output apps/api/src/db/auth-schema.ts --yes",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "test": "./check.sh",
+    "test:unit": "cd apps/api && node --import tsx --test test/contracts.mjs test/google.mjs test/retention.mjs test/limits.mjs test/delivery.mjs",
+    "test:publishing": "cd apps/api && node --import tsx --test test/recovery.mjs",
+    "test:accounts": "cd apps/api && node --import tsx --test --test-concurrency=1 test/delete.mjs test/remove.mjs test/several.mjs",
+    "test:web": "node apps/web/test/headers.mjs && node --no-warnings apps/web/test/studio.mjs",
+    "test:worst": "node apps/web/test/worst.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/inter": "^5.3.2",
+    "aws4fetch": "^1.0.20",
+    "better-auth": "1.7.29",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.28",
+    "lucide-react": "^1.93.0",
+    "mediabunny": "^1.66.8",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "auth": "1.7.29",
+    "drizzle-kit": "^0.31.11",
+    "playwright": "^1.66.0",
+    "tsx": "^4.23.16",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0",
+    "wrangler": "4.177.0"
+  }
+}

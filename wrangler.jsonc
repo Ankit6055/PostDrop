@@ -1,19 +1,26 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "postdrop-api",
-  // Not exposed publicly: the frontend Worker (postdrop-web) forwards /api/* here
-  // through a service binding, so the browser only ever talks to one origin.
-  "workers_dev": false,
+  // The web app and the API ship together as this one Worker.
+  "name": "postdrop-web",
+  "workers_dev": true,
+  // A preview would use the real database.
   "preview_urls": false,
   "account_id": "bdab9167c7f97add23d40b501600e3f0",
-  "main": "src/index.ts",
+  "main": "apps/api/src/index.ts",
+  "minify": true,
+  "assets": {
+    "directory": "apps/web/dist",
+    "not_found_handling": "single-page-application",
+    // Only /api/* reaches the code; everything else is served as static files.
+    "run_worker_first": ["/api/*"]
+  },
   "compatibility_date": "2026-11-30",
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "postdrop",
       "database_id": "21f5ba6c-20f9-48d1-956f-fda0748f1744",
-      "migrations_dir": "drizzle"
+      "migrations_dir": "apps/api/migrations"
     }
   ],
   // Production values; .dev.vars overrides them for `wrangler dev`.
@@ -26,7 +33,7 @@
   "observability": {
     "enabled": true
   },
-  "workflows":[{"name":"postdrop-publish","binding":"PUBLISH","class_name":"PublishWorkflow"}],
+  "workflows":[{"name":"postdrop-publishing","binding":"PUBLISH","class_name":"PublishWorkflow"}],
   "triggers":{"crons":["*/5 * * * *"]},
   // Changes one creator can make per minute.
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "6055", "simple": { "limit": 60, "period": 60 } }],

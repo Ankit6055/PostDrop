@@ -4,7 +4,7 @@
 # At least 32 chars. Generate with: openssl rand -base64 32
 BETTER_AUTH_SECRET=
 
-# Origin the browser uses. Locally the Vite dev server proxies /api to wrangler dev.
+# Origin the browser uses. Locally Vite serves the web app and passes /api to wrangler dev.
 BETTER_AUTH_URL=http://localhost:5173
 
 # Comma-separated frontend origins allowed for CORS + Better Auth CSRF checks.

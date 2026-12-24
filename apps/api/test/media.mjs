@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { request, creator } from './session.mjs'
+import { request, creator, server } from './session.mjs'
 import { video } from './video.mjs'
 export { video }
 
@@ -21,7 +21,7 @@ export async function upload(cookie, bytes) {
   for (let part = 1; (part - 1) * chunk < bytes.length; part++) {
     const { url } = await api(path + '/sign', cookie, { part })
     assert.ok(url.startsWith('/api/uploads/'))
-    const put = await fetch('http://127.0.0.1:8787' + url, {
+    const put = await fetch(server + url, {
       method: 'PUT',
       headers: { cookie, origin: 'http://localhost:5173' },
       body: bytes.subarray((part - 1) * chunk, part * chunk),

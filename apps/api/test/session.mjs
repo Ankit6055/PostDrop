@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createUser, signIn } from './identity.mjs'
 
+// `wrangler dev`, unless check.sh says otherwise.
+export const server = process.env.API ?? 'http://127.0.0.1:8787'
+
 export async function request(
   path,
   cookie = '',
@@ -9,7 +12,7 @@ export async function request(
   method = body ? 'POST' : 'GET',
   origin = 'http://localhost:5173',
 ) {
-  return fetch('http://127.0.0.1:8787/api' + path, {
+  return fetch(server + '/api' + path, {
     method,
     headers: { cookie, origin, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
