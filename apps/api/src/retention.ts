@@ -29,6 +29,8 @@ export async function retain(e: Env) {
       now,
     ),
     e.DB.prepare(erase).bind(now - 6 * day),
+    // Statistics nobody looked at for a week. They're read again when needed.
+    e.DB.prepare('DELETE FROM account_insights WHERE at<?').bind(now - 7 * day),
   ])
 }
 // Failing accounts go to the back of the queue and are retried hourly.

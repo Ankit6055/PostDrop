@@ -14,7 +14,13 @@ export function check(
 // A refusal other code reacts to, so nothing depends on how it is worded.
 export class Refusal extends HTTPException {
   constructor(
-    readonly code: 'reconnect' | 'personal' | 'channel' | 'unavailable',
+    readonly code:
+      | 'reconnect'
+      | 'personal'
+      | 'channel'
+      | 'unavailable'
+      | 'statistics'
+      | 'busy',
     message: string,
     status: Status = 400,
   ) {

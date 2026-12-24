@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { proxyUpload, signed } from '../src/media.ts'
+import {
+  contentFor,
+  crowded,
+  proxyUpload,
+  signed,
+  tagLength,
+} from '../src/media.ts'
 import { access, exchange, seal, unseal } from '../src/accounts.ts'
 import { advance } from '../src/providers.ts'
 
@@ -38,7 +44,8 @@ test('offline signing binds upload session and part, separate expiring fetch URL
   assert.equal(part.pathname, '/postdrop-media/original')
 })
 test('mock consent checks granted scopes, stores encrypted credentials and exact identities', async (t) => {
-  let denied = false
+  let denied = false,
+    statistics = false
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     // The Workers runtime throws for any other redirect mode.
     assert.ok(['follow', 'manual'].includes(init.redirect))
@@ -47,7 +54,11 @@ test('mock consent checks granted scopes, stores encrypted credentials and exact
         access_token: 'short',
         permissions: denied
           ? ['instagram_business_basic']
-          : ['instagram_business_basic', 'instagram_business_content_publish'],
+          : [
+              'instagram_business_basic',
+              'instagram_business_content_publish',
+              ...(statistics ? ['instagram_business_manage_insights'] : []),
+            ],
       })
     if (url.includes('graph.instagram.com/access_token'))
       return Response.json({ access_token: 'long', expires_in: 100 })
@@ -75,6 +86,8 @@ test('mock consent checks granted scopes, stores encrypted credentials and exact
     })
   })
   const ig = await exchange(env, 'instagram', 'code')
+  // Statistics are optional. Publishing works without them.
+  assert.equal(ig.insights, 0)
   assert.equal(ig.label, '@studio')
   assert.equal((await unseal(env, 'instagram123', ig.secret)).access, 'long')
   const yt = await exchange(env, 'youtube', 'code')
@@ -83,6 +96,9 @@ test('mock consent checks granted scopes, stores encrypted credentials and exact
     (await unseal(env, 'youtubechannel', yt.secret)).refresh,
     'refresh',
   )
+  assert.equal(yt.insights, 0)
+  statistics = true
+  assert.equal((await exchange(env, 'instagram', 'code')).insights, 1)
   denied = true
   await assert.rejects(exchange(env, 'instagram', 'code'), /Reconnect/)
 })
@@ -132,6 +148,78 @@ test('mock provider initiation preserves requested destination fields and checkp
     privacyStatus: 'private',
     selfDeclaredMadeForKids: true,
   })
+})
+test('options reach the provider only when they were chosen', async (t) => {
+  let sent,
+    reply = () => Response.json({ id: 'container' })
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    sent = init.body
+    return reply(url)
+  })
+  const run = (provider, options) =>
+    advance(
+      env,
+      {
+        provider,
+        id: 'job',
+        external: '1',
+        metadata: JSON.stringify({ caption: '', title: 'T', description: '', ...options }),
+      },
+      a,
+      'token',
+      {},
+      async () => {},
+    )
+  const reel = async (options) => {
+    await run('instagram', options && { reel: { trial: '', feed: true, collaborators: [], ai: false, ...options } })
+    const { caption, media_type, video_url, ...rest } = Object.fromEntries(sent)
+    return rest
+  }
+  assert.deepEqual(await reel(), {})
+  assert.deepEqual(await reel({}), {})
+  assert.deepEqual(await reel({ feed: false, collaborators: ['a', 'b.c'], ai: true }), {
+    share_to_feed: 'false',
+    collaborators: '["a","b.c"]',
+    is_ai_generated: 'true',
+  })
+  assert.deepEqual(await reel({ trial: 'auto', feed: false, collaborators: ['a'] }), {
+    trial_params: '{"graduation_strategy":"SS_PERFORMANCE"}',
+  })
+  assert.match((await reel({ trial: 'manual' })).trial_params, /MANUAL/)
+  // A refusal names what to change.
+  reply = () => Response.json({ error: { code: 100 } }, { status: 400 })
+  const trial = { trial: 'manual', feed: true, collaborators: [], ai: false }
+  assert.match((await run('instagram', { reel: trial })).reason, /trial/)
+  assert.match(
+    (await run('instagram', { reel: { ...trial, trial: '', collaborators: ['a'] } })).reason,
+    /collaborators/,
+  )
+  // A lost grant still asks to reconnect.
+  reply = () => Response.json({ error: { code: 190 } }, { status: 400 })
+  assert.match((await run('instagram', { reel: trial })).reason, /Reconnect/)
+  reply = () =>
+    new Response(null, { headers: { location: 'https://www.googleapis.com/upload/x' } })
+  await run('youtube', {})
+  assert.equal(JSON.parse(sent).snippet.tags, undefined)
+  assert.equal('containsSyntheticMedia' in JSON.parse(sent).status, false)
+  await run('youtube', { short: { tags: ['one', 'two words'], ai: true } })
+  assert.deepEqual(JSON.parse(sent).snippet.tags, ['one', 'two words'])
+  assert.equal(JSON.parse(sent).status.containsSyntheticMedia, true)
+})
+test('caption and tag limits count as the platforms do', () => {
+  assert.equal(crowded('#a '.repeat(30) + '@b '.repeat(20)), false)
+  assert.equal(crowded('#ñandú '.repeat(31)), true)
+  assert.equal(crowded('@b '.repeat(21)), true)
+  assert.equal(crowded('me@example.org '.repeat(21) + '# '.repeat(40)), false)
+  assert.equal(tagLength([]), 0)
+  assert.equal(tagLength(['one', 'two words']), 3 + 1 + 11)
+})
+test('a channel with its own text has its own options too', () => {
+  const reel = { trial: 'auto', feed: true, collaborators: [], ai: false }
+  const d = { caption: 'shared', reel, channels: [{ id: 'x', custom: { caption: 'own' } }, { id: 'y', custom: null }] }
+  assert.equal(contentFor(d, 'x').reel, undefined)
+  assert.equal(contentFor(d, 'x').caption, 'own')
+  assert.deepEqual(contentFor(d, 'y').reel, reel)
 })
 test('a provider authorization failure requests reconnection without another upload', async (t) => {
   const cp = {}

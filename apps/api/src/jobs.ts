@@ -3,7 +3,15 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './index'
 import { mode, provider, connection, access } from './accounts'
-import { asset, contentFor, draft, type Content, type Draft } from './media'
+import {
+  asset,
+  contentFor,
+  crowded,
+  draft,
+  tagLength,
+  type Content,
+  type Draft,
+} from './media'
 import { check, input, lostAccess, report } from './shared'
 import {
   advance,
@@ -23,8 +31,8 @@ type Row = Pick<Job, 'id' | 'provider'> & {
 function same(p: string, a: Content, b: Content) {
   const parts = (d: Content) =>
     p === 'instagram'
-      ? [d.alternate || d.original, d.caption]
-      : [d.original, d.title, d.description, d.privacy, d.audience]
+      ? [d.alternate || d.original, d.caption, d.reel]
+      : [d.original, d.title, d.description, d.privacy, d.audience, d.short]
   return JSON.stringify(parts(a)) === JSON.stringify(parts(b))
 }
 const day = 86400000
@@ -181,6 +189,16 @@ export async function validate(
   check(a.status === 'ready', 'Replace the video')
   const problem = JSON.parse(a.info!)[p]
   check(!problem, problem)
+  if (p === 'instagram')
+    check(
+      !crowded(d.caption),
+      'Instagram allows up to 30 hashtags and 20 mentions in a caption.',
+    )
+  if (p === 'youtube' && d.short)
+    check(
+      tagLength(d.short.tags) <= 500 && !/[<>]/.test(d.short.tags.join()),
+      'YouTube allows up to 500 characters of tags, without < or >.',
+    )
   if (p === 'youtube')
     check(
       d.title.trim() &&
@@ -207,15 +225,23 @@ export function jobRoutes(app: Hono<AppEnv>) {
     return c.json(r.results)
   })
   app.get('/api/jobs', async (c) => {
+    // The calendar can ask for one stretch of time.
+    const span = z
+      .object({ from: z.coerce.number(), to: z.coerce.number() })
+      .safeParse(c.req.query()).data
     const { results } = await c.env.DB.prepare(
       `SELECT j.id,j.post,j.provider,j.external,j.label,j.status,j.version,j.due,j.reason,j.fix,j.remote,j.link,j.updated,p.deleted IS NOT NULL AS gone,
  CASE WHEN j.provider='youtube' THEN json_extract(j.metadata,'$.title') ELSE a.name END AS title,
  CASE WHEN j.status='scheduled' THEN j.metadata END AS metadata,CASE WHEN j.status='scheduled' THEN p.draft END AS draft,c.id AS account
  FROM publish_jobs j JOIN media_assets a ON a.id=j.asset JOIN posts p ON p.id=j.post
  LEFT JOIN connected_accounts c ON c.owner=j.owner AND c.provider=j.provider AND c.mode=j.mode AND c.external=j.external
- WHERE j.owner=? AND j.mode=? ORDER BY j.status IN ('scheduled','uploading','processing') DESC,j.updated DESC LIMIT 500`,
+ WHERE j.owner=? AND j.mode=?${span ? ' AND j.due>=? AND j.due<?' : ''} ORDER BY j.status IN ('scheduled','uploading','processing') DESC,j.updated DESC LIMIT 500`,
     )
-      .bind(c.var.user.id, mode(c.env))
+      .bind(
+        c.var.user.id,
+        mode(c.env),
+        ...(span ? [span.from, span.to] : []),
+      )
       .all<Row>()
     return c.json(
       results.map(({ metadata, draft, ...j }) => ({
@@ -317,7 +343,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
       c,
       z.object({
         version: z.int().positive(),
-        action: z.enum(['cancel', 'edit', 'retry', 'resume']),
+        action: z.enum(['cancel', 'edit', 'move', 'retry', 'resume']),
         due: z.int().positive().max(8640000000000000).optional(),
         snapshot: draft.optional(),
       }),
@@ -333,7 +359,9 @@ export function jobRoutes(app: Hono<AppEnv>) {
     check(job, 'Job not found', 404)
     const cancel = action === 'cancel',
       resume = action === 'resume',
-      retry = action === 'retry'
+      retry = action === 'retry',
+      move = action === 'move'
+    check(!move || due, 'Choose a new time')
     const expected = resume
       ? ['attention']
       : retry
@@ -352,7 +380,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     )
     // It continues with the content the provider already has.
     check(
-      action !== 'edit' || !begun(job.checkpoint),
+      (action !== 'edit' && !move) || !begun(job.checkpoint),
       'This post has already started, so it can’t be changed.',
       409,
     )
@@ -371,6 +399,9 @@ export function jobRoutes(app: Hono<AppEnv>) {
     if (!cancel && !resume) {
       check(!due || due > Date.now(), 'Choose a future start time')
       await room(e, owner, provider.parse(job.provider), time, id)
+    }
+    // Moving keeps the text and video that were confirmed.
+    if (!cancel && !resume && !move) {
       const next = await validate(
         e,
         owner,

@@ -10,12 +10,30 @@ import type { assets } from './db/schema'
 
 export const chunk = 16 * 1024 * 1024
 export type Asset = typeof assets.$inferSelect
-const reel = z.object({ caption: z.string().max(2200) })
+// Drafts saved before these options existed have none, which means the defaults.
+const reelOptions = z
+  .object({
+    // A trial goes to people who don't follow the account first. Afterwards the
+    // creator shares it with everyone, or Instagram does if it does well.
+    trial: z.enum(['', 'manual', 'auto']),
+    feed: z.boolean(),
+    collaborators: z.array(z.string().regex(/^[a-z0-9._]{1,30}$/)).max(3),
+    ai: z.boolean(),
+  })
+  .optional()
+const shortOptions = z
+  .object({
+    tags: z.array(z.string().min(1).max(100)).max(100),
+    ai: z.boolean(),
+  })
+  .optional()
+const reel = z.object({ caption: z.string().max(2200), reel: reelOptions })
 const short = z.object({
   title: z.string().max(100),
   description: z.string().max(5000),
   privacy: z.enum(['', 'private', 'public', 'unlisted']),
   audience: z.enum(['', 'kids', 'general']),
+  short: shortOptions,
 })
 // A channel without its own text uses the text shared by its platform.
 const channels = z
@@ -52,8 +70,21 @@ export type Content = Omit<Draft, 'channels'>
 // What one channel receives. Jobs freeze this when they are confirmed.
 export function contentFor(d: Draft, id?: string): Content {
   const { channels, ...shared } = d
-  return { ...shared, ...channels?.find((c) => c.id === id)?.custom }
+  const custom = channels?.find((c) => c.id === id)?.custom
+  // Its own text comes with its own options, even if those are the defaults.
+  return custom
+    ? { ...shared, reel: undefined, short: undefined, ...custom }
+    : shared
 }
+const count = (text: string, mark: RegExp) => text.match(mark)?.length ?? 0
+// Instagram refuses a caption with more of either.
+export const crowded = (caption: string) =>
+  count(caption, /#[\p{L}\p{N}_]+/gu) > 30 ||
+  count(caption, /(?<![\p{L}\p{N}_.])@[a-z0-9._]+/giu) > 20
+// YouTube counts the quotes around a tag with spaces, and the commas between.
+export const tagLength = (tags: string[]) =>
+  tags.reduce((n, t) => n + t.length + (/\s/.test(t) ? 2 : 0), 0) +
+  Math.max(0, tags.length - 1)
 const partSize = (a: Asset, part: number) =>
   Math.min(chunk, a.size - (part - 1) * chunk)
 export async function signed(env: CloudflareBindings, a: Asset, part?: number) {
