@@ -524,6 +524,20 @@ try {
   await p.getByRole('link', { name: 'FAQ' }).click()
   await p.locator('#faq summary').first().click()
   await p.getByText(/The demo uses sample/).waitFor()
+  // Built sites leave the policies out until they're complete.
+  const page = await (await fetch('http://localhost:5173')).text()
+  const policies = [
+    ['/privacy', 'Privacy policy'],
+    ['/terms', 'Terms of service'],
+  ]
+  for (const [path, title] of page.includes('/@vite/client') ? policies : []) {
+    await p.goto('http://localhost:5173' + path)
+    await p.getByRole('heading', { name: title }).waitFor()
+    assert.equal(
+      await p.evaluate(() => document.body.scrollWidth - innerWidth),
+      0,
+    )
+  }
   await p.goto('http://localhost:5173/sign-in?error=access_denied')
   await p.getByRole('alert').filter({ hasText: /Google sign-in was canceled/ }).waitFor()
   assert.equal(new URL(p.url()).search, '')

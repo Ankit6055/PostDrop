@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { ArrowLeft } from 'lucide-react'
 import { Brand, PlatformIcon } from './brand'
 import { ThemeButton } from './theme'
+import { showLegal } from './legal'
 import './sign-in.css'
 
 const googleLogo = (
@@ -132,6 +133,12 @@ function SignIn({
                 : 'New here? This creates your account too.'}{' '}
               You connect Instagram and YouTube later.
             </p>
+            {showLegal && (
+              <p className="agree">
+                By continuing, you agree to the <a href="/terms">terms</a> and{' '}
+                <a href="/privacy">privacy policy</a>.
+              </p>
+            )}
           </div>
         </div>
       </div>

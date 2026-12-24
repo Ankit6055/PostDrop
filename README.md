@@ -215,11 +215,12 @@ workflows and overdue jobs with no progress for ten minutes. Provider error
 bodies now separate expired grants, rate limits and YouTube quota. Live
 provider behavior is still verified only against mocks.
 
-#### Draft deletion
+#### Draft deletion and policies
 `DELETE /api/posts/:id` hides a draft, erases its text and removes its video and covers
 from R2. It is refused while a destination is scheduled, uploading or processing.
 Publishing history stays. Migration 0006 must be applied before this code is
-deployed.
+deployed. The privacy policy and terms live in `apps/web/src/legal.ts`; production
+builds leave them out until the operator, contact and country there are filled in.
 
 #### Account deletion and YouTube retention
 `DELETE /api/users/:id` erases the signed-in creator's records, sessions and R2

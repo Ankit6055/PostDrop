@@ -184,6 +184,14 @@
 .sign-in .google:disabled {
   opacity: 0.8;
 }
+.board .action .agree {
+  margin-top: 6px;
+}
+.sign-in .agree a {
+  display: inline;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 /* Upright screens: the slate stands in front of the scene. */
 @media (max-width: 780px), (max-aspect-ratio: 6/5) {
