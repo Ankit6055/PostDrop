@@ -75,7 +75,8 @@ function FramePicker({
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const video = useRef<HTMLVideoElement>(null)
-  const [src, setSrc] = useState(footage.local ?? '/api/media/' + footage.id)
+  const stored = '/api/media/' + footage.id
+  const [src, setSrc] = useState(footage.local ?? stored)
   const [length, setLength] = useState(0)
   const [time, setTime] = useState(start)
   const [ready, setReady] = useState(false)
@@ -88,8 +89,8 @@ function FramePicker({
   const unreadable = () => {
     setReady(false)
     // The file may have moved since. The uploaded copy hasn't.
-    if (src === footage.local) setSrc('/api/media/' + footage.id)
-    else fail(true)
+    if (src === stored) fail(true)
+    else setSrc(stored)
   }
   const settle = () => {
     const v = video.current
@@ -138,12 +139,10 @@ function FramePicker({
               type="range"
               aria-label="Frame"
               aria-valuetext={stamp(time) + ' of ' + stamp(length)}
-              autoFocus
               min={0}
-              max={length || 1}
+              max={length || Math.max(1, time)}
               step={1 / 30}
               value={time}
-              disabled={!length}
               onChange={(e) => {
                 const to = Number(e.target.value)
                 setTime(to)
@@ -178,7 +177,7 @@ function FramePicker({
               use(still, at)
             }}
           >
-            {ready ? 'Use this frame' : 'Loading…'}
+            {length ? 'Use this frame' : 'Loading…'}
           </button>
         )}
       </div>
@@ -251,7 +250,7 @@ export function CoverField({
         )}
       </i>
       <div>
-        <small>
+        <small aria-live="polite">
           {saving ? 'Saving image…' : value ? origin(value) : automatic[p]}
         </small>
         {value && broken === value.id && (

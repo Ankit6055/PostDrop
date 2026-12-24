@@ -137,10 +137,11 @@ JPEG of at most 2 MB, which `/api/images` stores next to the videos, with the sa
 and cleanup. A frame is dropped when its video is replaced. An uploaded image stays.
 
 Instagram gets a signed `cover_url`. YouTube gets the image through `thumbnails.set`,
-which the upload permission covers, once processing is over. After half an hour it is sent
-anyway, and a refusal leaves the post published with a note. A scheduled post keeps the
-image that was confirmed until it is updated. Neither call has been tried against the real
-platforms, and YouTube may not offer custom thumbnails on Shorts to every channel.
+which the upload permission covers, once processing is over, or after half an hour. The
+video is out by then, so whatever goes wrong leaves the post published with a note. A
+scheduled post keeps the image that was confirmed until it is updated. Neither call has
+been tried against the real platforms, and YouTube may not offer custom thumbnails on
+Shorts to every channel.
 
 ### 3. Publishing connections
 Local typecheck, build and tests cover two demo identities, confirmation

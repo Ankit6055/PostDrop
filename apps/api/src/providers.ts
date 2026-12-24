@@ -14,11 +14,11 @@ export type Checkpoint = {
   at?: number
   last?: boolean
   video?: string
-  // How often the thumbnail was sent.
+  // How often the thumbnail was sent. Set once the video itself is out.
   thumbnail?: number
   simulateFailure?: boolean
 }
-type Outcome = {
+export type Outcome = {
   status: 'published' | 'attention' | 'failed' | 'processing' | 'uploading'
   reason?: string
   fix?: 'reconnect' | 'resume'
@@ -60,13 +60,27 @@ const full: Outcome = {
   status: 'failed',
   reason: 'Instagram’s daily posting limit reached. Retry this tomorrow.',
 }
-// The video is out, so a refused thumbnail must not look like a failed post.
-const plain =
-  'Posted, but without your thumbnail. YouTube didn’t take it. Your channel may not be able to use custom ones yet. You can set it in YouTube Studio.'
+// A video that only waits for its thumbnail is out, so nothing that goes wrong
+// from then on may make it look like a post that failed.
+const out = (cp: Checkpoint, reason?: string): Outcome => ({
+  status: 'published',
+  remote: cp.video,
+  link: 'https://www.youtube.com/watch?v=' + encodeURIComponent(cp.video!),
+  reason,
+})
+const refusal =
+  'Posted, but YouTube refused your thumbnail. Your channel may not be able to use custom ones yet. You can set it in YouTube Studio.'
+const without =
+  'Posted, but your thumbnail couldn’t be added. You can set it in YouTube Studio.'
+export const conclude = (cp: Checkpoint, o: Outcome): Outcome =>
+  cp.thumbnail !== undefined && !['published', 'processing'].includes(o.status)
+    ? out(cp, without)
+    : o
 const thumbnailTries = 12
-// Steps to wait for processing to end before sending the thumbnail anyway. It
-// has to end before a post is given up on, since this one is already out.
+// Steps to wait for processing to end before sending the thumbnail anyway, and
+// how many of them pass between two looks, since each uses up quota.
 const patience = 360
+const pace = 6
 // How long a publish call without a clear answer is given to show up.
 const grace = 300000
 // Status codes alone are ambiguous: Instagram reports expired tokens and rate
@@ -153,7 +167,7 @@ export async function advance(
           ...failed,
           reason: trial
             ? 'Instagram rejected this trial Reel. It may not offer trials to this account yet. Turn that off, then retry.'
-            : 'Instagram rejected this Reel. Check the collaborators’ usernames, the video and the settings.',
+            : 'Instagram rejected this Reel. Check the collaborators’ usernames, the video, the cover and the settings.',
         }
       }
       cp.container = (await data(r)).id
@@ -209,6 +223,7 @@ export async function advance(
     }
   }
   if (cp.video) {
+    if (cp.thumbnail !== undefined && j.tries % pace) return processing
     const r = await get(
       'https://www.googleapis.com/youtube/v3/videos?part=status,processingDetails&id=' +
         encodeURIComponent(cp.video),
@@ -221,24 +236,22 @@ export async function advance(
       status === 'processed' ||
       item?.processingDetails?.processingStatus === 'succeeded'
     ) {
-      const done: Outcome = {
-        status: 'published',
-        remote: cp.video,
-        link: 'https://www.youtube.com/watch?v=' + encodeURIComponent(cp.video),
+      if (!cover) return out(cp)
+      if (cp.thumbnail === undefined) {
+        cp.thumbnail = 0
+        await save()
       }
-      if (!cover) return done
       // A Short may ignore a thumbnail set before processing is over.
       if (
         item?.processingDetails?.processingStatus === 'processing' &&
         j.tries < patience
       )
         return processing
-      const without: Outcome = { ...done, reason: plain }
-      const image =
-        (cp.thumbnail ?? 0) < thumbnailTries && (await e.MEDIA.get(cover))
-      if (!image) return without
-      cp.thumbnail = (cp.thumbnail ?? 0) + 1
+      if (cp.thumbnail >= thumbnailTries) return out(cp, without)
+      cp.thumbnail++
       await save()
+      const image = await e.MEDIA.get(cover)
+      if (!image) return out(cp, without)
       // Setting the same thumbnail again after a lost answer changes nothing.
       const set = await get(
         'https://www.googleapis.com/upload/youtube/v3/thumbnails/set?uploadType=media&videoId=' +
@@ -249,11 +262,12 @@ export async function advance(
           body: await image.arrayBuffer(),
         },
       )
-      if (set.ok) return done
+      if (set.ok) return out(cp)
       const o = await wait(set)
+      if (o.status === 'processing') return processing
+      if (o === limited) return out(cp, without)
       // Unlike elsewhere, 403 means this channel can't use thumbnails.
-      if (set.status === 401) return revoked
-      return o.status === 'processing' ? processing : without
+      return set.status === 401 ? revoked : out(cp, refusal)
     }
     if (
       ['failed', 'rejected', 'deleted'].includes(status) ||

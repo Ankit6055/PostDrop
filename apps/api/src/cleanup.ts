@@ -1,4 +1,5 @@
 import { report } from './shared'
+const most = 10
 // Reserve orphans in the same statement that checks references. A saved draft
 // must only acquire ready assets. Keep job history even after deleting bytes.
 export const reserve = `UPDATE media_assets SET status='removing' WHERE id IN (
@@ -9,7 +10,10 @@ export const reserve = `UPDATE media_assets SET status='removing' WHERE id IN (
  OR EXISTS(SELECT 1 FROM publish_jobs j JOIN posts p ON p.id=j.post WHERE j.owner=a.owner AND p.deleted IS NULL AND j.status NOT IN ('published','canceled')
  AND a.id IN (json_extract(j.metadata,'$.cover.id'),json_extract(j.metadata,'$.thumbnail.id')))))
  AND NOT EXISTS(SELECT 1 FROM publish_jobs j JOIN posts p ON p.id=j.post WHERE j.asset=a.id AND p.deleted IS NULL AND j.status NOT IN ('published','canceled'))
- ORDER BY a.updated LIMIT 10) RETURNING id,upload`
+ ORDER BY a.updated LIMIT ${most}) RETURNING id,upload`
+// Looking for an image takes reading its owner's drafts, so one that is in use
+// is only looked for once a day. The rest of a full round keep their turn.
+const inUse = `UPDATE media_assets SET updated=? WHERE updated<? AND status='ready' AND fingerprint LIKE 'image:%' AND changes()<${most}`
 export async function cleanup(e: CloudflareBindings) {
   await e.DB.prepare('DELETE FROM oauth_grants WHERE updated<?')
     .bind(Date.now() - 600000)
@@ -17,10 +21,12 @@ export async function cleanup(e: CloudflareBindings) {
   await sweep(e)
 }
 export async function sweep(e: CloudflareBindings) {
-  const now = Date.now()
-  const rows = await e.DB.prepare(reserve)
-    .bind(now - 86400000)
-    .all<{ id: string; upload: string }>()
+  const now = Date.now(),
+    old = now - 86400000
+  const [rows] = await e.DB.batch<{ id: string; upload: string }>([
+    e.DB.prepare(reserve).bind(old),
+    e.DB.prepare(inUse).bind(now, old),
+  ])
   for (const { id, upload } of rows.results) {
     try {
       if (await e.MEDIA.head(id)) await e.MEDIA.delete(id)

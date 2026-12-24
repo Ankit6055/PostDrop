@@ -1232,6 +1232,10 @@ progress {
   background: #000;
   object-fit: contain;
 }
+/* Off for a moment at every step of the slider, which would flicker. */
+.studio .frame-picker .primary:disabled {
+  transition: 0.1s 0.25s;
+}
 .cover-note {
   display: flex;
   align-items: center;
@@ -1782,8 +1786,9 @@ progress {
   .account dl > div {
     grid-template-columns: minmax(0, 1fr);
   }
-  .review .bar:last-child button {
+  .studio .review .bar:last-child button {
     flex: 1;
+    white-space: normal;
   }
   .studio [role='status'] {
     right: 16px;

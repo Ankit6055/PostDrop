@@ -283,7 +283,39 @@ const checkCovers = async () => {
   await cover.getByText('Instagram shows the first frame.').waitFor()
   await cover.getByRole('button', { name: 'Choose frame' }).click()
   await use.waitFor()
-  await frames.getByLabel('Frame').fill('2')
+  // The arrow keys work right away.
+  const slider = frames.getByLabel('Frame')
+  const at = Number(await slider.inputValue())
+  await p.keyboard.press('ArrowRight')
+  assert.ok(Number(await slider.inputValue()) > at)
+  // Until the video is at the new time, its old frame can't be used.
+  assert.equal(
+    await slider.evaluate(async (el) => {
+      const { set } = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      )
+      set.call(el, 1)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      await null
+      return document.querySelector('.frame-picker .primary').disabled
+    }),
+    true,
+  )
+  // Doubled text on a phone takes more lines, and none of it is cut off.
+  await resize({ width: 375, height: 800 })
+  const text = (size) =>
+    p.evaluate((size) => (document.documentElement.style.fontSize = size), size)
+  await text('32px')
+  assert.deepEqual(
+    await frames
+      .locator('button')
+      .evaluateAll((all) => all.map((el) => el.scrollWidth <= el.clientWidth)),
+    [true, true],
+  )
+  await text('')
+  await resize({ width: 1200, height: 930 })
+  await slider.fill('2')
   await p.waitForFunction(() => {
     const v = document.querySelector('.frame-picker video')
     return !v.seeking && Math.abs(v.currentTime - 2) < 0.1
@@ -298,6 +330,7 @@ const checkCovers = async () => {
   }, { times: 1 })
   await use.click()
   await cover.getByText('Saving image…').waitFor()
+  assert.ok(await p.locator('fieldset.editor').evaluate((el) => el.disabled))
   store()
   await cover.getByText('Frame at 0:02.0').waitFor()
   assert.deepEqual(await drawn(cover), [180, 320])
@@ -314,6 +347,7 @@ const checkCovers = async () => {
   await frames.waitFor({ state: 'detached' })
   await thumbnail.getByRole('button', { name: 'Use Instagram cover' }).click()
   await thumbnail.getByText('Frame at 0:02.0').waitFor()
+  assert.equal(await p.getByRole('button', { name: /^Use (Inst|You)/ }).count(), 0)
   assert.ok(await focused(thumbnail.getByRole('button', { name: 'Choose frame' })))
   const own = (name, mimeType, buffer) =>
     thumbnail.locator('input[type=file]').setInputFiles({ name, mimeType, buffer })
@@ -330,6 +364,44 @@ const checkCovers = async () => {
   await thumbnail.getByText('Your image').waitFor()
   await thumbnail.getByText(/edges are cropped/).waitFor()
   await drawn(thumbnail)
+  // Transparent parts turn white, and any image ends up small enough.
+  const made = (source, format, ...rest) =>
+    execFileSync(
+      'ffmpeg',
+      ['-loglevel', 'error', '-f', 'lavfi', '-i', source, '-frames:v', '1'].concat(
+        ['-pix_fmt', format, ...rest, '-c:v', 'png', '-f', 'image2pipe', 'pipe:1'],
+      ),
+      { maxBuffer: 5e7 },
+    )
+  await own('clear.png', 'image/png', made('color=c=black@0:s=900x1600,format=rgba', 'rgba'))
+  await thumbnail.locator('img').waitFor()
+  await p.waitForFunction(() => {
+    const [, img] = document.querySelectorAll('.cover-field img')
+    if (img?.naturalWidth !== 900) return false
+    const c = document.createElement('canvas').getContext('2d')
+    c.drawImage(img, 0, 0)
+    return c.getImageData(5, 5, 1, 1).data[0] > 250
+  })
+  assert.equal(await thumbnail.getByText(/edges are cropped|look blurry/).count(), 0)
+  // Too large at the best quality, and at the next one.
+  const noise = made('color=c=gray:s=1920x1920', 'rgb24', '-vf', 'noise=alls=100')
+  assert.ok(noise.length > 8e6)
+  await own('noise.png', 'image/png', noise)
+  await p.waitForFunction(
+    () => document.querySelectorAll('.cover-field img')[1]?.naturalWidth === 1920,
+  )
+  const src = await thumbnail.locator('img').getAttribute('src')
+  const { type, size } = await p.evaluate(
+    async (src) => {
+      const { type, size } = await (await fetch(src)).blob()
+      return { type, size }
+    },
+    src,
+  )
+  assert.equal(type, 'image/jpeg')
+  assert.ok(size > 5e5 && size <= 2 * 1024 ** 2, 'Stored ' + size)
+  await own('wide.png', 'image/png', wide)
+  await thumbnail.getByText(/edges are cropped/).waitFor()
   await shot('fields')
   for (const width of [375, 320]) {
     await p.setViewportSize({ width, height: 800 })
@@ -353,10 +425,32 @@ const checkCovers = async () => {
   await p.getByText(/came from the old video/).waitFor({ timeout: 15000 })
   await cover.getByText('Instagram shows the first frame.').waitFor()
   await thumbnail.getByText('Your image').waitFor()
-  await replace('reel.mp4', file.buffer)
-  await p.getByText('reel.mp4').waitFor({ timeout: 15000 })
-  // A video this browser can't show still leaves the upload.
+  // Instagram's own export goes with its frames, on both platforms.
+  await p
+    .locator('.channel')
+    .first()
+    .locator('input[accept^=video]')
+    .setInputFiles({ name: 'export.mp4', mimeType: 'video/mp4', buffer })
+  await p.getByRole('button', { name: 'Remove export.mp4' }).waitFor({ timeout: 15000 })
   await cover.getByRole('button', { name: 'Choose frame' }).click()
+  await use.click()
+  await cover.getByText(/^Frame at/).waitFor()
+  await thumbnail.getByRole('button', { name: 'Use Instagram cover' }).click()
+  await thumbnail.getByText(/^Frame at/).waitFor()
+  await click('Remove export.mp4')
+  await p.getByText(/came from the old video/).waitFor()
+  await cover.getByText('Instagram shows the first frame.').waitFor()
+  await thumbnail.getByText('YouTube picks a frame.').waitFor()
+  await own('wide.png', 'image/png', wide)
+  await thumbnail.getByText('Your image').waitFor()
+  // A video this browser can't show still leaves the upload. When the file on
+  // this device is gone, the preview may notice first.
+  await cover.getByRole('button', { name: 'Choose frame' }).click()
+  await use.waitFor()
+  await p
+    .locator('.phone video')
+    .evaluate((v) => v.dispatchEvent(new Event('error')))
+  await p.locator('.phone video[src^="/api/media/"]').waitFor()
   const fails = () =>
     frames.locator('video').evaluate((v) => v.dispatchEvent(new Event('error')))
   await fails()
@@ -364,6 +458,8 @@ const checkCovers = async () => {
   await fails()
   await frames.getByText(/Upload an image instead/).waitFor()
   await click('Close')
+  await replace('reel.mp4', file.buffer)
+  await p.getByText('reel.mp4').waitFor({ timeout: 15000 })
   await click('Remove thumbnail')
   await thumbnail.getByText('YouTube picks a frame.').waitFor()
   assert.ok(await focused(thumbnail.getByRole('button', { name: 'Choose frame' })))
@@ -371,7 +467,7 @@ const checkCovers = async () => {
   await cover.getByRole('button', { name: 'Choose frame' }).click()
   await use.click()
   await cover.getByText(/^Frame at 0:00/).waitFor()
-  // The replaced video started to play, and stopped when the frames opened.
+  // The new video started to play, and stopped when the frames opened.
   await p.getByRole('button', { name: 'Play video' }).waitFor()
 }
 let file, look
@@ -741,6 +837,21 @@ try {
   assert.equal(await dialog.getByText(/^Thumbnail/).count(), 0)
   await click('Confirm')
   await p.getByText('Updated for 1 account.').waitFor()
+  // Text of its own that is brought back has no frame of a replaced video.
+  await texts.getByRole('button', { name: 'Choose frame' }).click()
+  await click('Use this frame')
+  await texts.getByText(/^Frame at/).waitFor()
+  await click('Use shared text for ' + second)
+  const swap = async (name, buffer) => {
+    await p
+      .locator('.composer aside input[type=file]')
+      .setInputFiles({ name, mimeType: 'video/mp4', buffer })
+    await p.locator('aside').getByText(name).waitFor({ timeout: 15000 })
+  }
+  await swap('export.mp4', buffer)
+  await click('Customize ' + second)
+  await texts.getByText('YouTube picks a frame.').waitFor()
+  await swap('reel.mp4', file.buffer)
   await include.uncheck()
   await p.getByText(/Not selected above, but still scheduled/).waitFor()
   await include.check()

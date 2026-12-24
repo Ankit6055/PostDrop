@@ -218,16 +218,17 @@ export function Publishing({
   }
   function confirm() {
     dialog.current?.close()
-    // The planned time stays until every scheduled account has moved to it.
-    const waiting = (r: Row) => r.job?.status === 'scheduled'
+    // The planned time stays while another account could still move to it,
+    // which takes the same as its Change time button.
     const unmoved =
       !!slot &&
-      time === local(slot) &&
-      review.rows.every(waiting) &&
+      (action === 'publish' || time === local(slot)) &&
       rows.some(
         (r) =>
-          waiting(r) &&
-          local(r.job!.due) !== time &&
+          r.job?.status === 'scheduled' &&
+          r.text &&
+          !r.reason &&
+          local(r.job.due) !== local(slot) &&
           !review.rows.some((x) => x.key === r.key),
       )
     submit(
@@ -252,7 +253,7 @@ export function Publishing({
       },
       {
         asSaved: action === 'cancel' || action === 'resume',
-        keepTime: action === 'schedule' ? unmoved : action !== 'publish',
+        keepTime: unmoved || !['publish', 'schedule'].includes(action),
       },
     )
   }
