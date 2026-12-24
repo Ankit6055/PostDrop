@@ -40,7 +40,12 @@
   transform: rotate(45deg);
 }
 .more-options summary small {
+  /* Fifty tags would push the field with the same tags away. */
+  display: -webkit-box;
   min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-weight: 420;
 }
 .more-options > div {

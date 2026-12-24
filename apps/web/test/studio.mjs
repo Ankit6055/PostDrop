@@ -400,6 +400,9 @@ const checkCovers = async () => {
   )
   assert.equal(type, 'image/jpeg')
   assert.ok(size > 5e5 && size <= 2 * 1024 ** 2, 'Stored ' + size)
+  // High enough, but too narrow for more than a small part of it.
+  await own('tall.png', 'image/png', made('color=c=gray:s=200x4000', 'rgb24'))
+  await thumbnail.getByText(/may look blurry/).waitFor()
   await own('wide.png', 'image/png', wide)
   await thumbnail.getByText(/edges are cropped/).waitFor()
   await shot('fields')

@@ -135,6 +135,18 @@ try {
   assert.equal(await focused(), 'Remove long trail')
   await short.getByLabel('Tags').fill('hiking,')
   await short.getByText('Tags: long trail, hiking').waitFor()
+  // A click lands, even if the tag that was being typed moves what it's on.
+  const long = 'the view over the whole valley from the highest hut at sunrise'
+  await short.getByLabel('Tags').fill(long)
+  const altered = short.getByLabel(/altered or made with AI/)
+  const place = async () => (await altered.boundingBox()).y
+  const before = await place()
+  await altered.click()
+  assert.ok(await altered.isChecked())
+  assert.notEqual(await place(), before)
+  await short.getByText('Labeled as altered or synthetic · Tags: ').waitFor()
+  await altered.click()
+  await button('Remove ' + long).click()
   await click('Save draft')
   await said('Draft saved.')
   await click('Dismiss message')
@@ -150,7 +162,10 @@ try {
   await dialog.getByText('With @second.creator').waitFor()
   await dialog.getByText('Labeled as made with AI').waitFor()
   await dialog.getByText('Tags: long trail, hiking').waitFor()
-  await click('Go back')
+  // It goes when the browser goes back, instead of blocking the page unseen.
+  await p.goBack()
+  await p.waitForFunction(() => !document.querySelector('dialog[open]'))
+  await visit('Create')
 
   // A free day in the calendar, filled with that draft.
   await visit('Calendar')
@@ -158,6 +173,18 @@ try {
   await reveal(add, 'Next week')
   await add.click()
   assert.equal(await dialog.locator('input').inputValue(), field(18))
+  // A double click opens it or closes it, and doesn't go on to what's below.
+  const { x, y } = await button('Go back').boundingBox()
+  await click('Go back')
+  const gone = () => p.locator('section > dialog').waitFor({ state: 'detached' })
+  await gone()
+  // As fast as a person, since closing takes a moment.
+  const slowly = { delay: 40 }
+  await p.mouse.dblclick(x + 9, y + 9, slowly)
+  await dialog.getByRole('heading', { name: 'Plan a post' }).waitFor()
+  await button('Go back').dblclick(slowly)
+  await gone()
+  await add.click()
   await dialog.locator('input').fill('2020-01-01T10:00')
   await dialog.getByText('Choose a future time.').waitFor()
   assert.equal(await button('My trail').isDisabled(), true)
@@ -475,9 +502,32 @@ try {
   await dialog.getByRole('button', { name: /^My trail/ }).click()
   await dialog.getByText('@sample.creator').waitFor()
   await click('Close')
-  await dialog.getByRole('button', { name: /^My trail/ }).waitFor()
+  const listed = dialog.getByRole('button', { name: /^My trail/ })
+  await listed.waitFor()
+  assert.match(await focused(), /^My trail/)
+  // Editing it asks about other unsaved work, in front of everything else.
+  const edit = async (answer) => {
+    await listed.click()
+    await click('Edit post')
+    await click(answer)
+    assert.equal(await dialog.count(), 0)
+  }
   await click('Close')
-  assert.equal(await dialog.count(), 0)
+  await visit('Create')
+  await click('New draft')
+  await p.locator('.prompt input[type=file]').setInputFiles({
+    name: 'other.mp4',
+    mimeType: 'video/mp4',
+    buffer: video,
+  })
+  await p.getByLabel('Caption').fill('Not saved yet')
+  await visit('Calendar')
+  await cell.click()
+  await edit('Keep editing')
+  await cell.click()
+  await edit('Discard changes')
+  await p.getByRole('heading', { name: 'Edit draft' }).waitFor()
+  await visit('Calendar')
   await p
     .getByRole('navigation', { name: 'Calendar and lists' })
     .getByRole('link', { name: /^Scheduled/ })

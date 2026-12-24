@@ -148,7 +148,7 @@ const worst = (): Data => {
       'Christopher Alexander Montgomery III: Alpine Journeys, Camping & Outdoor Cooking @christophermontgomeryalpinejo',
     ),
     account('youtube', 'UCaWQYlVnPzPyN4rJ0sKx9bB', '👩🏽‍💻 Priya '),
-    account('youtube', 'UCbWQYlVnPzPyN4rJ0sKx9bC', 'نور الهدى عبد الرحمن @noor', {
+    account('youtube', 'UCbWQYlVnPzPyN4rJ0sKx9bC', 'نور الهدى عبد الرحمن \u200e@noor', {
       problem: 'reconnect',
     }),
   ]
@@ -168,12 +168,39 @@ const worst = (): Data => {
     // One image that is gone, and one that doesn't fit.
     cover: { id: 'gone', frame: { video: 'video', at: 5999.9 } },
     thumbnail: { id: 'wide', frame: null },
+    // Every option, each as long as it can be.
+    reel: {
+      trial: '' as const,
+      feed: false,
+      collaborators: [
+        'aleksandra.wisniewska_kowalczy',
+        'northwind.outdoor.adventures_e',
+        'j',
+      ],
+      ai: true,
+    },
+    short: {
+      tags: [
+        'customer-feedback-from-enterprise-onboarding-and-everything-else-we-heard-this-quarter-in-the-alps',
+        'رحلة إلى الجبال',
+        '王秀英',
+        'x',
+        ...Array.from({ length: 14 }, (_, i) => 'sunrise hike ' + (i + 1)),
+      ],
+      ai: true,
+    },
   }
   const channels = [...ig, ...yt].map((a, i) => ({
     provider: a.provider,
     id: a.id,
     custom: i === 4 ? { ...text, title: '🦊' } : null,
   }))
+  const ready = draft({
+    ...text,
+    // YouTube takes no < or >, and counts bytes.
+    description: caption.replace(/<.?b>/g, ''),
+    channels: channels.map((c) => ({ ...c, custom: null })),
+  })
   const reason =
     'The outcome is unclear. Check the platform before you try again, so nothing is published twice.'
   const huge = (x: number | null) => x && x * 98765
@@ -203,7 +230,11 @@ const worst = (): Data => {
             link: 'https://example.com/' + i,
             image: i % 2 ? 'https://example.com/missing.jpg' : '',
             stats: Object.fromEntries(
-              Object.entries(p.stats).map(([k, v]) => [k, i ? huge(v) : null]),
+              Object.entries(p.stats).map(([k, v]) => [
+                k,
+                // A length or a share can't be that high.
+                !i ? null : ['watched', 'percent'].includes(k) ? v : huge(v),
+              ]),
             ),
           })),
         }
@@ -229,6 +260,10 @@ const worst = (): Data => {
         sources: answer.sources.map((s, i) => ({
           key: i ? s.key : 'SOMETHING_ENTIRELY_NEW_FROM_THE_PLATFORM',
           value: huge(s.value)!,
+        })),
+        countries: answer.countries.map((c, i) => ({
+          key: ['GS', 'ZZ', 'XK'][i] ?? c.key,
+          value: huge(c.value)!,
         })),
       }
     },
@@ -269,6 +304,8 @@ const worst = (): Data => {
         updated: now,
         draft: draft({ title: 'نور الهدى: رحلة إلى الجبال!' }),
       },
+      // Ready to go out, with everything filled in.
+      { id: 'post-6', name, updated: now, draft: ready },
     ],
     jobs: [
       job(ig[0], 'uploading', { title: name }),
@@ -294,6 +331,23 @@ const worst = (): Data => {
         due: now + 400 * day,
       }),
       job(ig[0], 'canceled', { post: 'gone', gone: 1, title: name }),
+      // One post for every account, each in another state.
+      ...[...ig, ...yt].map((a, i) =>
+        job(a, ['published', 'failed', 'attention', 'scheduled'][i % 4], {
+          post: 'everywhere',
+          title: a.provider === 'youtube' ? title : name,
+          due: at(2, 12),
+          outdated: true,
+          reason: i % 4 === 1 || i % 4 === 2 ? reason : '',
+          fix: i % 4 === 2 ? 'reconnect' : null,
+          link: i % 4 ? '' : 'https://example.com/shorts/1',
+        }),
+      ),
+      job(yt[2], 'scheduled', {
+        post: 'post-5',
+        title: 'نور الهدى: رحلة إلى الجبال!',
+        due: at(3, 18),
+      }),
       // A crowded day, with posts at the same minute and around midnight.
       ...[0, 0, 0, 5, 20, 40, 700, 720, 1438, 1439].map((minutes, i) =>
         job(i % 2 ? yt[0] : ig[0], i % 3 ? 'scheduled' : 'published', {
@@ -320,6 +374,35 @@ const make: Record<State, () => Data> = {
     data.user.name = 'J'
     data.user.email = 'a@b.test'
     data.accounts.accounts.pop()
+    // Every number is one too.
+    const single = (n: number | null) => n && 1
+    data.stats = (_, answer) =>
+      'posts' in answer
+        ? {
+            more: false,
+            posts: answer.posts.slice(0, 1).map((p) => ({
+              ...p,
+              stats: Object.fromEntries(
+                Object.entries(p.stats).map(([k, v]) => [k, single(v)]),
+              ),
+            })),
+          }
+        : {
+            ...answer,
+            followers: 1,
+            totals: Object.fromEntries(
+              Object.entries(answer.totals).map(([k, t]) => [
+                k,
+                { now: single(t.now), before: single(t.before) },
+              ]),
+            ),
+            daily: Object.fromEntries(
+              Object.entries(answer.daily).map(([k, list]) => [
+                k,
+                list.map(single),
+              ]),
+            ),
+          }
     return { ...data, posts: [data.posts[0]], jobs: [data.jobs[0]] }
   },
   many: () => {

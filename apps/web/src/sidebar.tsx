@@ -56,6 +56,8 @@ export function useView() {
     document.title = views[view] + ' • PostDrop'
     // Views stay mounted, so a hidden video would keep playing.
     document.querySelectorAll('video').forEach((v) => v.pause())
+    // Going back can hide one that is open, which would still block the page.
+    document.querySelectorAll('dialog').forEach((el) => el.close())
     toTop()
   }, [view])
   return view

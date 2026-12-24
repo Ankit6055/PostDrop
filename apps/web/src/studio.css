@@ -1113,6 +1113,9 @@ progress {
   opacity: 0;
   cursor: pointer;
 }
+.picker:has(:disabled) {
+  opacity: 0.5;
+}
 /* Large text on a phone needs two lines. */
 .studio .channel .picker {
   text-align: start;
@@ -1242,6 +1245,10 @@ progress {
   align-items: center;
   gap: 8px;
   margin-top: 6px;
+}
+/* Each on a line of its own. */
+.review .option {
+  display: block;
 }
 .cover-note img {
   width: 27px;
@@ -1542,7 +1549,7 @@ progress {
     position: absolute;
     top: 0;
     right: 1px;
-    font-size: 0.625rem;
+    font-size: min(0.625rem, 12px);
   }
   .sidebar.narrow .badge.alert {
     min-width: 14px;
@@ -1577,7 +1584,7 @@ progress {
     position: absolute;
     top: 0;
     right: 1px;
-    font-size: 0.625rem;
+    font-size: min(0.625rem, 12px);
   }
   .sidebar .badge.alert {
     min-width: 14px;

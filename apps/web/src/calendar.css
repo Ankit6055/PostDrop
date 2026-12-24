@@ -143,7 +143,9 @@
 .week-head > div {
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 0 6px;
   min-width: 0;
   min-height: 42px;
   padding: 0 4px 0 10px;
@@ -167,6 +169,11 @@
   margin-left: auto;
   border-radius: 7px;
   color: var(--muted);
+}
+/* Narrow days leave it no more than its icon. */
+.studio .week-head .menu {
+  flex: 1 1 16px;
+  max-width: 26px;
 }
 /* Three rem an hour, so that larger text gets more room. */
 .week-body {
@@ -259,11 +266,14 @@
     display: none;
   }
 }
-/* AM or PM moves to a line of its own. */
+/* AM or PM moves to a line of its own, the one that the name had. */
 @container (max-width: 5.25rem) {
   .chip > span {
     flex-wrap: wrap;
     gap: 0 4px;
+  }
+  .event .chip:has(em) > b {
+    display: none;
   }
 }
 /* Too narrow for a word, so the time stands above its state. */
@@ -555,6 +565,14 @@ div.cell {
   }
   .segments button {
     min-height: 38px;
+  }
+  /* The state goes below, so that names keep the width. */
+  .outcome {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .outcome .status {
+    grid-column: 2;
+    justify-self: start;
   }
   .agenda > div {
     display: grid;

@@ -133,6 +133,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     load().catch((e) => warn(e.message))
     if (restored) say('Your unsaved changes are back.')
   }, [])
+  // The dialog that was last clicked in, if any.
+  const layer = useRef<Element | null>(null)
   // Locking the composer takes the focus from the button that was pressed.
   const pressed = useRef<Element | null>(null)
   useEffect(() => {
@@ -393,7 +395,19 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     },
   }
   return (
-    <div className="studio">
+    <div
+      className="studio"
+      onClickCapture={(e) => {
+        // The rest of a double click that opened or closed a dialog isn't meant
+        // for whatever is under the pointer now.
+        const here = (e.target as Element).closest('dialog')
+        if (e.detail < 2 || here === layer.current) layer.current = here
+        else {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+      }}
+    >
       <Sidebar view={view} badges={badges}>
         <Profile
           user={user}

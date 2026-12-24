@@ -232,7 +232,7 @@ against a mocked YouTube. Apply migration 0007 before deploying this code.
 #### Worst-case data
 `pnpm dev`, then `/?data=worst`, fills the studio with long names, missing
 fields and every status, with a switch for the other sets. It needs no backend and is left
-out of builds. `pnpm test:worst` opens every screen with it and is part of `check.sh`.
+out of builds. `pnpm test:worst` opens every screen and dialog with it and is part of `check.sh`.
 
 #### Several accounts per platform
 A creator can connect any number of Instagram accounts and YouTube channels. A

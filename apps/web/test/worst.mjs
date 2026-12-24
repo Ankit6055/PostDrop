@@ -20,6 +20,21 @@ const views = [
   ['create', 'calendar', 'month', 'scheduled', 'drafts'],
   ['history', 'analytics', 'statistics', 'connections', 'account'],
 ]
+// With data, these are screens of their own.
+const more = ['channel', 'table', 'plan', 'post', 'day', 'confirm']
+const dialogs = ['plan', 'post', 'day', 'confirm']
+// Where to begin for the ones that have no address.
+const on = {
+  create: 'drafts',
+  month: 'calendar',
+  plan: 'calendar',
+  post: 'calendar',
+  day: 'calendar',
+  statistics: 'analytics',
+  channel: 'analytics',
+  table: 'analytics',
+  confirm: 'drafts',
+}
 async function sweep(views, state, large = false) {
   // Times with AM and PM take more room, and those without have more zeros.
   const p = await b.newPage({ locale: state === 'demo' ? 'en-GB' : 'en-US' })
@@ -34,24 +49,52 @@ async function sweep(views, state, large = false) {
   )
   const open = (view) =>
     p.goto(`http://localhost:5199/?data=${state}#${view}`)
+  const press = (name) =>
+    p.getByRole('button', { name, exact: true }).first().click()
   for (const view of views) {
-    // A calendar month and one account's statistics are screens of their own.
-    await open({ month: 'calendar', statistics: 'analytics' }[view] ?? view)
+    // The list of a day is for phones.
+    await p.setViewportSize({ width: view === 'day' ? 375 : 1280, height: 900 })
+    // Only a new page closes the last dialog.
+    if (dialogs.includes(view)) await p.goto('about:blank')
+    // Without drafts, there's nothing to open but the upload.
+    await open(state === 'empty' && view === 'create' ? view : (on[view] ?? view))
     await p.locator('.studio').waitFor()
-    if (view === 'month')
-      await p.getByRole('button', { name: 'Month', exact: true }).click()
+    if (view === 'month' || view === 'day') await press('Month')
+    if (view === 'day') await press(/\d posts?$/)
+    if (view === 'plan') {
+      await press('Next week')
+      await press(/^Add a post on /)
+    }
+    if (view === 'post') {
+      // The one that goes to the most accounts, in this week or the next.
+      const most = /, (6|2) accounts$/
+      await p.locator('.chip, .nothing').first().waitFor()
+      if (!(await p.getByRole('button', { name: most }).count()))
+        await press('Next week')
+      await press(most)
+    }
     // Numbers arrive a moment after the page does.
     if (view === 'analytics' && !['empty', 'one'].includes(state))
       await p.locator('.channel-row dl').first().waitFor()
-    if (view === 'statistics' && state !== 'empty') {
+    if (on[view] === 'analytics' && state !== 'empty') {
+      const group = view === 'statistics' ? 'Instagram' : 'YouTube'
       if (state !== 'one')
-        await p.getByLabel('Account', { exact: true }).selectOption({ index: 1 })
-      await p.locator('.chart svg').waitFor()
+        await p
+          .getByLabel('Account', { exact: true })
+          .selectOption(
+            await p
+              .locator(`optgroup[label="${group}"] option`)
+              .first()
+              .getAttribute('value'),
+          )
       await p.locator('.about').first().waitFor()
+      if (view === 'table') await press('Table')
+      else await p.locator('.chart svg').waitFor()
     }
-    if (view === 'create' && state !== 'empty') {
-      await open('drafts')
-      await p.locator('.row').first().click()
+    if (on[view] === 'drafts' && state !== 'empty') {
+      const rows = p.locator('.row')
+      // The last one is ready to go out.
+      await (view === 'confirm' ? rows.last() : rows.first()).click()
       await p.locator('.publishing').waitFor()
       // Their covers bring every note a cover can have.
       if (state === 'worst') {
@@ -59,6 +102,8 @@ async function sweep(views, state, large = false) {
         await p.getByText(/may look blurry/).first().waitFor()
       }
     }
+    if (view === 'confirm') await press('Simulate now')
+    if (dialogs.includes(view)) await p.getByRole('dialog').waitFor()
     if (large)
       await p.evaluate(() => (document.documentElement.style.fontSize = '32px'))
     // Doubled text on the narrowest phones isn't a real combination.
@@ -78,9 +123,11 @@ async function sweep(views, state, large = false) {
           if (!el.checkVisibility() || el.closest('svg, .screen')) continue
           // Doubled text makes the table of posts scroll by itself.
           if (large && el.closest('.posts table')) continue
+          // The table of days always does, as far as it needs to.
+          const scrolls = el.closest('.days') && !el.matches('.days')
           const name = `<${el.localName} class="${el.className}"> ${el.textContent.slice(0, 30)}`
           const box = el.getBoundingClientRect()
-          if (box.right > innerWidth + 1 || box.left < -1)
+          if (!scrolls && (box.right > innerWidth + 1 || box.left < -1))
             found.add('off screen: ' + name)
           if (el.matches('.avatar') && Math.abs(box.width - box.height) > 1)
             found.add('squashed: ' + name)
@@ -90,6 +137,9 @@ async function sweep(views, state, large = false) {
           const tight = '.times td, .event .chip > span, .chip.more'
           const week = el.closest('.hours')?.getBoundingClientRect()
           if (week && box.left < week.left) found.add('cut off: ' + name)
+          const chip = el.matches('.event b') && el.parentElement
+          if (chip && box.bottom > chip.getBoundingClientRect().bottom)
+            found.add('cut in half: ' + name)
           if (!large && el.matches(tight) && el.textContent) {
             const range = document.createRange()
             range.selectNodeContents(el)
@@ -97,10 +147,37 @@ async function sweep(views, state, large = false) {
             if (inner.right > box.right + 1 || inner.left < box.left - 1)
               found.add('cut off: ' + name)
           }
+          // Nothing sticks out of its own card or dialog either, unless it is
+          // in something that scrolls.
+          const card = el.closest('.card, .panel, dialog')
+          let up = el.parentElement
+          while (card && card !== up && card.contains(up)) {
+            if (getComputedStyle(up).overflowX !== 'visible') break
+            up = up.parentElement
+          }
+          if (up === card && box.right > card.getBoundingClientRect().right + 1)
+            found.add('sticks out: ' + name)
+          const lines = document.createRange()
+          lines.selectNodeContents(el)
+          if (el.matches('.days td') && lines.getClientRects().length > 1)
+            found.add('on two lines: ' + name)
+          if (
+            el.matches('.post-cards dt, .secondary, .primary') &&
+            el.scrollWidth > el.clientWidth
+          )
+            found.add('cut short: ' + name)
+          if (el.matches('.option')) {
+            const before = el.previousElementSibling?.getBoundingClientRect()
+            if (before && box.top < before.bottom - 1)
+              found.add('no line of its own: ' + name)
+          }
           const text = el.children.length ? '' : el.textContent.trim()
           if (text.length > 5 && box.width < 40 && box.height > 60)
             found.add('one letter per line: ' + name)
         }
+        const text = document.querySelector('.view').innerText
+        for (const x of text.match(/(?<![\d.,])\b1 (people|[a-z]{3,}s)\b/g) ?? [])
+          found.add('more than one: ' + x)
         return [...found]
       }, large)
       for (const x of found)
@@ -142,6 +219,9 @@ try {
       ...['demo', 'worst', 'empty', 'one'].map((state) => sweep(list, state)),
       sweep(list, 'worst', true),
     ]),
+    sweep(more, 'demo'),
+    sweep(more, 'worst'),
+    sweep(more, 'worst', true),
   ])
   assert.deepEqual(problems, [])
   console.log('Worst-case data fits on every screen')

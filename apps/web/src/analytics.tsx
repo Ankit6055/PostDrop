@@ -67,10 +67,13 @@ const labelOf = (key: string, a: Account) =>
   key === 'gained' && a.provider === 'youtube'
     ? 'New subscribers'
     : metrics[key].label
-const unitOf = (key: string, a: Account) =>
-  key === 'gained' && a.provider === 'youtube'
-    ? 'new subscribers'
-    : metrics[key].unit
+const unitOf = (key: string, a: Account, n: number) => {
+  const unit =
+    key === 'gained' && a.provider === 'youtube'
+      ? 'new subscribers'
+      : metrics[key].unit
+  return n === 1 ? unit.replace('people', 'person').replace(/s$/, '') : unit
+}
 
 const compact = new Intl.NumberFormat(undefined, {
   notation: 'compact',
@@ -346,7 +349,9 @@ function Row({
   )
 }
 function followersOf(data: Overview, a: Account) {
-  const people = a.provider === 'youtube' ? 'subscribers' : 'followers'
+  const people =
+    (a.provider === 'youtube' ? 'subscriber' : 'follower') +
+    (data.followers === 1 ? '' : 's')
   return data.followers === null
     ? `Hidden ${people}`
     : `${amount(data.followers, undefined, data.followers < 100000)} ${people}`
@@ -793,7 +798,7 @@ function Daily({
   const show = (n: number | null, key = metric) => {
     const { kind } = metrics[key]
     return (
-      amount(n, kind, true) + (kind || n === null ? '' : ' ' + unitOf(key, a))
+      amount(n, kind, true) + (kind || n === null ? '' : ' ' + unitOf(key, a, n))
     )
   }
   const empty = !values.some((v) => v !== null)
