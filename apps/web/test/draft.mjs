@@ -11,11 +11,15 @@ test('text of its own never borrows the shared image or options', () => {
     ...empty,
     caption: 'Shared',
     cover: cover('x'),
+    thumbnail: cover('x'),
     reel: { trial: 'auto' },
   }
   assert.equal(textFor(d, null), d)
   const own = textFor(d, { caption: 'Own' })
-  assert.deepEqual([own.caption, own.cover, own.reel], ['Own', undefined, undefined])
+  assert.deepEqual(
+    [own.caption, own.cover, own.thumbnail, own.reel],
+    ['Own', undefined, undefined, undefined],
+  )
   assert.equal(textFor(d, { cover: cover('y') }).cover.id, 'y')
 })
 test('frames go with their video, wherever they are, and images stay', () => {

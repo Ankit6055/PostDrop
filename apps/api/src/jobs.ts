@@ -16,10 +16,12 @@ import { check, input, lostAccess, report } from './shared'
 import { crowded, reelDefaults, shortDefaults, tagLength } from './text'
 import {
   advance,
+  conclude,
   halted,
   revoked,
   type Checkpoint,
   type Job,
+  type Outcome,
 } from './providers'
 
 type Env = CloudflareBindings
@@ -110,7 +112,7 @@ export async function tick(e: Env, id: string, version: number) {
     check(r.meta.changes, 'Job changed', 409)
     previous = JSON.stringify(cp)
   }
-  let result
+  let result: Outcome
   try {
     const acct = await connection(e, j.owner, j.provider, j.external)
     if (j.mode === 'demo') {
@@ -137,7 +139,7 @@ export async function tick(e: Env, id: string, version: number) {
     if (lostAccess(error)) result = revoked
     else {
       report('publish', error, { job: id, tries: j.tries })
-      result = { status: j.status }
+      result = { status: j.status as Outcome['status'] }
     }
   }
   // Only steps that got nowhere count, however large the video is.
@@ -151,6 +153,7 @@ export async function tick(e: Env, id: string, version: number) {
       .bind(j.owner, j.provider, j.external, j.mode, j.started)
       .run()
   }
+  result = conclude(cp, result)
   await e.DB.batch([
     e.DB.prepare(
       'UPDATE publish_jobs SET status=?,reason=?,fix=?,link=?,remote=coalesce(?,remote),tries=?,updated=? WHERE id=? AND version=? AND status=?',

@@ -24,6 +24,8 @@ async function sweep(views, state, large = false) {
   // Times with AM and PM take more room, and those without have more zeros.
   const p = await b.newPage({ locale: state === 'demo' ? 'en-GB' : 'en-US' })
   p.setDefaultTimeout(6000)
+  // Loading is only slow on a busy computer, and not what this looks at.
+  p.setDefaultNavigationTimeout(30000)
   p.on('pageerror', (e) => problems.push(`${state}: ${e.message}`))
   // The made-up video doesn't exist, and there's no API to ask.
   await p.route('**/api/media/**', (route) => route.fulfill({ status: 404 }))
@@ -128,6 +130,11 @@ async function outside(path) {
   await p.close()
 }
 try {
+  // The first page makes the server prepare every file, which the others share.
+  const first = await b.newPage()
+  await first.goto('http://localhost:5199/?data=demo')
+  await first.locator('.studio').waitFor()
+  await first.close()
   await Promise.all([
     outside('/'),
     outside('/sign-in'),

@@ -301,6 +301,73 @@ test('a job that gets nowhere can be retried or resumed, never both', async (t) 
     assert.equal((await w.patch(fix ?? 'retry')).status, 200)
   }
 })
+test('a video that is out never looks failed for its thumbnail', async (t) => {
+  const quota = { errors: [{ reason: 'quotaExceeded' }] }
+  let state, poll, set
+  const cases = {
+    'the quota runs out': () => (poll = () => refuse(403, quota)),
+    'an outage at the very end': (w) => {
+      w.db.exec('UPDATE publish_jobs SET tries=475')
+      state = 'succeeded'
+      set = () => refuse(503)
+    },
+    'the account is disconnected': (w) =>
+      w.db.exec('DELETE FROM connected_accounts'),
+    'publishing is switched off': (w) => (w.env.ALLOW_PUBLISH = 'false'),
+    'storage is down': (w) => {
+      state = 'succeeded'
+      w.env.MEDIA.get = async () => {
+        throw Error('R2 down')
+      }
+    },
+    'access is revoked': () => {
+      state = 'succeeded'
+      set = () => refuse(401)
+    },
+  }
+  for (const [name, happen] of Object.entries(cases)) {
+    const w = await world(t, 'youtube')
+    state = 'processing'
+    poll = () =>
+      Response.json({
+        items: [
+          {
+            status: { uploadStatus: 'processed' },
+            processingDetails: { processingStatus: state },
+          },
+        ],
+      })
+    set = () => Response.json({})
+    w.on((u) => (u.pathname.endsWith('/thumbnails/set') ? set() : poll()))
+    w.add({ checkpoint: { video: 'v' } })
+    const thumbnail = { id: 'still', frame: null }
+    w.db
+      .prepare('UPDATE publish_jobs SET metadata=?,started=?')
+      .run(JSON.stringify({ ...text, thumbnail }), Date.now())
+    await w.tick()
+    assert.equal(w.job().status, 'processing', name)
+    happen(w)
+    let steps = 0
+    while (w.job().status === 'processing' && steps < 500) {
+      await w.tick()
+      steps++
+    }
+    const { status, link, reason, fix } = w.job()
+    assert.deepEqual([status, fix], ['published', null], name)
+    assert.match(link, /watch\?v=v$/, name)
+    assert.match(reason, /thumbnail couldn’t be added/, name)
+    // Images that can't be read or sent are given up on after some tries.
+    if (state === 'succeeded') assert.ok(steps < 80, name)
+    // Waiting doesn't use up the quota that every creator shares.
+    assert.ok(w.calls.length <= 2 + steps / 6 + 1, name)
+    // Its account is still told to reconnect.
+    if (name === 'access is revoked')
+      assert.equal(
+        w.db.prepare('SELECT problem FROM connected_accounts').get().problem,
+        'reconnect',
+      )
+  }
+})
 test('switching publishing off leaves unsent posts retryable', async (t) => {
   const w = await world(t, 'youtube')
   w.env.ALLOW_PUBLISH = 'false'

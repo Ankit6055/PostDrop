@@ -156,6 +156,12 @@ test('a draft takes only its owner’s stored images, and only as covers', async
   // Also for a platform that isn't ticked, whose card is closed.
   const hidden = await w.save({ youtube: false, thumbnail: image(theirs) })
   assert.match(hidden.body.error, /YouTube thumbnail .* Choose it again/)
+  const { title, description, privacy, audience } = base
+  const custom = { title, description, privacy, audience, thumbnail: image(theirs) }
+  const nested = await w.save({
+    channels: [{ provider: 'youtube', id: account, custom }],
+  })
+  assert.match(nested.body.error, /YouTube thumbnail .* Choose it again/)
   assert.equal((await w.save({ original: mine })).status, 400)
   assert.equal((await w.save({ alternate: mine })).status, 400)
   const d = {
@@ -167,6 +173,83 @@ test('a draft takes only its owner’s stored images, and only as covers', async
   assert.deepEqual(body.draft.cover, d.cover)
   // Drafts from before covers existed still save.
   assert.equal((await w.save({}, crypto.randomUUID())).status, 200)
+  // Someone else naming it doesn't keep it either.
+  assert.equal((await w.save({ thumbnail: image(mine) })).status, 200)
+  w.db.exec("UPDATE posts SET owner='v'")
+  w.age()
+  await cleanup(w.env)
+  assert.equal(w.status(mine), 'removed')
+})
+test('an image that cleanup takes during a save is refused', async () => {
+  const w = world()
+  const { id } = await w.add(jpeg())
+  const { prepare } = w.env.DB
+  w.env.DB.prepare = (sql) => {
+    if (/INSERT INTO posts/.test(sql))
+      w.db.exec("UPDATE media_assets SET status='removing' WHERE id!='" + video + "'")
+    return prepare(sql)
+  }
+  assert.notEqual((await w.save({ cover: image(id) })).status, 200)
+  assert.equal(w.db.prepare('SELECT count(*) n FROM posts').get().n, 0)
+})
+test('only an unfinished post keeps an image that its draft gave up', async () => {
+  for (const [status, gone, kept] of [
+    ['scheduled', false, 'ready'],
+    ['uploading', false, 'ready'],
+    ['processing', false, 'ready'],
+    ['attention', false, 'ready'],
+    ['failed', false, 'ready'],
+    ['published', false, 'removed'],
+    ['canceled', false, 'removed'],
+    ['failed', true, 'removed'],
+  ]) {
+    const w = world()
+    const { id } = await w.add(jpeg())
+    await w.save({})
+    w.db
+      .prepare(
+        `INSERT INTO publish_jobs(id,owner,updated,post,asset,provider,mode,external,label,metadata,status,due)
+ VALUES('j','u',0,?,?,'instagram','demo','E','L',?,?,0)`,
+      )
+      .run(post, video, JSON.stringify({ ...base, cover: image(id) }), status)
+    if (gone) w.db.exec("UPDATE posts SET deleted=1,draft='{}'")
+    w.age()
+    await cleanup(w.env)
+    assert.equal(w.status(id), kept, status)
+  }
+})
+test('images in use are looked for once a day, and unused ones all go', async () => {
+  const w = world()
+  const { id } = await w.add(jpeg())
+  await w.save({ cover: image(id) })
+  const add = w.db.prepare(
+    "INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status) VALUES(?,'u',1,'c',1,'','image:x','ready')",
+  )
+  for (let i = 0; i < 12; i++) add.run('unused' + i)
+  w.age()
+  const updated = () =>
+    w.db.prepare('SELECT updated FROM media_assets WHERE id=?').get(id).updated
+  const left = () =>
+    w.db
+      .prepare(
+        "SELECT count(*) n FROM media_assets WHERE id LIKE 'unused%' AND status='ready'",
+      )
+      .get().n
+  await cleanup(w.env)
+  // A full round leaves some for the next one, without another day's wait.
+  assert.deepEqual([left(), updated()], [2, 0])
+  await cleanup(w.env)
+  assert.equal(left(), 0)
+  assert.ok(Date.now() - updated() < 60000)
+  assert.equal(w.status(id), 'ready')
+  await w.save({ cover: null })
+  w.age()
+  await cleanup(w.env)
+  assert.equal(w.status(id), 'removed')
+  // The same picture again is a new image.
+  const again = await w.add(jpeg())
+  assert.notEqual(again.id, id)
+  assert.equal(w.status(again.id), 'ready')
 })
 test('cleanup keeps covers in use, wherever they’re used', async () => {
   const w = world()
@@ -315,6 +398,16 @@ test('a cover removed after it was chosen stops the post before it starts', asyn
   assert.equal(r.status, 400)
   assert.match(r.body.error, /Choose it again/)
 })
+test('nothing stays behind when the account is deleted during an upload', async () => {
+  const w = world()
+  const { put } = w.env.MEDIA
+  w.env.MEDIA.put = async (id, bytes) => {
+    await removeUser(w.env, 'u')
+    return put(id, bytes)
+  }
+  assert.equal((await w.add(jpeg())).status, 409)
+  assert.equal(w.objects.size, 0)
+})
 test('account deletion clears images, even unfinished ones', async () => {
   const w = world()
   const { id } = await w.add(jpeg())
@@ -328,7 +421,12 @@ const live = {
   R2_ACCOUNT_ID: 'x',
   R2_ACCESS_KEY_ID: 'x',
   R2_SECRET_ACCESS_KEY: 'x',
-  MEDIA: { get: async () => ({ arrayBuffer: async () => new ArrayBuffer(4) }) },
+  MEDIA: {
+    get: async (id) => {
+      assert.equal(id, 'still')
+      return { arrayBuffer: async () => new ArrayBuffer(4) }
+    },
+  },
 }
 test('Instagram gets a private link to the cover, only when there is one', async (t) => {
   const sent = []
@@ -383,9 +481,12 @@ test('YouTube gets the thumbnail once processing is over, and the post never fai
           id: 'j',
           tries,
           provider: 'youtube',
-          metadata: JSON.stringify({ thumbnail: image('still') }),
+          metadata: JSON.stringify({
+            cover: image('other'),
+            thumbnail: image('still'),
+          }),
         },
-        { size: 4 },
+        { id: 'clip', size: 4 },
         'token',
         cp,
         async () => {},
@@ -399,23 +500,23 @@ test('YouTube gets the thumbnail once processing is over, and the post never fai
   assert.equal((await run()).status, 'processing')
   assert.equal(sets, 0)
   // The video is out, so this doesn't wait until the post is given up on.
-  assert.equal((await run(400)).status, 'published')
+  assert.equal((await run(402)).status, 'published')
   assert.equal(sets, 1)
   run = start()
   state = 'succeeded'
   const done = await run()
   assert.deepEqual([done.status, done.reason, sets], ['published', undefined, 1])
   // This channel may not use thumbnails. Its account is still connected.
-  for (const no of [
-    refuse(403, 'forbidden'),
-    refuse(403, 'quotaExceeded'),
-    refuse(400, 'invalidImage'),
+  for (const [no, why] of [
+    [refuse(403, 'forbidden'), /refused .* may not be able/],
+    [refuse(400, 'invalidImage'), /refused/],
+    [refuse(403, 'quotaExceeded'), /couldn’t be added/],
   ]) {
     run = start()
     answer = no
     const o = await run()
     assert.equal(o.status, 'published')
-    assert.match(o.reason, /without your thumbnail/)
+    assert.match(o.reason, why)
     assert.ok(o.link)
   }
   run = start()
