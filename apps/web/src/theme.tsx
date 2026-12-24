@@ -1,8 +1,19 @@
 import { Moon, Sun } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
 
+export type Theme = 'light' | 'dark' | 'system'
 const root = document.documentElement
 const isDark = () => root.dataset.theme === 'dark'
+const device = matchMedia('(prefers-color-scheme: dark)')
+// index.html reads the same choice before the first paint.
+const read = (value: string | null): Theme =>
+  value === 'light' || value === 'system' ? value : 'dark'
+let choice: Theme = 'dark'
+try {
+  choice = read(localStorage.getItem('postdrop-theme'))
+} catch {
+  // Dark is the default when storage is blocked.
+}
 const changes = new EventTarget()
 
 function subscribe(listener: () => void) {
@@ -10,17 +21,22 @@ function subscribe(listener: () => void) {
   return () => changes.removeEventListener('change', listener)
 }
 
-function apply(theme: string) {
-  root.dataset.theme = theme
+function apply(theme: Theme) {
+  choice = theme
+  root.dataset.theme =
+    theme === 'system' ? (device.matches ? 'dark' : 'light') : theme
   changes.dispatchEvent(new Event('change'))
 }
 
 window.addEventListener('storage', ({ key, newValue }) => {
   if (key === 'postdrop-theme' || key === null)
-    apply(newValue === 'light' ? 'light' : 'dark')
+    apply(read(newValue))
+})
+device.addEventListener('change', () => {
+  if (choice === 'system') apply(choice)
 })
 
-export function setTheme(theme: 'light' | 'dark') {
+export function setTheme(theme: Theme) {
   apply(theme)
   try {
     localStorage.setItem('postdrop-theme', theme)
@@ -30,7 +46,8 @@ export function setTheme(theme: 'light' | 'dark') {
 }
 
 export const toggleTheme = () => setTheme(isDark() ? 'light' : 'dark')
-export const useDark = () => useSyncExternalStore(subscribe, isDark)
+const useDark = () => useSyncExternalStore(subscribe, isDark)
+export const useTheme = () => useSyncExternalStore(subscribe, () => choice)
 
 export function ThemeButton() {
   const dark = useDark()

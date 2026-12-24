@@ -177,6 +177,17 @@ const checkProfile = async () => {
     )
     assert.equal(await overflow(), 0)
     await shot(width)
+    // The themes open beside the menu, or over it on a phone.
+    await click('Theme')
+    const themes = await p.locator('.theme-menu').boundingBox()
+    assert.ok(themes.x >= 0 && themes.x + themes.width <= width)
+    assert.ok(themes.y >= 0 && themes.y + themes.height <= 800)
+    assert.equal(themes.x >= box.x + box.width - 6, width > 740)
+    await shot('themes-' + width)
+    // Escape closes them first, then the menu.
+    await p.keyboard.press('Escape')
+    await p.locator('.theme-menu').waitFor({ state: 'hidden' })
+    assert.ok(await menu.isVisible())
     await p.keyboard.press('Escape')
     await menu.waitFor({ state: 'hidden' })
   }
@@ -189,6 +200,22 @@ const checkProfile = async () => {
     Promise.all(document.getAnimations().map((a) => a.finished)),
   )
   await shot('light')
+  // System follows the device, also while the page is open and after a reload.
+  await click('System')
+  await p.emulateMedia({ colorScheme: 'dark' })
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+  await p.emulateMedia({ colorScheme: 'light' })
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'light')
+  await p.reload()
+  assert.equal(await scheme(), 'light')
+  await profile().click()
+  await click('Theme')
+  assert.equal(
+    await p
+      .getByRole('button', { name: 'System', exact: true })
+      .getAttribute('aria-pressed'),
+    'true',
+  )
   await click('Dark')
   assert.equal(await scheme(), 'dark')
   assert.equal(await menu.getByText(/@example.org/).count(), 1)
@@ -591,6 +618,38 @@ try {
   await checkGutters()
   await click('Collapse sidebar')
   await checkGutters()
+  // Collapsed, the screens sit in the middle and the rest at the bottom.
+  for (const height of [930, 480]) {
+    await resize({ width: 1200, height })
+    const { icons, room, foot, cut } = await p.evaluate(() => {
+      const box = (el) => el.getBoundingClientRect()
+      const side = document.querySelector('.sidebar')
+      const links = [...side.querySelectorAll('nav a')].map(box)
+      return {
+        icons: links.map((x) => [x.width, x.height, x.top]),
+        room: [links[0].top - box(side.querySelector('.side-top')).bottom,
+          links.at(-1).top - links.at(-2).bottom],
+        foot: innerHeight - box(side.querySelector('.profile')).bottom,
+        cut: side.scrollHeight - side.clientHeight,
+      }
+    })
+    for (const [width, size] of icons) assert.ok(width >= 40 && size >= 40)
+    if (height === 930) {
+      assert.ok(icons[1][2] - icons[0][2] >= icons[0][1] + 6)
+      assert.ok(Math.abs(room[0] - room[1]) <= 8, room.join())
+    }
+    assert.ok(foot >= 0 && cut === 0, 'Avatar is cut off at ' + height)
+  }
+  await resize({ width: 1200, height: 930 })
+  // The name of an icon shows beside it, for a mouse and for the keyboard.
+  const drafts = p.locator('.sidebar nav a[href="#drafts"]')
+  await drafts.hover()
+  await drafts.getByText('Drafts').waitFor()
+  // The button that expands moves, and stays in focus.
+  await p.getByRole('button', { name: 'Expand sidebar' }).press('Enter')
+  const collapse = p.getByRole('button', { name: 'Collapse sidebar' })
+  assert.ok(await collapse.evaluate((el) => el === document.activeElement))
+  await collapse.press('Enter')
   await p.reload()
   await click('Expand sidebar')
   await p.getByRole('button', { name: 'Collapse sidebar' }).waitFor()

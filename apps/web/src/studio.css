@@ -203,46 +203,59 @@
 }
 
 /* Sidebar */
+/* Its icons share one column with the logo and the photo, and stay in it when
+   the sidebar collapses. The screens come first, the rest is at the bottom. */
 .sidebar {
   flex: none;
   width: 236px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
+  gap: 4px;
+  padding: 8px 12px 10px;
 }
 .side-top {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-left: 8px;
+  /* As high as the header beside it. */
+  height: 52px;
+  padding: 0 4px 0 11px;
 }
 .studio .brand {
   font-family: 'DM Sans Variable', sans-serif;
-  font-size: 1.1rem;
-  gap: 7px;
+  font-size: 1.1875rem;
+  gap: 6px;
 }
 .sidebar nav {
-  display: grid;
-  gap: 1px;
-}
-.sidebar nav small {
-  padding: 18px 10px 6px;
-  font-size: 0.75rem;
-  font-weight: 520;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
 }
 .sidebar nav a {
   position: relative;
   justify-content: flex-start;
-  gap: 10px;
-  min-height: 32px;
-  padding: 0 10px;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
   border-radius: var(--radius);
-  font-size: 0.8125rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
   font-weight: 510;
 }
-.sidebar nav a {
+.sidebar nav a:last-child {
+  margin-top: auto;
+}
+.sidebar :is(nav, .collapse) .lucide {
+  width: 20px;
+  height: 20px;
+}
+.sidebar .collapse {
+  width: 36px;
+  height: 36px;
   color: var(--muted);
 }
 .sidebar nav a:hover {
@@ -250,7 +263,10 @@
 }
 .sidebar nav a[aria-current] {
   color: var(--ink);
-  background: var(--soft);
+  background: var(--control);
+  box-shadow:
+    var(--lift),
+    inset 0 0 0 1px var(--line);
 }
 .sidebar i {
   font-style: normal;
@@ -271,14 +287,97 @@
   background: #c22b1f;
   color: #fff;
 }
-/* Profile */
-.side-foot {
+/* Collapsed, the sidebar is a rail of icons: the screens in the middle, and
+   what's needed less often at the bottom. */
+.narrow {
+  width: 68px;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0 14px;
+}
+.narrow .side-top {
+  padding: 0;
+}
+.narrow .brand span,
+.narrow .profile :is(.person, .lucide) {
+  display: none;
+}
+.narrow nav {
+  gap: 6px;
+  padding: 0;
+}
+.narrow nav a:first-child {
   margin-top: auto;
 }
+.studio .narrow :is(nav a, .collapse, .profile) {
+  flex: none;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 12px;
+}
+/* A count would cover its icon, so it's with the name instead. */
+.narrow .badge:not(.alert) {
+  display: none;
+}
+.narrow .badge.alert {
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 16px;
+  box-shadow: 0 0 0 2px var(--paper);
+}
+/* Names appear beside the icons. Fixed, so the rail can't cut them off. */
+.narrow :is(nav a, .collapse) span {
+  display: none;
+  position: fixed;
+  left: 72px;
+  z-index: 5;
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--control);
+  box-shadow: var(--shadow);
+  font-size: 0.8125rem;
+  font-weight: 510;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.narrow span[data-note]::after {
+  content: attr(data-note);
+  margin-left: 8px;
+  color: var(--muted);
+}
+.narrow :is(nav a, .collapse):focus-visible span {
+  display: block;
+}
+@media (hover: hover) {
+  .narrow :is(nav a, .collapse):hover span {
+    display: block;
+  }
+}
+@media (max-height: 560px) {
+  .narrow,
+  .narrow nav {
+    gap: 2px;
+  }
+  .narrow {
+    padding-bottom: 8px;
+  }
+  .studio .narrow :is(nav a, .collapse, .profile) {
+    height: 40px;
+  }
+}
+/* Profile */
 .profile {
   width: 100%;
   gap: 10px;
-  padding: 7px 10px 7px 7px;
+  padding: 8px 12px 8px 6px;
   border-radius: var(--radius);
   text-align: left;
 }
@@ -294,8 +393,8 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: min(1.875rem, 34px);
-  height: min(1.875rem, 34px);
+  width: min(2rem, 36px);
+  height: min(2rem, 36px);
   overflow: hidden;
   border-radius: 50%;
   background: var(--ink);
@@ -319,7 +418,7 @@
   white-space: nowrap;
 }
 .studio .person b {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 520;
 }
 .studio .person small {
@@ -332,9 +431,9 @@
 }
 .profile-menu {
   position: fixed;
-  inset: auto auto 64px 10px;
+  inset: auto auto 66px 12px;
   width: 264px;
-  max-height: calc(100svh - 76px);
+  max-height: calc(100svh - 78px);
   margin: 0;
   padding: 0;
   overflow-y: auto;
@@ -375,6 +474,7 @@
   font-weight: 480;
 }
 .profile-menu :is(button:enabled, a):hover,
+.theme-row:has(+ :popover-open),
 .profile-menu a[aria-current] {
   background: var(--soft);
 }
@@ -388,8 +488,44 @@
   margin-left: auto;
   color: var(--ink);
 }
-.profile-menu .theme {
-  padding-left: 37px;
+/* The themes open beside their row, or over the menu where there's no room.
+   Browsers without anchors get a fixed spot beside the menu. */
+.theme-row {
+  anchor-name: --theme;
+}
+.theme-menu {
+  position: absolute;
+  inset: auto auto 66px 271px;
+  width: 144px;
+  margin: 0;
+  padding: 5px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+@supports (left: anchor(right)) {
+  .studio .theme-menu {
+    position-anchor: --theme;
+    inset: calc(anchor(top) - 5px) auto auto anchor(right);
+    position-try-fallbacks: --theme-below, --theme-above;
+  }
+}
+@position-try --theme-below {
+  inset: anchor(bottom) anchor(right) auto auto;
+}
+@position-try --theme-above {
+  inset: auto anchor(right) anchor(top) auto;
+}
+.theme-menu button::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.theme-menu [aria-pressed='true']::before {
+  background: currentColor;
 }
 .keys {
   display: flex;
@@ -406,12 +542,6 @@
   line-height: 18px;
   text-align: center;
   color: var(--muted);
-}
-.chevron {
-  transition: transform 0.15s;
-}
-[aria-expanded='true'] > .chevron {
-  transform: rotate(90deg);
 }
 
 /* View */
@@ -1521,76 +1651,7 @@ progress {
   background: var(--soft);
 }
 
-@media (min-width: 741px) {
-  .sidebar.narrow {
-    width: 56px;
-  }
-  .sidebar.narrow .side-top {
-    flex-direction: column;
-    gap: 10px;
-    padding: 6px 0 0;
-  }
-  .sidebar.narrow :is(.brand, nav) span,
-  .sidebar.narrow .profile :is(.person, .lucide),
-  .sidebar.narrow nav small {
-    display: none;
-  }
-  .sidebar.narrow :is(nav a, .profile) {
-    justify-content: center;
-    padding: 0;
-  }
-  .sidebar.narrow .profile {
-    min-height: 40px;
-  }
-  .sidebar.narrow nav a:last-child {
-    margin-top: 12px;
-  }
-  .sidebar.narrow .badge {
-    position: absolute;
-    top: 0;
-    right: 1px;
-    font-size: min(0.625rem, 12px);
-  }
-  .sidebar.narrow .badge.alert {
-    min-width: 14px;
-    padding: 0 3px;
-    line-height: 14px;
-  }
-}
 @media (min-width: 741px) and (max-width: 960px) {
-  .sidebar {
-    width: 56px;
-  }
-  .sidebar .side-top {
-    flex-direction: column;
-    padding: 6px 0 0;
-  }
-  .sidebar :is(.brand, nav) span,
-  .sidebar .profile :is(.person, .lucide),
-  .sidebar :is(nav small, .collapse) {
-    display: none;
-  }
-  .sidebar :is(nav a, .profile) {
-    justify-content: center;
-    padding: 0;
-  }
-  .sidebar .profile {
-    min-height: 40px;
-  }
-  .sidebar nav a:last-child {
-    margin-top: 12px;
-  }
-  .sidebar .badge {
-    position: absolute;
-    top: 0;
-    right: 1px;
-    font-size: min(0.625rem, 12px);
-  }
-  .sidebar .badge.alert {
-    min-width: 14px;
-    padding: 0 3px;
-    line-height: 14px;
-  }
   .composer {
     grid-template-columns: minmax(0, 1fr) 248px;
     gap: 16px;
@@ -1624,8 +1685,7 @@ progress {
     padding-inline: 16px;
   }
   /* The sidebar becomes a top bar, and its links a tab bar. */
-  .sidebar,
-  .sidebar.narrow {
+  .sidebar {
     width: auto;
     flex-direction: row;
     align-items: center;
@@ -1635,15 +1695,12 @@ progress {
     border: 0;
   }
   .side-top {
+    height: auto;
+    padding: 0 0 0 4px;
     margin-right: auto;
   }
-  .collapse,
-  .sidebar nav small,
   .profile :is(.person, .lucide) {
     display: none;
-  }
-  .side-foot {
-    margin: 0;
   }
   .sidebar .profile {
     width: 44px;
@@ -1656,6 +1713,9 @@ progress {
     inset: 58px 12px auto auto;
     max-height: calc(100svh - 70px);
   }
+  .theme-menu {
+    inset: 200px 17px auto auto;
+  }
   .profile-menu :is(button, a) {
     min-height: 42px;
   }
@@ -1663,6 +1723,7 @@ progress {
     position: fixed;
     inset: auto 0 0;
     z-index: 4;
+    display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0;
     padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
@@ -1674,6 +1735,7 @@ progress {
     justify-content: center;
     gap: 3px;
     min-height: 50px;
+    margin: 0;
     padding: 0;
     /* Five labels have to fit, however large the text is set. */
     font-size: min(0.6875rem, max(11px, 3vw));
@@ -1682,6 +1744,7 @@ progress {
   .sidebar nav a[aria-current],
   .sidebar nav a:hover {
     background: none;
+    box-shadow: none;
   }
   .sidebar nav svg {
     width: 20px;

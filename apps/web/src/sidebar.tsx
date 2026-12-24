@@ -10,8 +10,9 @@ import {
   PenLine,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
-import { usePhone } from './page'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { usePhone, useTablet } from './page'
 
 export const views = {
   create: 'Create',
@@ -80,12 +81,11 @@ function Tab({
   return (
     <a
       href={'#' + to}
-      title={views[to]}
       aria-current={current ? 'page' : undefined}
       aria-label={views[to] + (badge ? ', ' + badge.label : '')}
     >
       <Icon />
-      <span>{views[to]}</span>
+      <span data-note={badge ? badge.label : undefined}>{views[to]}</span>
       {!!badge && (
         <i className={badge.alert ? 'badge alert' : 'badge'}>{badge.text}</i>
       )}
@@ -112,6 +112,7 @@ export function Sidebar({
   children: ReactNode
 }) {
   const phone = usePhone()
+  const tablet = useTablet()
   const [narrow, setNarrow] = useState(() => {
     try {
       return localStorage.getItem('postdrop-sidebar') === 'narrow'
@@ -119,8 +120,13 @@ export function Sidebar({
       return false
     }
   })
+  // Only icons, spread over the whole height.
+  const rail = !phone && (narrow || tablet)
+  const switcher = useRef<HTMLButtonElement>(null)
   function toggle() {
-    setNarrow(!narrow)
+    // The button moves, and the focus goes with it.
+    flushSync(() => setNarrow(!narrow))
+    switcher.current?.focus()
     try {
       localStorage.setItem('postdrop-sidebar', narrow ? 'wide' : 'narrow')
     } catch {
@@ -136,22 +142,27 @@ export function Sidebar({
     />
   )
   const label = narrow ? 'Expand sidebar' : 'Collapse sidebar'
+  const collapse = !phone && !tablet && (
+    <button
+      ref={switcher}
+      type="button"
+      className="menu collapse"
+      aria-label={label}
+      title={rail ? undefined : label}
+      onClick={toggle}
+    >
+      {narrow ? <PanelLeftOpen /> : <PanelLeftClose />}
+      {rail && <span>{label}</span>}
+    </button>
+  )
   return (
-    <div className={narrow ? 'sidebar narrow' : 'sidebar'}>
+    <div className={rail ? 'sidebar narrow' : 'sidebar'}>
       <div className="side-top">
         <a className="brand" href="#create" aria-label="PostDrop">
           <img width="36" height="36" src="/favicon.svg" alt="" />
           <span>PostDrop</span>
         </a>
-        <button
-          type="button"
-          className="menu collapse"
-          aria-label={label}
-          title={label}
-          onClick={toggle}
-        >
-          {narrow ? <PanelLeftOpen /> : <PanelLeftClose />}
-        </button>
+        {!rail && collapse}
       </div>
       <nav aria-label="Studio">
         {phone ? (
@@ -176,11 +187,11 @@ export function Sidebar({
                 'analytics',
               ] as const
             ).map(link)}
-            <small>Manage</small>
             {link('connections')}
           </>
         )}
       </nav>
+      {rail && collapse}
       {children}
     </div>
   )

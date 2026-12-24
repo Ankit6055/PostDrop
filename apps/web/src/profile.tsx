@@ -10,11 +10,11 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { User } from './account'
 import { authClient } from './lib/auth-client'
 import { initial } from './page'
-import { setTheme, toggleTheme, useDark } from './theme'
+import { setTheme, toggleTheme, useTheme } from './theme'
 
 const mac = /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
 
@@ -75,8 +75,9 @@ export function Profile({
   const file = useRef<HTMLInputElement>(null)
   const [photo, setPhoto] = useState(user.image)
   const [saving, lock] = useState(false)
-  const [themes, showThemes] = useState(false)
-  const dark = useDark()
+  const themes = useRef<HTMLDivElement>(null)
+  const leave = useRef(0)
+  const theme = useTheme()
   const [hidden, hide] = useState(() => {
     try {
       return localStorage.getItem('postdrop-email') === 'hidden'
@@ -95,6 +96,17 @@ export function Profile({
     return () => removeEventListener('keydown', press)
   }, [])
   const close = () => menu.current?.hidePopover()
+  // A mouse opens the themes by pointing. The delay lets it cut a corner.
+  function hover(e: PointerEvent, over: boolean) {
+    if (e.pointerType !== 'mouse') return
+    clearTimeout(leave.current)
+    if (over) themes.current?.showPopover()
+    else
+      leave.current = window.setTimeout(
+        () => themes.current?.hidePopover(),
+        250,
+      )
+  }
   function toggleEmail() {
     hide(!hidden)
     try {
@@ -167,9 +179,6 @@ export function Profile({
         popover="auto"
         role="group"
         aria-label="Profile"
-        onToggle={(e) => {
-          if (e.newState === 'closed') showThemes(false)
-        }}
       >
         <div className="identity">{who}</div>
         <div>
@@ -204,13 +213,17 @@ export function Profile({
             Your account
           </a>
         </div>
-        <div>
+        <div
+          onPointerEnter={(e) => hover(e, true)}
+          onPointerLeave={(e) => hover(e, false)}
+        >
           <button
             type="button"
+            className="theme-row"
+            popoverTarget="theme-menu"
+            popoverTargetAction="show"
             aria-label="Theme"
-            aria-expanded={themes}
             aria-keyshortcuts={mac ? 'Shift+Meta+L' : 'Control+Shift+L'}
-            onClick={() => showThemes(!themes)}
           >
             <Monitor />
             Theme
@@ -219,24 +232,27 @@ export function Profile({
                 <kbd key={key}>{key}</kbd>
               ))}
             </span>
-            <ChevronRight className="chevron" />
+            <ChevronRight />
           </button>
-          {themes &&
-            (['Light', 'Dark'] as const).map((name) => {
-              const on = dark === (name === 'Dark')
-              return (
-                <button
-                  key={name}
-                  type="button"
-                  className="theme"
-                  aria-pressed={on}
-                  onClick={() => setTheme(name === 'Dark' ? 'dark' : 'light')}
-                >
-                  {name}
-                  {on && <Check className="end" />}
-                </button>
-              )
-            })}
+          <div
+            ref={themes}
+            id="theme-menu"
+            className="theme-menu"
+            popover="auto"
+            role="group"
+            aria-label="Theme"
+          >
+            {(['light', 'dark', 'system'] as const).map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={theme === name}
+                onClick={() => setTheme(name)}
+              >
+                {name[0].toUpperCase() + name.slice(1)}
+              </button>
+            ))}
+          </div>
         </div>
         <div>
           <a href="/home">

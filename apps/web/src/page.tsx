@@ -11,6 +11,8 @@ const below = (width: string) => {
 }
 // Where the sidebar becomes a tab bar.
 export const usePhone = below('740px')
+// Where the sidebar only has room for icons.
+export const useTablet = below('960px')
 // Where a wide table no longer fits next to the sidebar. Larger text, as set in
 // the browser, needs more room.
 export const useNarrow = below('68.75em')

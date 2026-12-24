@@ -9,7 +9,13 @@
       // Set the palette before the stylesheet or session check can paint.
       let theme = 'dark'
       try {
-        if (localStorage.getItem('postdrop-theme') === 'light') theme = 'light'
+        const saved = localStorage.getItem('postdrop-theme')
+        if (
+          saved === 'light' ||
+          (saved === 'system' &&
+            !matchMedia('(prefers-color-scheme: dark)').matches)
+        )
+          theme = 'light'
       } catch {}
       document.documentElement.dataset.theme = theme
     </script>
