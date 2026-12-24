@@ -421,6 +421,7 @@ div.cell {
 .review .bar span[dir] {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .review .bar button {
   min-width: 0;

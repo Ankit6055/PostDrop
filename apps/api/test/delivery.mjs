@@ -14,6 +14,7 @@ import {
   exchange,
   seal,
 } from '../src/accounts.ts'
+import { inUse } from '../src/cleanup.ts'
 import { retain } from '../src/retention.ts'
 import { report } from '../src/shared.ts'
 
@@ -368,6 +369,23 @@ test('a video that is out never looks failed for its thumbnail', async (t) => {
       )
   }
 })
+test('a resumed post tries its thumbnail again after a lost connection', async (t) => {
+  const w = await world(t, 'youtube')
+  let sent = 0
+  w.on((u) => {
+    if (!u.pathname.endsWith('/thumbnails/set'))
+      return Response.json({ items: [{ status: { uploadStatus: 'processed' } }] })
+    if (!sent++) throw Error('Connection lost')
+    return Response.json({})
+  })
+  // Resuming starts a job over, with the video it already has.
+  w.add({ status: 'uploading', checkpoint: { video: 'v' } })
+  w.db
+    .prepare('UPDATE publish_jobs SET metadata=?')
+    .run(JSON.stringify({ ...text, thumbnail: { id: 'still', frame: null } }))
+  for (let i = 0; i < 7; i++) await w.tick()
+  assert.deepEqual([w.job().status, w.job().reason, sent], ['published', null, 2])
+})
 test('switching publishing off leaves unsent posts retryable', async (t) => {
   const w = await world(t, 'youtube')
   w.env.ALLOW_PUBLISH = 'false'
@@ -640,6 +658,7 @@ test('frequent lookups use an index', () => {
       "SELECT id FROM media_assets a WHERE a.updated<5 AND a.status!='removed' ORDER BY a.updated LIMIT 10",
       'stored_assets',
     ],
+    [inUse, 'stored_assets'],
   ])
     assert.match(plan(sql), new RegExp(index))
 })

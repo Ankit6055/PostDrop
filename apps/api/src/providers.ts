@@ -73,7 +73,7 @@ const refusal =
 const without =
   'Posted, but your thumbnail couldn’t be added. You can set it in YouTube Studio.'
 export const conclude = (cp: Checkpoint, o: Outcome): Outcome =>
-  cp.thumbnail !== undefined && !['published', 'processing'].includes(o.status)
+  cp.thumbnail !== undefined && ['failed', 'attention'].includes(o.status)
     ? out(cp, without)
     : o
 const thumbnailTries = 12

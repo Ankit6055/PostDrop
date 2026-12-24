@@ -1232,9 +1232,10 @@ progress {
   background: #000;
   object-fit: contain;
 }
-/* Off for a moment at every step of the slider, which would flicker. */
+/* Off for a moment at every step of the slider, which would flicker. That's
+   worse than a transition for anyone who asked for less motion. */
 .studio .frame-picker .primary:disabled {
-  transition: 0.1s 0.25s;
+  transition: 0.1s 0.25s !important;
 }
 .cover-note {
   display: flex;

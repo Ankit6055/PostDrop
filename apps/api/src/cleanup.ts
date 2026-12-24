@@ -12,8 +12,9 @@ export const reserve = `UPDATE media_assets SET status='removing' WHERE id IN (
  AND NOT EXISTS(SELECT 1 FROM publish_jobs j JOIN posts p ON p.id=j.post WHERE j.asset=a.id AND p.deleted IS NULL AND j.status NOT IN ('published','canceled'))
  ORDER BY a.updated LIMIT ${most}) RETURNING id,upload`
 // Looking for an image takes reading its owner's drafts, so one that is in use
-// is only looked for once a day. The rest of a full round keep their turn.
-const inUse = `UPDATE media_assets SET updated=? WHERE updated<? AND status='ready' AND fingerprint LIKE 'image:%' AND changes()<${most}`
+// is only looked for once a day. The rest of a full round keep their turn. The
+// index leaves out removed files, and needs to be told that these are none.
+export const inUse = `UPDATE media_assets SET updated=? WHERE updated<? AND status!='removed' AND status='ready' AND fingerprint LIKE 'image:%' AND changes()<${most}`
 export async function cleanup(e: CloudflareBindings) {
   await e.DB.prepare('DELETE FROM oauth_grants WHERE updated<?')
     .bind(Date.now() - 600000)

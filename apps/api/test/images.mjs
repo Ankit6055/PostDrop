@@ -216,6 +216,11 @@ test('only an unfinished post keeps an image that its draft gave up', async () =
     w.age()
     await cleanup(w.env)
     assert.equal(w.status(id), kept, status)
+    // Nobody else's post keeps it.
+    w.db.exec("UPDATE publish_jobs SET owner='v'")
+    w.age()
+    await cleanup(w.env)
+    assert.equal(w.status(id), 'removed', status)
   }
 })
 test('images in use are looked for once a day, and unused ones all go', async () => {
@@ -227,8 +232,8 @@ test('images in use are looked for once a day, and unused ones all go', async ()
   )
   for (let i = 0; i < 12; i++) add.run('unused' + i)
   w.age()
-  const updated = () =>
-    w.db.prepare('SELECT updated FROM media_assets WHERE id=?').get(id).updated
+  const updated = (key = id) =>
+    w.db.prepare('SELECT updated FROM media_assets WHERE id=?').get(key).updated
   const left = () =>
     w.db
       .prepare(
@@ -241,6 +246,7 @@ test('images in use are looked for once a day, and unused ones all go', async ()
   await cleanup(w.env)
   assert.equal(left(), 0)
   assert.ok(Date.now() - updated() < 60000)
+  assert.equal(updated(video), 0)
   assert.equal(w.status(id), 'ready')
   await w.save({ cover: null })
   w.age()
@@ -249,6 +255,10 @@ test('images in use are looked for once a day, and unused ones all go', async ()
   // The same picture again is a new image.
   const again = await w.add(jpeg())
   assert.notEqual(again.id, id)
+  // Choosing one that was unused for a day gives it another day.
+  w.age()
+  assert.equal((await w.add(jpeg())).id, again.id)
+  await cleanup(w.env)
   assert.equal(w.status(again.id), 'ready')
 })
 test('cleanup keeps covers in use, wherever they’re used', async () => {
@@ -502,9 +512,15 @@ test('YouTube gets the thumbnail once processing is over, and the post never fai
   // The video is out, so this doesn't wait until the post is given up on.
   assert.equal((await run(402)).status, 'published')
   assert.equal(sets, 1)
+  // Once the video is out, only one step in six looks.
+  run = start()
+  assert.equal((await run(1)).status, 'processing')
+  assert.equal((await run(401)).status, 'processing')
+  assert.equal((await run(402)).status, 'published')
   run = start()
   state = 'succeeded'
-  const done = await run()
+  // Before that, every step does.
+  const done = await run(1)
   assert.deepEqual([done.status, done.reason, sets], ['published', undefined, 1])
   // This channel may not use thumbnails. Its account is still connected.
   for (const [no, why] of [
