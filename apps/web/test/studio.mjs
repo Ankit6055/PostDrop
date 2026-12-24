@@ -457,6 +457,7 @@ const checkCovers = async () => {
   await frames.locator('video[src^="/api/media/"]').waitFor()
   await fails()
   await frames.getByText(/Upload an image instead/).waitFor()
+  assert.ok(await focused(frames.getByRole('button', { name: 'Close' })))
   await click('Close')
   await replace('reel.mp4', file.buffer)
   await p.getByText('reel.mp4').waitFor({ timeout: 15000 })

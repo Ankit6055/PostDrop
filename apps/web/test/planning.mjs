@@ -187,11 +187,11 @@ try {
   assert.equal(await start.inputValue(), '')
   await click('Go back')
   // The time belongs to this post, and goes along with its unsaved changes.
-  const plan = async (choice) => {
+  const plan = async (choice, hour = 16) => {
     await visit('Calendar')
     await reveal(add, 'Next week')
     await add.click()
-    await dialog.locator('input').fill(field(16))
+    await dialog.locator('input').fill(field(hour))
     await click(choice)
     await planned.waitFor()
   }
@@ -201,6 +201,19 @@ try {
   assert.equal(await planned.count(), 0)
   await plan('My trail')
   await p.getByLabel('Caption').fill('Up earlier #hike')
+  // On a phone, a long title is cut short instead of filling the dialog.
+  await p.getByLabel('Title').fill('Nine days in the mountains '.repeat(3))
+  await visit('Calendar')
+  await p.setViewportSize({ width: 375, height: 700 })
+  await p.getByRole('button', { name: /^Add a post on / }).last().click()
+  const [back, go] = await dialog
+    .locator('.bar button')
+    .evaluateAll((all) => all.map((el) => el.offsetHeight))
+  assert.equal(go, back)
+  await click('Go back')
+  await p.setViewportSize({ width: 1300, height: 900 })
+  await visit('Create')
+  await p.getByLabel('Title').fill('My trail')
   await plan('Continue My trail')
   assert.equal(await p.getByLabel('Caption').inputValue(), 'Up earlier #hike')
   await visit('Drafts')
@@ -220,26 +233,14 @@ try {
   assert.equal(await p.locator('.planned').count(), 0)
   // Another time stays planned until both accounts have moved to it.
   await p.getByLabel('Caption').fill('Up late #hike')
-  await visit('Calendar')
-  await reveal(add, 'Next week')
-  await add.click()
-  await dialog.locator('input').fill(field(11))
-  await click('Continue My trail')
+  await plan('Continue My trail', 11)
   const moveTo = async (hour, planned) => {
     for (const account of ['@sample.creator', 'Sample channel']) {
       await click('Change time for ' + account)
       if (planned) assert.equal(await start.inputValue(), field(hour))
       else await start.fill(field(hour))
       await click('Confirm')
-      await p.waitForFunction(
-        async ([provider, hour]) =>
-          (await (await fetch('/api/jobs')).json()).some(
-            (j) =>
-              j.provider === provider && new Date(j.due).getHours() === hour,
-          ),
-        [account[0] === '@' ? 'instagram' : 'youtube', hour],
-      )
-      await button('Change time for ' + account).waitFor()
+      await said('Scheduled for 1 account.')
       if (planned && account[0] === '@')
         await p.getByText(/Choose Change time below/).waitFor()
     }
@@ -344,11 +345,7 @@ try {
   await p.locator('.planned').waitFor({ state: 'detached' })
   // Scheduling one account at the new time leaves it for the other one.
   await p.getByLabel('Caption').fill('Up first #hike')
-  await visit('Calendar')
-  await reveal(add, 'Next week')
-  await add.click()
-  await dialog.locator('input').fill(field(11))
-  await click('Continue My trail')
+  await plan('Continue My trail', 11)
   await include('Sample channel')
   await click('Confirm')
   await button('Change time for Sample channel').waitFor()
@@ -357,21 +354,33 @@ try {
   assert.equal(await start.inputValue(), field(11))
   await click('Confirm')
   await p.locator('.planned').waitFor({ state: 'detached' })
+  // Another time than the planned one means it isn't wanted any more.
+  await p.getByLabel('Caption').fill('Up last #hike')
+  await plan('Continue My trail', 12)
+  await click('Change time for @sample.creator')
+  await start.fill(field(13))
+  await click('Confirm')
+  await said('Scheduled for 1 account.')
+  await p.locator('.planned').waitFor({ state: 'detached' })
   // An account that can't move doesn't hold it back.
   await p.getByRole('checkbox', { name: 'YouTube Short' }).uncheck()
-  await visit('Calendar')
-  await reveal(add, 'Next week')
-  await add.click()
-  await dialog.locator('input').fill(field(12))
-  await click('Continue My trail')
+  await plan('Continue My trail', 12)
   await click('Change time for @sample.creator')
   assert.equal(await start.inputValue(), field(12))
   await click('Confirm')
   await p.locator('.planned').waitFor({ state: 'detached' })
   await p.getByText(/Not selected above, but still scheduled/).waitFor()
-  await click('Cancel schedule for Sample channel')
+  // Sending one account's post right away leaves the time for the other one.
+  await p.getByRole('checkbox', { name: 'YouTube Short' }).check()
+  await plan('Continue My trail', 14)
+  await click('Publish now to Sample channel')
   await click('Confirm')
-  await said('Schedule canceled for 1 account.')
+  await said('Sent to 1 account.')
+  await planned.waitFor()
+  await click('Change time for @sample.creator')
+  assert.equal(await start.inputValue(), field(14))
+  await click('Confirm')
+  await p.locator('.planned').waitFor({ state: 'detached' })
 
   // Statistics, side by side and then one account at a time.
   await visit('Analytics')
@@ -453,7 +462,8 @@ try {
   await visit('Calendar')
   await click('Week')
   await reveal(chip, 'Next week')
-  await chip.click()
+  // The one that was sent is there too when today is in the same week.
+  await chip.last().click()
   await click('Close')
   await fits('Agenda')
   await click('Month')

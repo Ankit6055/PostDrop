@@ -156,9 +156,12 @@ function FramePicker({
         </>
       )}
       <div className="bar">
+        {/* A new button takes the focus that the slider had. */}
         <button
+          key={String(failed)}
           type="button"
           className="secondary"
+          autoFocus={failed}
           onClick={() => dialog.current?.close()}
         >
           {failed ? 'Close' : 'Go back'}
@@ -177,7 +180,7 @@ function FramePicker({
               use(still, at)
             }}
           >
-            {length ? 'Use this frame' : 'Loading…'}
+            {length || ready ? 'Use this frame' : 'Loading…'}
           </button>
         )}
       </div>
