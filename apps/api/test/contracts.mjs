@@ -35,7 +35,7 @@ test('offline signing binds upload session and part, separate expiring fetch URL
   // R2 refuses a part of any other size, so the link can't store more.
   assert.equal(part.searchParams.get('X-Amz-SignedHeaders'), 'content-length;host')
   assert.equal(video.searchParams.get('X-Amz-SignedHeaders'), 'host')
-  assert.equal(part.pathname, '/postdrop-private/original')
+  assert.equal(part.pathname, '/postdrop-media/original')
 })
 test('mock consent checks granted scopes, stores encrypted credentials and exact identities', async (t) => {
   let denied = false

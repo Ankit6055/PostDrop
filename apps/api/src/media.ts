@@ -74,7 +74,7 @@ export async function signed(env: CloudflareBindings, a: Asset, part?: number) {
     service: 's3',
   })
   const url = new URL(
-    'https://' + account + '.r2.cloudflarestorage.com/postdrop-private/' + a.id,
+    'https://' + account + '.r2.cloudflarestorage.com/postdrop-media/' + a.id,
   )
   url.searchParams.set('X-Amz-Expires', part ? '900' : '3600')
   const headers: Record<string, string> = {}
