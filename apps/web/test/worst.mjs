@@ -16,7 +16,8 @@ const views = [
   ['history', 'analytics', 'statistics', 'connections', 'account'],
 ]
 async function sweep(views, state, large = false) {
-  const p = await b.newPage()
+  // Times with AM and PM take more room, and those without have more zeros.
+  const p = await b.newPage({ locale: state === 'demo' ? 'en-GB' : 'en-US' })
   p.setDefaultTimeout(6000)
   p.on('pageerror', (e) => problems.push(`${state}: ${e.message}`))
   // The made-up video doesn't exist, and there's no API to ask.
@@ -70,6 +71,15 @@ async function sweep(views, state, large = false) {
             found.add('squashed: ' + name)
           if (el.matches('.status') && box.width > 200)
             found.add('stretched: ' + name)
+          // These hide what doesn't fit, so a number could lose its end.
+          const tight = '.times td, .event .chip > span, .chip.more'
+          if (!large && el.matches(tight) && el.textContent) {
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            const inner = range.getBoundingClientRect()
+            if (inner.right > box.right + 1 || inner.left < box.left - 1)
+              found.add('cut off: ' + name)
+          }
           const text = el.children.length ? '' : el.textContent.trim()
           if (text.length > 5 && box.width < 40 && box.height > 60)
             found.add('one letter per line: ' + name)

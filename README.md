@@ -256,8 +256,11 @@ shown with the reason. The demo makes its numbers up (`sample.ts`) and says so.
   earlier period next to them. Percent changes, engagement and best times are only
   worked out for Instagram.
 - Instagram counts reach for up to 30 days at a time, and the same person can be in
-  two of those, so 90 days has no total reach. Audience details need 100 followers.
-- Both platforms count days in Pacific time. Periods end yesterday.
+  two of those, so 90 days has no total reach. It keeps numbers for 90 days, so those
+  have no earlier period either. Audience details need 100 followers.
+- Both platforms count days in Pacific time. Instagram's periods end yesterday, and
+  YouTube's two days earlier, since it takes up to three days to count one.
+- A call that fails is tried once more. An outage is never kept as missing numbers.
 
 Before live use, add `instagram_business_manage_insights` to the Meta app (App Review
 for other people's accounts), and enable the YouTube Analytics API and add

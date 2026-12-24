@@ -5,7 +5,7 @@ import type { AppEnv } from './index'
 import { mode, provider, connection, access } from './accounts'
 import { asset, contentFor, draft, type Content, type Draft } from './media'
 import { check, input, lostAccess, report } from './shared'
-import { crowded, tagLength } from './text'
+import { crowded, reelDefaults, shortDefaults, tagLength } from './text'
 import {
   advance,
   halted,
@@ -24,8 +24,15 @@ type Row = Pick<Job, 'id' | 'provider'> & {
 function same(p: string, a: Content, b: Content) {
   const parts = (d: Content) =>
     p === 'instagram'
-      ? [d.alternate || d.original, d.caption, d.reel]
-      : [d.original, d.title, d.description, d.privacy, d.audience, d.short]
+      ? [d.alternate || d.original, d.caption, { ...reelDefaults, ...d.reel }]
+      : [
+          d.original,
+          d.title,
+          d.description,
+          d.privacy,
+          d.audience,
+          { ...shortDefaults, ...d.short },
+        ]
   return JSON.stringify(parts(a)) === JSON.stringify(parts(b))
 }
 const day = 86400000
@@ -219,22 +226,22 @@ export function jobRoutes(app: Hono<AppEnv>) {
   })
   app.get('/api/jobs', async (c) => {
     // The calendar can ask for one stretch of time.
-    const span = z
-      .object({ from: z.coerce.number(), to: z.coerce.number() })
-      .safeParse(c.req.query()).data
+    const { from, to } = c.req.query()
+    const span =
+      from === undefined && to === undefined ? [] : [from, to].map(Number)
+    check(
+      span.every(Number.isFinite) && !(span[0] > span[1]),
+      'Choose a start and an end',
+    )
     const { results } = await c.env.DB.prepare(
       `SELECT j.id,j.post,j.provider,j.external,j.label,j.status,j.version,j.due,j.reason,j.fix,j.remote,j.link,j.updated,p.deleted IS NOT NULL AS gone,
  CASE WHEN j.provider='youtube' THEN json_extract(j.metadata,'$.title') ELSE a.name END AS title,
  CASE WHEN j.status='scheduled' THEN j.metadata END AS metadata,CASE WHEN j.status='scheduled' THEN p.draft END AS draft,c.id AS account
  FROM publish_jobs j JOIN media_assets a ON a.id=j.asset JOIN posts p ON p.id=j.post
  LEFT JOIN connected_accounts c ON c.owner=j.owner AND c.provider=j.provider AND c.mode=j.mode AND c.external=j.external
- WHERE j.owner=? AND j.mode=?${span ? ' AND j.due>=? AND j.due<?' : ''} ORDER BY j.status IN ('scheduled','uploading','processing') DESC,j.updated DESC LIMIT 500`,
+ WHERE j.owner=? AND j.mode=?${span.length ? ' AND j.due>=? AND j.due<?' : ''} ORDER BY j.status IN ('scheduled','uploading','processing') DESC,j.updated DESC LIMIT 500`,
     )
-      .bind(
-        c.var.user.id,
-        mode(c.env),
-        ...(span ? [span.from, span.to] : []),
-      )
+      .bind(c.var.user.id, mode(c.env), ...span)
       .all<Row>()
     return c.json(
       results.map(({ metadata, draft, ...j }) => ({

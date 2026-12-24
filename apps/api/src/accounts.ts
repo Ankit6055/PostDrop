@@ -208,10 +208,16 @@ export async function access(e: Env, a: Account): Promise<string> {
   })
   granted(next.access_token)
   token.access = next.access_token
+  // The creator may have reconnected meanwhile, which is newer than this.
   await e.DB.prepare(
-    'UPDATE connected_accounts SET secret=?,expires=? WHERE id=?',
+    'UPDATE connected_accounts SET secret=?,expires=? WHERE id=? AND secret=?',
   )
-    .bind(await seal(e, ctx, token), Date.now() + next.expires_in * 1000, a.id)
+    .bind(
+      await seal(e, ctx, token),
+      Date.now() + next.expires_in * 1000,
+      a.id,
+      a.secret,
+    )
     .run()
   return token.access
 }
@@ -228,7 +234,7 @@ export async function extend(e: Env, a: Account) {
     {},
   )
   granted(next.access_token && next.expires_in)
-  // The creator may have reconnected meanwhile, which is newer than this.
+  // As above, a newer connection stays.
   await e.DB.prepare(
     'UPDATE connected_accounts SET secret=?,expires=? WHERE id=? AND secret=?',
   )

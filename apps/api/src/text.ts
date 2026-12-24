@@ -1,4 +1,14 @@
-// Limits on text that the API and the web app both check.
+// What the API and the web app both know about the text and options of a post.
+
+// A post without options gets these.
+export const reelDefaults = {
+  trial: '' as '' | 'manual' | 'auto',
+  feed: true,
+  collaborators: [] as string[],
+  ai: false,
+}
+export const shortDefaults = { tags: [] as string[], ai: false }
+
 const count = (text: string, mark: RegExp) => text.match(mark)?.length ?? 0
 export const hashtags = (caption: string) =>
   count(caption, /#[\p{L}\p{N}_]+/gu)

@@ -42,24 +42,36 @@ const fits = async (where) =>
     0,
     where,
   )
-// The browser and this script share a clock and a time zone.
-const tomorrow = new Date()
-tomorrow.setDate(tomorrow.getDate() + 1)
-const day = tomorrow.toLocaleDateString('en-GB', {
-  weekday: 'long',
-  month: 'long',
-  day: 'numeric',
-})
+const named = (d) =>
+  d.toLocaleDateString('en-GB', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  })
+// The next Wednesday, which always has a free day beside it in its week. The
+// browser and this script share a clock and a time zone.
+const wednesday = new Date()
+do wednesday.setDate(wednesday.getDate() + 1)
+while (wednesday.getDay() !== 3)
+const thursday = new Date(wednesday)
+thursday.setDate(thursday.getDate() + 1)
+const day = named(wednesday)
+// What has the focus, by its name.
+const focused = () =>
+  p.evaluate(() => {
+    const el = document.activeElement
+    return el.getAttribute('aria-label') ?? el.textContent.trim()
+  })
 // Turns the page of the calendar when the day is on the next one.
 const reveal = async (what, next) => {
   await p.locator('.calendar .chip, .calendar .nothing').first().waitFor()
   if (!(await what.count())) await click(next)
 }
-const field = (hour) =>
+const field = (hour, d = wednesday) =>
   [
-    tomorrow.getFullYear(),
-    String(tomorrow.getMonth() + 1).padStart(2, '0'),
-    String(tomorrow.getDate()).padStart(2, '0'),
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
   ].join('-') + `T${hour}:00`
 
 try {
@@ -107,6 +119,19 @@ try {
   await short.getByLabel('Tags').fill('hiking, long trail, hiking')
   await short.getByLabel('Tags').press('Enter')
   await short.getByText('Tags: hiking, long trail').waitFor()
+  // Pasted together, they still count together.
+  const pasted = Array.from({ length: 12 }, (_, i) => i + 'x'.repeat(48))
+  await short.getByLabel('Tags').fill(pasted.join())
+  await short.getByText(/can have up to 500 characters/).waitFor()
+  assert.equal(await short.locator('.word-list > span').count(), 11)
+  await short.getByLabel('Tags').fill('')
+  // Removing one leads to the next, and the last one to the field.
+  for (const x of pasted.slice(0, 9)) await button('Remove ' + x).click()
+  assert.equal(await focused(), '')
+  await button('Remove hiking').click()
+  assert.equal(await focused(), 'Remove long trail')
+  await short.getByLabel('Tags').fill('hiking,')
+  await short.getByText('Tags: long trail, hiking').waitFor()
   await click('Save draft')
   await said('Draft saved.')
   await click('Dismiss message')
@@ -121,7 +146,7 @@ try {
   await click('Simulate now')
   await dialog.getByText('With @second.creator').waitFor()
   await dialog.getByText('Labeled as made with AI').waitFor()
-  await dialog.getByText('Tags: hiking, long trail').waitFor()
+  await dialog.getByText('Tags: long trail, hiking').waitFor()
   await click('Go back')
 
   // A free day in the calendar, filled with that draft.
@@ -134,11 +159,53 @@ try {
   await dialog.getByText('Choose a future time.').waitFor()
   assert.equal(await button('My trail').isDisabled(), true)
   await dialog.locator('input').fill(field(16))
+  // A draft that can't be opened says so, with nothing in front of it.
+  await p.route('**/api/posts/*', (route) => route.abort())
+  await click('My trail')
+  await said(/Can’t reach PostDrop/)
+  assert.equal(await dialog.count(), 0)
+  await p.unroute('**/api/posts/*')
+  await click('Dismiss message')
+  await add.click()
+  await dialog.locator('input').fill(field(16))
   await click('My trail')
   await p.getByRole('heading', { name: 'Edit draft' }).waitFor()
-  await p.locator('.planned').getByText(/Planned for/).waitFor()
+  const planned = p.locator('.planned').getByText(/Planned for/)
+  const start = dialog.locator('input[type=datetime-local]')
+  await planned.waitFor()
   await click('Schedule')
-  assert.equal(await dialog.locator('input[type=datetime-local]').inputValue(), field(16))
+  assert.equal(await start.inputValue(), field(16))
+  await click('Go back')
+  // Without the time, scheduling no longer offers it.
+  await click('Remove time')
+  assert.equal(await planned.count(), 0)
+  assert.equal(await focused(), 'Edit draft')
+  await click('Schedule')
+  assert.equal(await start.inputValue(), '')
+  await click('Go back')
+  // The time belongs to this post, and goes along with its unsaved changes.
+  const plan = async (choice) => {
+    await visit('Calendar')
+    await reveal(add, 'Next week')
+    await add.click()
+    await dialog.locator('input').fill(field(16))
+    await click(choice)
+    await planned.waitFor()
+  }
+  await plan('My trail')
+  await click('New draft')
+  await p.getByRole('heading', { name: 'Create', exact: true }).waitFor()
+  assert.equal(await planned.count(), 0)
+  await plan('My trail')
+  await p.getByLabel('Caption').fill('Up earlier #hike')
+  await plan('Continue My trail')
+  assert.equal(await p.getByLabel('Caption').inputValue(), 'Up earlier #hike')
+  await visit('Drafts')
+  await p.locator('.row').first().click()
+  await planned.waitFor()
+  assert.equal(await p.getByLabel('Caption').inputValue(), 'Up earlier #hike')
+  await click('Schedule')
+  assert.equal(await start.inputValue(), field(16))
   await dialog.getByRole('group', { name: 'Suggested times' }).waitFor()
   await click('Confirm')
   await said('Scheduled for 2 accounts.')
@@ -150,12 +217,29 @@ try {
   await reveal(chip, 'Next week')
   assert.equal(await chip.count(), 1)
   const column = p.locator('.day', { has: chip })
-  await chip.dragTo(column, { targetPosition: { x: 30, y: 20 * 48 + 3 } })
+  // Picked up near its end, since what counts is where it starts.
+  const grip = { sourcePosition: { x: 20, y: 34 } }
+  const below = (hour) => ({ ...grip, targetPosition: { x: 30, y: hour * 48 + 37 } })
+  // Scrolling in the middle of it would end the drag, so all of it is in view.
+  await p.locator('.week').evaluate((el) => el.scrollTo(0, 12 * 48))
+  await chip.dragTo(column, below(20))
   await dialog.getByText('Change time?').waitFor()
   assert.equal(await dialog.locator('input').inputValue(), field(20))
   await click('Go back')
   assert.ok((await jobs()).every((j) => new Date(j.due).getHours() === 16))
-  await chip.dragTo(column, { targetPosition: { x: 30, y: 20 * 48 + 3 } })
+  // Sideways, it keeps its time.
+  await chip.dragTo(p.locator('.day').nth(3), below(16))
+  assert.equal(await dialog.locator('input').inputValue(), field(16, thursday))
+  await click('Go back')
+  // Let go outside, nothing stays behind.
+  await chip.dragTo(p.getByRole('heading', { name: 'Calendar', exact: true }), grip)
+  assert.equal(await p.locator('.aim').count(), 0)
+  // One dialog after another, the focus returns to the post.
+  await chip.press('Enter')
+  await click('Change time')
+  await click('Go back')
+  assert.match(await focused(), /^My trail, /)
+  await chip.dragTo(column, below(20))
   await click('Confirm')
   await said(/^Moved to /)
   assert.ok((await jobs()).every((j) => new Date(j.due).getHours() === 20))
@@ -191,8 +275,14 @@ try {
   // Statistics, side by side and then one account at a time.
   await visit('Analytics')
   await p.locator('.channel-row dl').nth(1).waitFor()
-  await p.getByRole('button', { name: /^@sample.creator/ }).click()
+  const row = p.getByRole('button', { name: /^@sample.creator/ })
+  await row.click()
   await p.getByText('These numbers are made up.').waitFor()
+  assert.equal(await focused(), 'Back to all accounts')
+  await click('Back to all accounts')
+  await row.waitFor()
+  assert.match(await focused(), /^@sample.creator/)
+  await row.press('Enter')
   await click('90 days')
   await p.getByText('Instagram counts people for up to 30 days').waitFor()
   await p.locator('.tip').waitFor({ state: 'hidden' })
@@ -266,14 +356,94 @@ try {
   await p.locator('.month').waitFor()
   if (!(await cell.count())) await click('Next month')
   await cell.click()
-  await dialog.getByText('My trail').waitFor()
+  // From the day to one of its posts, and back to the day.
+  await dialog.getByRole('button', { name: /^My trail/ }).click()
+  await dialog.getByText('@sample.creator').waitFor()
   await click('Close')
+  await dialog.getByRole('button', { name: /^My trail/ }).waitFor()
+  await click('Close')
+  assert.equal(await dialog.count(), 0)
   await p
     .getByRole('navigation', { name: 'Calendar and lists' })
     .getByRole('link', { name: /^Scheduled/ })
     .click()
   // Instagram has no titles, so its record is named after the file.
   await p.locator('.record').getByText('trail.mp4').waitFor()
+
+  // The studio follows 500 posts. The calendar asks for the others, and says
+  // that a week is empty only once it knows.
+  await p.setViewportSize({ width: 1300, height: 900 })
+  await visit('Calendar')
+  await click('Week')
+  const [one] = await jobs()
+  const sent = { ...one, status: 'published', post: 'sent', title: 'Elsewhere' }
+  let answer
+  const asked = new Promise((resolve) => (answer = resolve))
+  await p.route(/\/api\/jobs$/, (route) =>
+    route.fulfill({
+      json: Array.from({ length: 500 }, (_, i) => ({ ...sent, id: 'j' + i, due: i })),
+    }),
+  )
+  await p.route(/\/api\/jobs\?/, async (route) => {
+    const from = Number(new URL(route.request().url()).searchParams.get('from'))
+    await asked
+    await route.fulfill({ json: [{ ...sent, id: 'x', due: from + 12 * 3600000 }] })
+  })
+  await p.reload()
+  await click('Next week')
+  await p.waitForTimeout(300)
+  assert.equal(await p.locator('.nothing').count(), 0)
+  answer()
+  const other = p.getByRole('button', { name: /^Elsewhere, / })
+  await other.waitFor()
+  // It can't be moved, and trying to isn't a click on the time below it.
+  await other.hover()
+  await p.mouse.down()
+  const box = await other.boundingBox()
+  await p.mouse.move(box.x + 20, box.y + 120, { steps: 4 })
+  await p.mouse.up()
+  assert.equal(await dialog.count(), 0)
+  await p.unroute(/\/api\/jobs\?/)
+  await p.route(/\/api\/jobs\?/, (route) => route.abort())
+  await click('Next week')
+  await p.getByText(/^Some older posts are missing/).waitFor()
+  assert.equal(await p.locator('.nothing').count(), 0)
+  await p.unrouteAll()
+
+  // A small phone, by touch, in a language with digits of its own.
+  const phone = await b.newContext({
+    viewport: { width: 320, height: 640 },
+    hasTouch: true,
+    isMobile: true,
+    locale: 'fa-IR',
+    storageState: await context.storageState(),
+  })
+  const q = await phone.newPage()
+  q.setDefaultTimeout(6000)
+  await q.route(/\/api\/analytics\/[^/]+$|\/api\/analytics\/[^/]+\?/, async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.totals.views = { now: 150, before: 100 }
+    json.totals.interactions = { now: 10001, before: 10000 }
+    await route.fulfill({ response, json })
+  })
+  await q.route('**/posts?days=*', (route) => route.abort())
+  await q.goto(url + '#analytics')
+  await q.getByRole('button', { name: /^@sample.creator/ }).tap()
+  await q.locator('.tile .change.up').first().waitFor()
+  assert.equal(await q.getByText('Same as before').count(), 1)
+  await q.getByText('These come from your posts, which couldn’t be loaded.').waitFor()
+  const plot = q.locator('.chart')
+  await plot.scrollIntoViewIfNeeded()
+  const { width } = await plot.boundingBox()
+  for (const x of [0.3, 0.55, 0.95]) {
+    await plot.tap({ position: { x: width * x, y: 100 } })
+    // It has to stay once the finger is gone.
+    await q.waitForTimeout(150)
+    const tip = await q.locator('.tip').boundingBox()
+    assert.ok(tip && tip.x >= 0 && tip.x + tip.width <= 320, 'The value is cut off')
+  }
+  await phone.close()
   assert.deepEqual(errors, [])
   console.log('Calendar, statistics and post options passed in Chrome')
 } catch (e) {

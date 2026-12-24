@@ -60,7 +60,7 @@ const total = (a: Account, span: Span, name: string) =>
     0,
   )
 export function sampleOverview(a: Account, days: number): Overview {
-  const { now, before } = spans(days)
+  const { now, before } = spans(a.provider, days)
   const ig = a.provider === 'instagram'
   const both = (name: string) => ({
     now: total(a, now, name),
@@ -123,24 +123,27 @@ export function sampleOverview(a: Account, days: number): Overview {
     const mine = lean('own', 0.36)
     const add = (when: 'now' | 'before') =>
       likes[when] + comments[when] + saves[when] + shared[when]
+    const totals: Overview['totals'] = {
+      views: all,
+      reach: { now: reached, before: earlier },
+      interactions: { now: add('now'), before: add('before') },
+      likes,
+      comments,
+      saves,
+      shares: shared,
+      gained: { ...gained, before: null },
+      lost: { ...lost, before: null },
+    }
+    // As on Instagram, which counts reach for up to 30 days and keeps nothing
+    // from before the last 90.
+    if (days > 30) {
+      totals.reach.now = null
+      for (const t of Object.values(totals)) t.before = null
+    }
     return {
       ...now,
       followers,
-      totals: {
-        views: all,
-        // As on Instagram, which gives no reach beyond 30 days.
-        reach:
-          days > 30
-            ? { now: null, before: null }
-            : { now: reached, before: earlier },
-        interactions: { now: add('now'), before: add('before') },
-        likes,
-        comments,
-        saves,
-        shares: shared,
-        gained: { ...gained, before: null },
-        lost: { ...lost, before: null },
-      },
+      totals,
       daily: {
         reach: daily('reach'),
         ...(days <= 30 && { gained: daily('gained') }),
@@ -210,7 +213,7 @@ const titles = [
   'One lens, one street, one hour',
 ]
 export function samplePosts(a: Account, days: number): Posts {
-  const { now } = spans(days)
+  const { now } = spans(a.provider, days)
   const ig = a.provider === 'instagram'
   const posts: Post[] = daysIn(now)
     .filter((day) => chance(a.external + day + 'post') < 0.42)

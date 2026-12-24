@@ -29,7 +29,7 @@ const denied = () =>
     'PostDrop isn’t allowed to read this account’s statistics. Reconnect it and allow that too.',
     409,
   )
-async function ask(url: string, token: string) {
+async function ask(url: string, token: string, last = false): Promise<any> {
   let r
   try {
     r = await fetch(url, {
@@ -40,6 +40,9 @@ async function ask(url: string, token: string) {
     if (r.ok) return await r.json<any>()
   } catch (e) {
     report('insights', e)
+    // Once more, unless the creator has already waited for long.
+    if (!last && (e as Error).name !== 'TimeoutError')
+      return ask(url, token, true)
     throw new Refusal(
       'unavailable',
       'The platform isn’t responding. Try again in a few minutes.',
@@ -47,6 +50,7 @@ async function ask(url: string, token: string) {
     )
   }
   const error = (await r.json<any>().catch(() => null))?.error
+  if (!last && r.status >= 500) return ask(url, token, true)
   const reasons: string[] = (error?.errors ?? []).map((x: any) => x.reason)
   report('insights', 'HTTP ' + r.status, {
     code: error?.code,
@@ -81,20 +85,31 @@ async function ask(url: string, token: string) {
   )
     throw denied()
   throw new Refusal(
-    'unavailable',
+    r.status < 500 ? 'missing' : 'unavailable',
     'The platform didn’t send these statistics. Try again in a few minutes.',
     503,
   )
 }
 // Leaves out one part the platform doesn't give, such as the audience of a
-// small account. Anything that would fail for every part still counts.
+// small account. An outage isn't an answer, so it must not look like one.
 async function part<T>(answer: Promise<T>, without: T): Promise<T> {
   try {
     return await answer
   } catch (e) {
-    if (e instanceof Refusal && ['reconnect', 'busy'].includes(e.code)) throw e
-    return without
+    if (e instanceof Refusal && ['missing', 'statistics'].includes(e.code))
+      return without
+    throw e
   }
+}
+// Only a few at a time, since the others' time would run while they wait.
+async function each<T, R>(list: T[], run: (x: T) => Promise<R>) {
+  const out: R[] = []
+  const left = list.entries()
+  const work = async () => {
+    for (const [i, x] of left) out[i] = await run(x)
+  }
+  await Promise.all(Array.from({ length: 6 }, work))
+  return out
 }
 const number = (x: unknown) =>
   typeof x === 'number' && Number.isFinite(x) ? x : null
@@ -139,8 +154,10 @@ async function instagram(
         ),
       token,
     ).then((r): any[] => r.data ?? [])
-  const { now, before } = spans(days)
-  const totals = async (span: Span) => {
+  const { now, before } = spans('instagram', days)
+  const totals = async (
+    span: Span,
+  ): Promise<Record<string, number | null>> => {
     const answers = await Promise.all(
       windows(span).map((w) =>
         read({
@@ -157,7 +174,9 @@ async function instagram(
       igTotals.map((name) => [
         name,
         // The same person can be reached in two windows, so reach has no sum.
-        name === 'reach' && answers.length > 1
+        // Neither has a period that is partly missing.
+        (name === 'reach' && answers.length > 1) ||
+        answers.some((list) => !list.length)
           ? null
           : sum(answers.map((list) => value(list, name))),
       ]),
@@ -230,7 +249,8 @@ async function instagram(
   ] = await Promise.all([
     ask(base + '?fields=followers_count', token),
     totals(now),
-    totals(before),
+    // Instagram keeps 90 days, so there's nothing to compare those with.
+    recent ? totals(before) : {},
     part(series('reach', now), new Map<string, number>()),
     recent
       ? part(series('follower_count', lately), new Map<string, number>())
@@ -246,7 +266,7 @@ async function instagram(
     list.map((day) => found.get(day) ?? null)
   const both = (name: string): Total => ({
     now: current[name],
-    before: previous[name],
+    before: (previous as typeof current)[name] ?? null,
   })
   const change = follows as Record<string, number>
   return {
@@ -290,7 +310,7 @@ async function instagramPosts(
   token: string,
   days: number,
 ): Promise<Posts> {
-  const { now } = spans(days)
+  const { now } = spans('instagram', days)
   const since = midnight(now.from)
   const list = await ask(
     graph(e) +
@@ -308,8 +328,10 @@ async function instagramPosts(
   const recent: any[] = (list.data ?? []).filter(
     (m: any) => Date.parse(m.timestamp) >= since,
   )
-  const posts = await Promise.all(
-    recent.slice(0, most).map(async (m): Promise<Post> => {
+  let denials = 0
+  const posts = await each(
+    recent.slice(0, most),
+    async (m): Promise<Post> => {
       const reel = m.media_product_type === 'REELS'
       const metrics =
         'views,reach,saved,shares,total_interactions' +
@@ -323,7 +345,13 @@ async function instagramPosts(
             '/insights?metric=' +
             metrics,
           token,
-        ).then((r) => r.data ?? []),
+        ).then(
+          (r) => r.data ?? [],
+          (e) => {
+            if (e.code === 'statistics') denials++
+            throw e
+          },
+        ),
         [],
       )
       const stat = (name: string) => {
@@ -352,8 +380,9 @@ async function instagramPosts(
           watched: watched === null ? null : watched / 1000,
         },
       }
-    }),
+    },
   )
+  if (denials && denials === posts.length) throw denied()
   return { posts, more: recent.length > most }
 }
 // Only ever a link to a page.
@@ -394,7 +423,7 @@ const reports = (
     token,
   ).then(table)
 async function youtube(token: string, days: number): Promise<Overview> {
-  const { now, before } = spans(days)
+  const { now, before } = spans('youtube', days)
   const totals = (span: Span) =>
     reports(token, span, { metrics: Object.keys(ytTotals).join() }).then(
       ([row]) => row ?? {},
@@ -469,7 +498,7 @@ async function youtube(token: string, days: number): Promise<Overview> {
 }
 async function youtubePosts(token: string, days: number): Promise<Posts> {
   const limit = 50
-  const rows = await reports(token, spans(days).now, {
+  const rows = await reports(token, spans('youtube', days).now, {
     dimensions: 'video',
     metrics: Object.keys(ytTotals)
       .filter((m) => m !== 'subscribersLost')

@@ -24,7 +24,7 @@ import { api } from './api'
 import { ChannelFilter, channelKey, Stuck } from './dashboard'
 import { count, local, status, zone, type Job } from './delivery'
 import type { Post } from './draft'
-import { Head, Segments, usePhone, when } from './page'
+import { Head, Segments, usePhone, useSaved, when } from './page'
 import {
   addDays,
   dayKey,
@@ -63,15 +63,6 @@ function useNow() {
   }, [])
   return now
 }
-function saved(key: string, choices: string[]) {
-  try {
-    const value = localStorage.getItem(key)
-    if (value && choices.includes(value)) return value
-  } catch {
-    // The first choice works too when storage is blocked.
-  }
-  return choices[0]
-}
 
 export function Calendar({
   jobs,
@@ -99,9 +90,7 @@ export function Calendar({
 }) {
   const phone = usePhone()
   const now = useNow()
-  const [mode, setMode] = useState(() =>
-    saved('postdrop-calendar', ['week', 'month']),
-  )
+  const [mode, show] = useSaved('postdrop-calendar', ['week', 'month'], 'week')
   const [day, go] = useState(() => new Date())
   const [filter, choose] = useState('')
   const month = mode === 'month'
@@ -120,15 +109,15 @@ export function Calendar({
     to = addDays(last, 1).getTime()
   // The studio only follows the latest posts, so ask when there may be more.
   const crowded = jobs.length >= 500
-  const [older, setOlder] = useState<Job[]>([])
+  const [older, setOlder] = useState<{ from: number; to: number; jobs: Job[] }>()
   const [problem, setProblem] = useState('')
   useEffect(() => {
     if (!crowded) return
     let stale = false
     api(`/jobs?from=${from}&to=${to}`).then(
-      (rows) => {
+      (jobs) => {
         if (stale) return
-        setOlder(rows)
+        setOlder({ from, to, jobs })
         setProblem('')
       },
       (e) => stale || setProblem(e.message),
@@ -137,10 +126,14 @@ export function Calendar({
       stale = true
     }
   }, [crowded && jobs, from, to])
+  // Until then, an empty week may only look like one.
+  const complete =
+    loaded &&
+    (!crowded || (!problem && older?.from === from && older.to === to))
   const known = new Set(jobs.map((j) => j.id))
   const all = [
     ...jobs,
-    ...(crowded ? older.filter((j) => !known.has(j.id)) : []),
+    ...((crowded && older?.jobs) || []).filter((j) => !known.has(j.id)),
   ].filter((j) => j.status !== 'canceled')
   const current = all.some((j) => channelKey(j) === filter) ? filter : ''
   const slots = gather(
@@ -152,14 +145,17 @@ export function Calendar({
   )
   const on = (d: Date) => slots.filter((s) => sameDay(s.due, d))
 
-  const [detail, setDetail] = useState<{ post: string; due: number }>()
+  // One of its posts, since its time can change while it's open.
+  const [detail, setDetail] = useState<string>()
   const [listed, setListed] = useState<Date>()
   const [picking, pick] = useState<number>()
   const [change, setChange] = useState<{ slot: Slot; to?: number }>()
-  // The post may have moved on, or away, since it was opened.
   const opened =
-    detail &&
-    slots.find((s) => s.post === detail.post && s.due === detail.due)
+    detail && slots.find((s) => s.jobs.some((j) => j.id === detail))
+  useEffect(() => {
+    // It left this week, and shouldn't open again when that one is shown.
+    if (!opened) setDetail(undefined)
+  }, [!opened])
   const ask = (slot: Slot, to?: number) => {
     setDetail(undefined)
     setListed(undefined)
@@ -173,14 +169,6 @@ export function Calendar({
         ? new Date(day.getFullYear(), day.getMonth() + n, 1)
         : addDays(day, 7 * n),
     )
-  function show(next: string) {
-    setMode(next)
-    try {
-      localStorage.setItem('postdrop-calendar', next)
-    } catch {
-      // It still switches on this page.
-    }
-  }
   const title = month
     ? day.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
     : range(first, last)
@@ -189,7 +177,7 @@ export function Calendar({
     now,
     on,
     busy,
-    open: (s: Slot) => setDetail({ post: s.post, due: s.due }),
+    open: (s: Slot) => setDetail(s.key),
     list: setListed,
     pick,
     drop: ask,
@@ -247,7 +235,7 @@ export function Calendar({
         ) : (
           <Week key={from} {...view} />
         )}
-        {loaded && !slots.length && (
+        {complete && !slots.length && (
           <p className="nothing">
             {to <= now
               ? 'Nothing was posted here.'
@@ -340,7 +328,8 @@ const longDay = (d: Date) =>
     day: 'numeric',
   })
 
-// Opens itself, and is gone once closed.
+// Opens itself, and is gone once closed. Closing it, even as another one takes
+// its place, gives the focus back to what opened it.
 function Dialog({
   name,
   close,
@@ -351,7 +340,11 @@ function Dialog({
   children: (close: () => void) => ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => dialog.current?.showModal(), [])
+  useLayoutEffect(() => {
+    const el = dialog.current!
+    el.showModal()
+    return () => el.close()
+  }, [])
   return (
     <dialog ref={dialog} className="review" aria-label={name} onClose={close}>
       {children(() => dialog.current?.close())}
@@ -365,6 +358,21 @@ function stateOf({ jobs }: Slot) {
     if (jobs.some((j) => j.status === s)) return s
   return 'published'
 }
+// The time in the reader's own way, with AM or PM apart so it can wrap.
+const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
+function Hour({ at }: { at: number }) {
+  const parts = clock.formatToParts(at)
+  const half = parts.find((p) => p.type === 'dayPeriod')
+  const digits = parts.filter((p) => p !== half).map((p) => p.value)
+  return (
+    <>
+      {/* Some languages put it first. */}
+      {half && half === parts[0] && <em>{half.value}</em>}
+      <time>{digits.join('').trim()}</time>
+      {half && half !== parts[0] && <em>{half.value}</em>}
+    </>
+  )
+}
 function Chip({
   slot,
   open,
@@ -373,7 +381,8 @@ function Chip({
 }: {
   slot: Slot
   open: (s: Slot) => void
-  drag?: (s?: Slot) => void
+  // Called with the post as it's picked up, and with nothing once let go.
+  drag?: (s?: Slot, e?: DragEvent) => void
   busy?: boolean
 }) {
   const state = stateOf(slot)
@@ -388,7 +397,7 @@ function Chip({
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', slot.name)
         e.dataTransfer.effectAllowed = 'move'
-        drag?.(slot)
+        drag?.(slot, e)
       }}
       onDragEnd={() => drag?.()}
       onClick={(e) => {
@@ -400,7 +409,7 @@ function Chip({
     >
       <span>
         <Icon />
-        <time>{time(slot.due)}</time>
+        <Hour at={slot.due} />
         {providers.map((p) => (
           <PlatformIcon key={p} name={p} />
         ))}
@@ -432,9 +441,18 @@ function Week({
   drop,
 }: View) {
   const scroller = useRef<HTMLDivElement>(null)
-  const [dragged, drag] = useState<Slot>()
+  const [dragged, hold] = useState<Slot>()
   // Where a click or a drop would land.
   const [aim, setAim] = useState<number>()
+  // How far below its time a post was picked up.
+  const grip = useRef(0)
+  // Whether a click began in free space, rather than on a post.
+  const pressed = useRef(false)
+  function drag(s?: Slot, e?: DragEvent) {
+    if (s && e) grip.current = height(e, e.currentTarget.closest('.day')!) - top(s.due)
+    else setAim(undefined)
+    hold(s)
+  }
   useLayoutEffect(() => {
     const el = scroller.current!
     // Opens on this moment, or on the first post of another week.
@@ -446,26 +464,34 @@ function Week({
         )
     el.scrollTop = (minutes / 60) * hourHeight - el.clientHeight / 3
   }, [])
-  function at(e: MouseEvent, d: Date, step: number) {
-    const y = e.clientY - e.currentTarget.getBoundingClientRect().top
-    const minutes = Math.min(
-      24 * 60 - step,
-      Math.max(0, Math.floor(((y / hourHeight) * 60) / step) * step),
-    )
-    // Built from its parts, so days on which the clocks change stay right.
-    return new Date(
+  // Built from its parts, so days on which the clocks change stay right.
+  const at = (d: Date, y: number, round: (n: number) => number, step: number) =>
+    new Date(
       d.getFullYear(),
       d.getMonth(),
       d.getDate(),
       0,
-      minutes,
+      Math.min(
+        24 * 60 - step,
+        Math.max(0, round(((y / hourHeight) * 60) / step) * step),
+      ),
     ).getTime()
-  }
   const free = (t: number) => t > now
   // The free half hour under the pointer, if there is one.
   function gap(e: MouseEvent, d: Date) {
-    const t = at(e, d, 30)
+    const t = at(d, height(e, e.currentTarget), Math.floor, 30)
     if (e.target === e.currentTarget && free(t) && !busy) return t
+  }
+  // Where a post would go, if it's still ahead. One that only moves sideways
+  // keeps its exact time.
+  function landing(e: DragEvent, d: Date) {
+    if (!dragged) return
+    const y = height(e, e.currentTarget) - grip.current
+    const t =
+      Math.abs(y - top(dragged.due)) < hourHeight / 8
+        ? sameTime(dragged.due, d)
+        : at(d, y, Math.round, 15)
+    if (free(t)) return t
   }
   return (
     <div className="card week" ref={scroller}>
@@ -516,22 +542,24 @@ function Week({
               }
               onMouseMove={(e) => setAim(gap(e, d))}
               onMouseLeave={() => setAim(undefined)}
+              onMouseDown={(e) => {
+                pressed.current = e.target === e.currentTarget
+              }}
               onClick={(e) => {
                 const t = gap(e, d)
-                if (t) pick(t)
+                if (t && pressed.current) pick(t)
               }}
-              onDragOver={(e: DragEvent) => {
-                const t = at(e, d, 15)
-                if (!dragged || !free(t)) return setAim(undefined)
-                e.preventDefault()
+              onDragOver={(e) => {
+                const t = landing(e, d)
+                if (t) e.preventDefault()
                 setAim(t)
               }}
+              onDragLeave={(e) => left(e) && setAim(undefined)}
               onDrop={(e) => {
                 e.preventDefault()
-                const t = at(e, d, 15)
-                setAim(undefined)
-                drag(undefined)
-                if (dragged && free(t) && t !== dragged.due) drop(dragged, t)
+                const t = landing(e, d)
+                drag()
+                if (dragged && t && t !== dragged.due) drop(dragged, t)
               }}
             >
               {sameDay(now, d) && (
@@ -540,20 +568,20 @@ function Week({
               {aiming && (
                 <span
                   className={dragged ? 'aim dropping' : 'aim'}
-                  style={{ top: top(aim) }}
+                  style={{ top: dragged ? place(aim) : top(aim) }}
                   aria-hidden
                 >
                   <Plus />
                   {time(aim)}
                 </span>
               )}
-              {lanes(on(d), (eventHeight / hourHeight) * 3600000).map(
+              {lanes(on(d), eventHeight, (s) => place(s.due)).map(
                 ({ slot, lane, of, hidden }) => (
                   <div
                     key={slot.key}
                     className="event"
                     style={{
-                      top: Math.min(top(slot.due), 24 * hourHeight - eventHeight),
+                      top: place(slot.due),
                       left: `${(100 * lane) / of}%`,
                       width: `${100 / of}%`,
                     }}
@@ -583,6 +611,23 @@ function top(t: number) {
   const d = new Date(t)
   return (d.getHours() + d.getMinutes() / 60) * hourHeight
 }
+// The last posts of a day still show in full.
+const place = (t: number) => Math.min(top(t), 24 * hourHeight - eventHeight)
+const height = (e: MouseEvent, day: Element) =>
+  e.clientY - day.getBoundingClientRect().top
+// Whether a drag left this day, and not just for something inside it.
+const left = (e: DragEvent) =>
+  !(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)
+function sameTime(time: number, d: Date) {
+  const t = new Date(time)
+  return new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate(),
+    t.getHours(),
+    t.getMinutes(),
+  ).getTime()
+}
 
 function Month({
   shown,
@@ -596,18 +641,11 @@ function Month({
   month,
   phone,
 }: View & { month: number; phone: boolean }) {
-  const [dragged, drag] = useState<Slot>()
+  const [dragged, hold] = useState<Slot>()
   const [over, setOver] = useState('')
-  // A post keeps its time of day when it changes days.
-  const moved = (s: Slot, d: Date) => {
-    const t = new Date(s.due)
-    return new Date(
-      d.getFullYear(),
-      d.getMonth(),
-      d.getDate(),
-      t.getHours(),
-      t.getMinutes(),
-    ).getTime()
+  function drag(s?: Slot) {
+    hold(s)
+    setOver('')
   }
   return (
     <div className="card month">
@@ -656,17 +694,17 @@ function Month({
             key={dayKey(d)}
             className={className}
             onDragOver={(e) => {
-              if (!dragged || moved(dragged, d) <= now) return setOver('')
+              if (!dragged || sameTime(dragged.due, d) <= now)
+                return setOver('')
               e.preventDefault()
               setOver(dayKey(d))
             }}
-            onDragLeave={() => setOver('')}
+            onDragLeave={(e) => left(e) && setOver('')}
             onDrop={(e) => {
               e.preventDefault()
-              setOver('')
-              drag(undefined)
+              drag()
               if (dragged && !sameDay(dragged.due, d))
-                drop(dragged, moved(dragged, d))
+                drop(dragged, sameTime(dragged.due, d))
             }}
           >
             <div>
@@ -821,7 +859,11 @@ function Details({
             type="button"
             className={failed ? 'primary' : 'secondary'}
             disabled={busy}
-            onClick={open}
+            // Closed first, so what the studio says next isn't behind it.
+            onClick={() => {
+              close()
+              open()
+            }}
           >
             {failed ? 'Review and retry' : waiting ? 'Edit post' : 'Open draft'}
           </button>
@@ -889,7 +931,10 @@ function Fill({
                 type="button"
                 className="secondary"
                 disabled={blocked}
-                onClick={() => open(p.id, due)}
+                onClick={() => {
+                  close()
+                  open(p.id, due)
+                }}
               >
                 <FileVideo />
                 <span dir="auto">{p.draft.title.trim() || p.name}</span>
@@ -906,7 +951,10 @@ function Fill({
           type="button"
           className="primary"
           disabled={blocked}
-          onClick={() => create(due)}
+          onClick={() => {
+            close()
+            create(due)
+          }}
         >
           {working ? (
             <span dir="auto">Continue {working}</span>

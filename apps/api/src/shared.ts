@@ -20,6 +20,7 @@ export class Refusal extends HTTPException {
       | 'channel'
       | 'unavailable'
       | 'statistics'
+      | 'missing'
       | 'busy',
     message: string,
     status: Status = 400,

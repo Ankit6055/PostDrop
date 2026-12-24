@@ -17,14 +17,21 @@ test('days follow Pacific time, whatever the season', () => {
   for (const d of ['2026-03-08', '2026-11-01']) assert.equal(dayOf(midnight(d)), d)
   assert.equal(shift('2026-12-31', 1), '2027-01-01')
   // Seven in the morning in UTC is still yesterday there.
-  const { now, before } = spans(7, Date.parse('2026-12-24T07:00:00Z'))
+  const at = Date.parse('2026-12-24T07:00:00Z')
+  const { now, before } = spans('instagram', 7, at)
   assert.deepEqual(now, { from: '2026-12-16', to: '2026-12-22' })
   assert.deepEqual(before, { from: '2026-12-09', to: '2026-12-15' })
   assert.equal(daysIn(now).length, 7)
+  // YouTube hasn't counted the last two of those yet.
+  assert.deepEqual(spans('youtube', 7, at), {
+    now: { from: '2026-12-14', to: '2026-12-20' },
+    before: { from: '2026-12-07', to: '2026-12-13' },
+  })
 })
 
-// One live account of each platform, answered by `reply`.
+// One live account of each platform, answered by `reply`, on a Thursday noon.
 async function world(t, reply) {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-24T20:00:00Z') })
   const { db, DB } = database()
   db.exec('PRAGMA foreign_keys=ON')
   const env = {
@@ -106,14 +113,28 @@ function instagram(u) {
     })
   }
   // Saves are missing, as when the platform has no data.
-  return Response.json({ data: [total('views', 100), total('reach', 60), total('likes', 0)] })
+  const now = dayOf(since * 1000) >= '2026-11-24'
+  return Response.json({ data: [total('views', now ? 100 : 80), total('reach', now ? 60 : 50), total('likes', 0)] })
 }
+// The days a call asked for, leaving out the end.
+const asked = (calls, metric) =>
+  calls
+    .map((u) => u.searchParams)
+    .filter((q) => q.get('metric')?.startsWith(metric))
+    .map((q) => ['since', 'until'].map((x) => dayOf(q.get(x) * 1000)))
 test('Instagram: totals, days, people, and nothing invented', async (t) => {
   const w = await world(t, instagram)
   const { body } = await w.get('ig?days=30')
   assert.equal(body.followers, 1200)
-  assert.deepEqual(body.totals.views, { now: 100, before: 100 })
-  assert.deepEqual(body.totals.reach, { now: 60, before: 60 })
+  assert.deepEqual([body.from, body.to], ['2026-11-24', '2026-12-23'])
+  assert.deepEqual(asked(w.calls, 'views,'), [
+    ['2026-11-24', '2026-12-24'],
+    // An hour short of the last day, since the clocks changed in between.
+    ['2026-10-25', '2026-11-23'],
+  ])
+  assert.deepEqual(asked(w.calls, 'follower_count'), [['2026-11-25', '2026-12-24']])
+  assert.deepEqual(body.totals.views, { now: 100, before: 80 })
+  assert.deepEqual(body.totals.reach, { now: 60, before: 50 })
   assert.deepEqual(body.totals.likes, { now: 0, before: 0 })
   assert.deepEqual(body.totals.saves, { now: null, before: null })
   assert.deepEqual(body.totals.gained, { now: 9, before: null })
@@ -132,12 +153,27 @@ test('Instagram: totals, days, people, and nothing invented', async (t) => {
 test('Instagram: 90 days are three windows, and reach is never added up', async (t) => {
   const w = await world(t, instagram)
   const { body } = await w.get('ig?days=90')
-  assert.equal(body.totals.views.now, 300)
+  // Only these, since Instagram forgets everything older than 90 days.
+  const windows = [
+    ['2026-09-25', '2026-10-25'],
+    ['2026-10-25', '2026-11-23'],
+    ['2026-11-24', '2026-12-24'],
+  ]
+  for (const metric of ['views,', 'reach', 'follows']) assert.deepEqual(asked(w.calls, metric), windows, metric)
+  assert.deepEqual(body.totals.views, { now: 260, before: null })
   assert.deepEqual(body.totals.reach, { now: null, before: null })
   assert.equal(body.daily.reach.length, 90)
   assert.equal(body.daily.gained, undefined)
   assert.deepEqual(body.sources, [])
   assert.ok(w.calls.length <= 40, w.calls.length + ' calls')
+})
+test('a period that is partly missing has no total', async (t) => {
+  const w = await world(t, (u) =>
+    u.searchParams.get('metric')?.startsWith('views,') && asked([u], 'views')[0][0] === '2026-10-25'
+      ? Response.json({ data: [] })
+      : instagram(u),
+  )
+  assert.equal((await w.get('ig?days=90')).body.totals.views.now, null)
 })
 test('a small account without an audience still gets its numbers', async (t) => {
   const w = await world(t, (u) =>
@@ -186,6 +222,69 @@ test('Instagram posts: 40 at most, each with its own numbers or none', async (t)
   assert.equal(posts[3].link, '')
   assert.deepEqual([posts[4].stats.views, posts[4].stats.likes], [null, 7])
 })
+test('an outage never looks like missing numbers', async (t) => {
+  let broken = /nothing/,
+    how
+  const w = await world(t, (u) => {
+    if (broken.test(u.href)) return how()
+    if (u.pathname.endsWith('/media'))
+      return Response.json({
+        data: ['a', 'b'].map((id) => ({ id, media_type: 'IMAGE', timestamp: '2026-12-20T10:00:00+0000' })),
+      })
+    return instagram(u)
+  })
+  const older = () => w.db.prepare('UPDATE account_insights SET at=at-3600000').run()
+  const good = (await w.get('ig')).body
+  const outages = {
+    'an error': () => new Response('', { status: 500 }),
+    'no connection': () => {
+      throw TypeError('fetch failed')
+    },
+    'a timeout': () => {
+      throw new DOMException('slow', 'TimeoutError')
+    },
+  }
+  for (const [name, fail] of Object.entries(outages)) {
+    how = fail
+    for (const part of [/breakdown=age/, /follower_count/, /time_series.*metric=reach|metric=reach.*time_series/]) {
+      broken = part
+      older()
+      const { status, body } = await w.get('ig')
+      assert.equal(status, 200)
+      assert.ok(body.problem, name + ' in ' + part)
+      assert.deepEqual([body.ages, body.daily], [good.ages, good.daily], name + ' in ' + part)
+    }
+    broken = /\/b\/insights/
+    assert.equal((await w.get('ig/posts')).body.code, 'unavailable', name)
+  }
+  assert.equal(w.db.prepare("SELECT count(*) n FROM account_insights WHERE kind LIKE 'posts%'").get().n, 0)
+  // It's asked once more, except after a timeout, which already took long.
+  broken = /\/b\/insights/
+  for (const [name, times] of [['an error', 2], ['no connection', 2], ['a timeout', 1]]) {
+    how = outages[name]
+    w.calls.length = 0
+    await w.get('ig/posts')
+    assert.equal(w.calls.filter((u) => broken.test(u.href)).length, times, name)
+  }
+  let once = 0
+  how = () => (once++ ? Response.json({ data: [{ name: 'views', values: [{ value: 3 }] }] }) : outages['an error']())
+  assert.deepEqual((await w.get('ig/posts')).body.posts.map((p) => p.stats.views), [80, 3])
+})
+test('posts that may not be read say so, unless it is only some of them', async (t) => {
+  let refused = /[ab]\/insights/
+  const w = await world(t, (u) =>
+    u.pathname.endsWith('/media')
+      ? Response.json({
+          data: ['a', 'b'].map((id) => ({ id, media_type: 'IMAGE', timestamp: '2026-12-20T10:00:00+0000' })),
+        })
+      : refused.test(u.pathname)
+        ? Response.json({ error: { code: 10 } }, { status: 403 })
+        : Response.json({ data: [{ name: 'views', values: [{ value: 3 }] }] }),
+  )
+  assert.equal((await w.get('ig/posts')).body.code, 'statistics')
+  refused = /a\/insights/
+  assert.deepEqual((await w.get('ig/posts')).body.posts.map((p) => p.stats.views), [null, 3])
+})
 const reports = (names, rows) =>
   Response.json({ columnHeaders: names.map((name) => ({ name })), rows })
 function youtube(u) {
@@ -218,6 +317,14 @@ test('YouTube: its own numbers, as it reports them', async (t) => {
   assert.deepEqual(body.totals.views, { now: 10, before: 10 })
   assert.equal(body.totals.minutes.now, 11)
   assert.equal(body.daily.views.length, 90)
+  const totals = w.calls.map((u) => u.searchParams).filter((q) => q.get('metrics') && !q.get('dimensions'))
+  assert.deepEqual(
+    totals.map((q) => [q.get('startDate'), q.get('endDate')]),
+    [
+      ['2026-09-23', '2026-12-21'],
+      ['2026-06-25', '2026-09-22'],
+    ],
+  )
   assert.deepEqual([body.daily.views[0], body.daily.views[1]], [10, null])
   assert.deepEqual(body.ages.map((a) => a.key), ['18-24', '65+'])
   assert.deepEqual(body.genders.map((a) => a.key), ['female', 'other'])
@@ -256,6 +363,35 @@ test('answers are kept for a while, and outlive a failing platform', async (t) =
   assert.equal(body.totals.views.now, 10)
   assert.match(body.problem, /isn’t|didn’t/)
   assert.equal((await w.get('yt/posts')).status, 503)
+  // Access that is gone isn't even tried.
+  down = false
+  w.db.exec("UPDATE connected_accounts SET problem='reconnect' WHERE id='yt'")
+  const before = w.calls.length
+  assert.match((await w.get('yt')).body.problem, /Reconnect/)
+  assert.equal((await w.get('yt/posts')).body.code, 'reconnect')
+  assert.equal(w.calls.length, before)
+})
+test('reading statistics never undoes a reconnection', async (t) => {
+  const w = await world(t, () => assert.fail('Not asked'))
+  const { access } = await import('../src/accounts.ts')
+  const old = await seal(w.env, 'youtubeXyt', { access: 'token', refresh: 'old' })
+  w.db.prepare("UPDATE connected_accounts SET secret=?,expires=0 WHERE id='yt'").run(old)
+  Object.assign(w.env, { YT_CLIENT_ID: 'id', YT_CLIENT_SECRET: 'secret' })
+  const account = w.db.prepare("SELECT * FROM connected_accounts WHERE id='yt'").get()
+  let meanwhile = () => {}
+  globalThis.fetch.mock.mockImplementation(async () => {
+    meanwhile()
+    return Response.json({ access_token: 'renewed', expires_in: 3600 })
+  })
+  const now = () => w.db.prepare("SELECT secret,expires FROM connected_accounts WHERE id='yt'").get()
+  meanwhile = () => w.db.exec("UPDATE connected_accounts SET secret='newer',expires=9 WHERE id='yt'")
+  assert.equal(await access(w.env, account), 'renewed')
+  assert.deepEqual({ ...now() }, { secret: 'newer', expires: 9 })
+  // Without one, the renewed access is kept.
+  meanwhile = () => {}
+  w.db.prepare("UPDATE connected_accounts SET secret=?,expires=0 WHERE id='yt'").run(old)
+  await access(w.env, account)
+  assert.equal(now().expires, Date.now() + 3600000)
 })
 test('refusals say what to do, and none of them blocks publishing', async (t) => {
   let answer

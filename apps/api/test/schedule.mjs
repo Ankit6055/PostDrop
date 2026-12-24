@@ -148,6 +148,8 @@ test('moving changes only the time, and still guards everything else', async () 
   const during = (from, to) => api(`/jobs?from=${from}&to=${to}`, cookie)
   assert.equal((await during(move.due, move.due + 1)).length, 1)
   assert.equal((await during(move.due - hour, move.due)).length, 0)
+  for (const query of ['from=1', 'to=1', 'from=a&to=2', 'from=2&to=1'])
+    assert.equal((await request('/jobs?' + query, cookie)).status, 400, query)
   // It goes out at the new time.
   await api(path, cookie, { ...move, version: 2, due: Date.now() + 1500 }, 'PATCH')
   const rows = await until(cookie, (r) => r[0].status === 'published')
@@ -165,6 +167,10 @@ test('options are saved, checked, and mark a scheduled post as outdated', async 
       400,
     )
   await api('/jobs', cookie, { ...job('instagram'), due: Date.now() + 3600000 })
+  // Options that were tried and taken back change nothing.
+  const usual = { trial: '', feed: true, collaborators: [], ai: false }
+  assert.equal((await save({ ...snapshot, reel: usual })).status, 200)
+  assert.equal((await api('/jobs', cookie))[0].outdated, false)
   const edited = { ...snapshot, reel, caption: '#x '.repeat(31) }
   assert.equal((await save(edited)).status, 200)
   assert.deepEqual((await api('/posts/' + post, cookie)).draft.reel, reel)
