@@ -148,7 +148,7 @@ function live(t) {
         ? {
             access_token: 'short',
             permissions:
-              'instagram_business_basic,instagram_business_content_publish',
+              'instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights',
           }
         : url.includes('/me?')
           ? { account_type: 'BUSINESS', user_id: 'id-' + who, username: who }
@@ -183,6 +183,7 @@ function live(t) {
       const consent = new URL(url)
       // Otherwise Instagram silently reuses the account signed in there.
       assert.equal(consent.searchParams.get('force_reauth'), 'true')
+      assert.match(consent.searchParams.get('scope'), /manage_insights/)
       const state = consent.searchParams.get('state')
       const r = await app.request(
         '/api/connect/instagram/callback?code=c&state=' + state,
@@ -216,4 +217,5 @@ test('renewing with the wrong account adds it and never replaces the other', asy
   assert.equal(accounts.length, 2)
   assert.equal(accounts[0].id, a.id)
   assert.equal(accounts[0].problem, null)
+  assert.equal(accounts[0].insights, 1)
 })

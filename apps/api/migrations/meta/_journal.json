@@ -71,6 +71,13 @@
       "when": 1798057356344,
       "tag": "0009_publishing_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798125940880,
+      "tag": "0010_insights",
+      "breakpoints": true
     }
   ]
 }

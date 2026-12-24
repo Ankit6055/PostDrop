@@ -23,6 +23,11 @@ const scopes = {
     (s) => 'https://www.googleapis.com/auth/' + s,
   ),
 }
+// Asked for along with the others, but posting works without it.
+const statistics = {
+  instagram: 'instagram_business_manage_insights',
+  youtube: 'https://www.googleapis.com/auth/yt-analytics.readonly',
+}
 export const graph = (e: Env) => 'https://graph.instagram.com/' + e.IG_VERSION
 const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 async function key(e: Env) {
@@ -168,6 +173,7 @@ export async function exchange(
       refresh: token.refresh_token,
     }),
     expires: Date.now() + token.expires_in * 1000,
+    insights: allowed.includes(statistics[p]) ? 1 : 0,
   }
 }
 export async function connection(
@@ -261,7 +267,7 @@ export function accountRoutes(app: Hono<AppEnv>) {
     const args = [c.var.user.id, mode(c.env)]
     const accounts = (
       await c.env.DB.prepare(
-        'SELECT id,provider,external,label,problem,expires FROM connected_accounts WHERE owner=? AND mode=? ORDER BY provider,label COLLATE NOCASE,external',
+        "SELECT id,provider,external,label,problem,expires,(mode='demo' OR insights IS 1) AS insights FROM connected_accounts WHERE owner=? AND mode=? ORDER BY provider,label COLLATE NOCASE,external",
       )
         .bind(...args)
         .all()
@@ -308,7 +314,7 @@ export function accountRoutes(app: Hono<AppEnv>) {
           redirect_uri,
           state: id,
           response_type: 'code',
-          scope: scopes[p].join(ig ? ',' : ' '),
+          scope: [...scopes[p], statistics[p]].join(ig ? ',' : ' '),
           ...(ig
             ? { force_reauth: 'true', enable_fb_login: 'false' }
             : { access_type: 'offline', prompt: 'consent select_account' }),
@@ -356,9 +362,9 @@ export function accountRoutes(app: Hono<AppEnv>) {
     try {
       const a = await exchange(e, p, code)
       await e.DB.prepare(
-        "UPDATE oauth_grants SET external=?,label=?,secret=?,expires=?,stage='preview' WHERE id=?",
+        "UPDATE oauth_grants SET external=?,label=?,secret=?,expires=?,insights=?,stage='preview' WHERE id=?",
       )
-        .bind(a.external, a.label, a.secret, a.expires, id)
+        .bind(a.external, a.label, a.secret, a.expires, a.insights, id)
         .run()
       return back()
     } catch (error) {
@@ -374,9 +380,9 @@ export function accountRoutes(app: Hono<AppEnv>) {
     const [r] = await db.batch([
       db
         .prepare(
-          `INSERT INTO connected_accounts(id,owner,provider,mode,external,label,secret,expires,updated)
- SELECT id,owner,provider,mode,external,label,secret,expires,updated FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=? AND stage='preview' AND updated>?
- ON CONFLICT(owner,mode,provider,external) DO UPDATE SET label=excluded.label,secret=excluded.secret,expires=excluded.expires,updated=excluded.updated,problem=NULL,checked=NULL`,
+          `INSERT INTO connected_accounts(id,owner,provider,mode,external,label,secret,expires,updated,insights)
+ SELECT id,owner,provider,mode,external,label,secret,expires,updated,insights FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=? AND stage='preview' AND updated>?
+ ON CONFLICT(owner,mode,provider,external) DO UPDATE SET label=excluded.label,secret=excluded.secret,expires=excluded.expires,updated=excluded.updated,insights=excluded.insights,problem=NULL,checked=NULL`,
         )
         .bind(...args, Date.now() - 600000),
       db

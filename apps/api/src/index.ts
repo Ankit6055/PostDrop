@@ -6,11 +6,12 @@ import { getAuth, parseOrigins, type AuthSession } from './lib/auth'
 import { HTTPException } from 'hono/http-exception'
 import { mediaRoutes } from './media'
 import { accountRoutes } from './accounts'
+import { insightRoutes } from './insights'
 import { jobRoutes } from './jobs'
 import { recover } from './dispatch'
 import { retain } from './retention'
 import { removeUser } from './remove'
-import { report } from './shared'
+import { Refusal, report } from './shared'
 
 export type AppEnv = {
   Bindings: CloudflareBindings
@@ -22,6 +23,8 @@ export type AppEnv = {
 
 const app = new Hono<AppEnv>()
 app.onError((e, c) => {
+  if (e instanceof Refusal)
+    return c.json({ error: e.message, code: e.code }, e.status)
   if (e instanceof HTTPException) return c.json({ error: e.message }, e.status)
   if (e instanceof ZodError)
     return c.json({ error: 'Check your input and try again' }, 400)
@@ -92,6 +95,7 @@ app.delete('/api/users/:id', async (c) => {
 mediaRoutes(app)
 accountRoutes(app)
 jobRoutes(app)
+insightRoutes(app)
 export { PublishWorkflow } from './workflow'
 export default {
   fetch: app.fetch,

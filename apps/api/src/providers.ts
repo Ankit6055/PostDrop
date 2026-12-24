@@ -116,11 +116,35 @@ export async function advance(
         caption: d.caption,
         video_url: await signed(e, a),
       })
+      const { trial, feed, collaborators, ai } = d.reel ?? {}
+      // A trial Reel can't have collaborators, and isn't shown in the feed yet.
+      if (trial)
+        body.set(
+          'trial_params',
+          JSON.stringify({
+            graduation_strategy: trial === 'auto' ? 'SS_PERFORMANCE' : 'MANUAL',
+          }),
+        )
+      else {
+        if (feed === false) body.set('share_to_feed', 'false')
+        if (collaborators?.length)
+          body.set('collaborators', JSON.stringify(collaborators))
+      }
+      if (ai) body.set('is_ai_generated', 'true')
       const r = await get(base + j.external + '/media', {
         method: 'POST',
         body,
       })
-      if (!r.ok) return wait(r)
+      if (!r.ok) {
+        const o = await wait(r)
+        if (o !== failed || !(trial || collaborators?.length)) return o
+        return {
+          ...failed,
+          reason: trial
+            ? 'Instagram rejected this trial Reel. It may not offer trials to this account yet. Turn that off, then retry.'
+            : 'Instagram rejected this Reel. Check the collaborators’ usernames, the video and the settings.',
+        }
+      }
       cp.container = (await data(r)).id
       if (!cp.container) return failed
       await save()
@@ -213,10 +237,15 @@ export async function advance(
           'X-Upload-Content-Type': 'video/mp4',
         },
         body: JSON.stringify({
-          snippet: { title: d.title, description: d.description },
+          snippet: {
+            title: d.title,
+            description: d.description,
+            ...(d.short?.tags.length && { tags: d.short.tags }),
+          },
           status: {
             privacyStatus: d.privacy,
             selfDeclaredMadeForKids: d.audience === 'kids',
+            ...(d.short?.ai && { containsSyntheticMedia: true }),
           },
         }),
       },

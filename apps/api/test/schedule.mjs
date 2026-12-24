@@ -121,3 +121,56 @@ test('schedule a canceled destination again', async () => {
   assert.equal(rows.length, 1)
   assert.equal(rows[0].version, 3)
 })
+test('moving changes only the time, and still guards everything else', async () => {
+  const { cookie, job, post } = await setup()
+  const other = await creator()
+  const hour = 3600000
+  const { id } = await api('/jobs', cookie, {
+    ...job('youtube'),
+    due: Date.now() + hour,
+  })
+  const path = '/jobs/' + id
+  // The draft changes meanwhile. Moving must not publish that text.
+  const { snapshot } = job('youtube')
+  await api('/posts/' + post, cookie, { ...snapshot, title: 'Later' }, 'PUT')
+  const move = { action: 'move', version: 1, due: Date.now() + 5 * hour }
+  const send = (body, who = cookie) => request(path, who, body, 'PATCH')
+  assert.equal((await send(move, other.cookie)).status, 404)
+  assert.equal((await send({ ...move, due: undefined })).status, 400)
+  assert.equal((await send({ ...move, due: Date.now() - 1 })).status, 400)
+  await api(path, cookie, move, 'PATCH')
+  assert.equal((await send(move)).status, 409)
+  const [row] = await api('/jobs', cookie)
+  assert.deepEqual(
+    [row.due, row.version, row.title, row.outdated],
+    [move.due, 2, 'Test', true],
+  )
+  const during = (from, to) => api(`/jobs?from=${from}&to=${to}`, cookie)
+  assert.equal((await during(move.due, move.due + 1)).length, 1)
+  assert.equal((await during(move.due - hour, move.due)).length, 0)
+  // It goes out at the new time.
+  await api(path, cookie, { ...move, version: 2, due: Date.now() + 1500 }, 'PATCH')
+  const rows = await until(cookie, (r) => r[0].status === 'published')
+  assert.equal(rows[0].title, 'Test')
+  assert.equal((await send({ ...move, version: 3 })).status, 409)
+})
+test('options are saved, checked, and mark a scheduled post as outdated', async () => {
+  const { cookie, job, post } = await setup()
+  const { snapshot } = job('instagram')
+  const reel = { trial: '', feed: false, collaborators: ['a.b'], ai: true }
+  const save = (body) => request('/posts/' + post, cookie, body, 'PUT')
+  for (const collaborators of [['A b'], ['a', 'b', 'c', 'd']])
+    assert.equal(
+      (await save({ ...snapshot, reel: { ...reel, collaborators } })).status,
+      400,
+    )
+  await api('/jobs', cookie, { ...job('instagram'), due: Date.now() + 3600000 })
+  const edited = { ...snapshot, reel, caption: '#x '.repeat(31) }
+  assert.equal((await save(edited)).status, 200)
+  assert.deepEqual((await api('/posts/' + post, cookie)).draft.reel, reel)
+  const [row] = await api('/jobs', cookie)
+  assert.equal(row.outdated, true)
+  const edit = { action: 'edit', version: 1, due: row.due, snapshot: edited }
+  const refused = await request('/jobs/' + row.id, cookie, edit, 'PATCH')
+  assert.match((await refused.json()).error, /30 hashtags/)
+})

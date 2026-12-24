@@ -4,6 +4,7 @@ import {
   text,
   integer,
   index,
+  primaryKey,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
@@ -61,6 +62,8 @@ const identity = () => ({
   label: text().notNull(),
   secret: text().notNull(),
   expires: integer().notNull(),
+  // Whether the creator also let PostDrop read this account's statistics.
+  insights: integer(),
 })
 export const connections = sqliteTable(
   'connected_accounts',
@@ -79,6 +82,24 @@ export const connections = sqliteTable(
       t.provider,
       t.external,
     ),
+  ],
+)
+// The last answer from Instagram or YouTube, so opening a page again is quick.
+// It goes when the account does.
+export const insights = sqliteTable(
+  'account_insights',
+  {
+    account: text()
+      .notNull()
+      .references(() => connections.id, { onDelete: 'cascade' }),
+    // What was asked, as in 'overview:30'.
+    kind: text().notNull(),
+    at: integer().notNull(),
+    data: text().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.account, t.kind] }),
+    index('old_insights').on(t.at),
   ],
 )
 export const grants = sqliteTable('oauth_grants', {
