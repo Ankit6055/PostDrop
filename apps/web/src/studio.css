@@ -287,8 +287,9 @@
   background: #c22b1f;
   color: #fff;
 }
-/* Collapsed, the sidebar is a rail of icons: the screens in the middle, and
-   what's needed less often at the bottom. */
+/* Collapsed, the sidebar is a rail of icons: the button that expands it under
+   the logo, the screens in the middle, and what's needed less often at the
+   bottom. */
 .narrow {
   width: 68px;
   align-items: center;
@@ -296,7 +297,12 @@
   padding: 8px 0 14px;
 }
 .narrow .side-top {
+  flex-direction: column;
+  height: auto;
   padding: 0;
+}
+.narrow .brand {
+  height: 52px;
 }
 .narrow .brand span,
 .narrow .profile :is(.person, .lucide) {

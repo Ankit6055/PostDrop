@@ -641,11 +641,17 @@ try {
     assert.ok(foot >= 0 && cut === 0, 'Avatar is cut off at ' + height)
   }
   await resize({ width: 1200, height: 930 })
+  // The button that expands is right under the logo.
+  const logo = await p.locator('.sidebar .brand').boundingBox()
+  const expand = await p.getByRole('button', { name: 'Expand sidebar' }).boundingBox()
+  const below = expand.y - logo.y - logo.height
+  assert.ok(below >= 0 && below <= 8, 'Expand is not under the logo: ' + below)
+  assert.ok(Math.abs(expand.x + expand.width / 2 - logo.x - logo.width / 2) <= 1)
   // The name of an icon shows beside it, for a mouse and for the keyboard.
   const drafts = p.locator('.sidebar nav a[href="#drafts"]')
   await drafts.hover()
   await drafts.getByText('Drafts').waitFor()
-  // The button that expands moves, and stays in focus.
+  // The button moves, and stays in focus.
   await p.getByRole('button', { name: 'Expand sidebar' }).press('Enter')
   const collapse = p.getByRole('button', { name: 'Collapse sidebar' })
   assert.ok(await collapse.evaluate((el) => el === document.activeElement))

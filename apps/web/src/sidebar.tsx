@@ -10,8 +10,7 @@ import {
   PenLine,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { flushSync } from 'react-dom'
+import { useEffect, useState, type ReactNode } from 'react'
 import { usePhone, useTablet } from './page'
 
 export const views = {
@@ -19,8 +18,8 @@ export const views = {
   calendar: 'Calendar',
   scheduled: 'Scheduled',
   drafts: 'Drafts',
-  history: 'History',
   analytics: 'Analytics',
+  history: 'History',
   connections: 'Accounts',
   account: 'Your account',
 }
@@ -30,8 +29,8 @@ const icons: Partial<Record<View, LucideIcon>> = {
   calendar: CalendarDays,
   scheduled: CalendarClock,
   drafts: FileVideo,
-  history: History,
   analytics: ChartColumn,
+  history: History,
   connections: Link2,
 }
 const current = (): View => {
@@ -122,11 +121,8 @@ export function Sidebar({
   })
   // Only icons, spread over the whole height.
   const rail = !phone && (narrow || tablet)
-  const switcher = useRef<HTMLButtonElement>(null)
   function toggle() {
-    // The button moves, and the focus goes with it.
-    flushSync(() => setNarrow(!narrow))
-    switcher.current?.focus()
+    setNarrow(!narrow)
     try {
       localStorage.setItem('postdrop-sidebar', narrow ? 'wide' : 'narrow')
     } catch {
@@ -144,7 +140,6 @@ export function Sidebar({
   const label = narrow ? 'Expand sidebar' : 'Collapse sidebar'
   const collapse = !phone && !tablet && (
     <button
-      ref={switcher}
       type="button"
       className="menu collapse"
       aria-label={label}
@@ -162,7 +157,7 @@ export function Sidebar({
           <img width="36" height="36" src="/favicon.svg" alt="" />
           <span>PostDrop</span>
         </a>
-        {!rail && collapse}
+        {collapse}
       </div>
       <nav aria-label="Studio">
         {phone ? (
@@ -183,15 +178,14 @@ export function Sidebar({
                 'calendar',
                 'scheduled',
                 'drafts',
-                'history',
                 'analytics',
+                'history',
               ] as const
             ).map(link)}
             {link('connections')}
           </>
         )}
       </nav>
-      {rail && collapse}
       {children}
     </div>
   )
