@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createUser, signIn } from '../../api/test/identity.mjs'
+import { checkHighlight } from './highlight.mjs'
 const buffer = execFileSync('ffmpeg', [
   '-loglevel',
   'error',
@@ -647,6 +648,10 @@ try {
   const below = expand.y - logo.y - logo.height
   assert.ok(below >= 0 && below <= 8, 'Expand is not under the logo: ' + below)
   assert.ok(Math.abs(expand.x + expand.width / 2 - logo.x - logo.width / 2) <= 1)
+  const motion = await p.context().newPage()
+  motion.on('pageerror', (e) => errors.push(e.message))
+  await checkHighlight(motion, 'http://localhost:5173/')
+  await motion.close()
   // The name of an icon shows beside it, for a mouse and for the keyboard.
   const drafts = p.locator('.sidebar nav a[href="#drafts"]')
   await drafts.hover()

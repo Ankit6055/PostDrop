@@ -498,6 +498,7 @@ div.cell {
 
 @media (max-width: 740px) {
   .planning {
+    isolation: isolate;
     display: flex;
     gap: 2px;
     margin: 12px 16px 0;
@@ -506,6 +507,7 @@ div.cell {
     background: var(--soft);
   }
   .planning a {
+    position: relative;
     flex: 1 1 0;
     min-width: 0;
     min-height: 40px;
@@ -517,7 +519,8 @@ div.cell {
   }
   .planning a[aria-current] {
     color: var(--ink);
-    background: var(--control);
+  }
+  .planning [aria-current] > .pill {
     box-shadow: var(--lift);
   }
   .planning .lucide {

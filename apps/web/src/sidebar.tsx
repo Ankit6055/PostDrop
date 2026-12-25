@@ -10,8 +10,8 @@ import {
   PenLine,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
-import { usePhone, useTablet } from './page'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { usePhone, useStill, useTablet } from './page'
 
 export const views = {
   create: 'Create',
@@ -83,6 +83,7 @@ function Tab({
       aria-current={current ? 'page' : undefined}
       aria-label={views[to] + (badge ? ', ' + badge.label : '')}
     >
+      <i className="pill" />
       <Icon />
       <span data-note={badge ? badge.label : undefined}>{views[to]}</span>
       {!!badge && (
@@ -91,10 +92,46 @@ function Tab({
     </a>
   )
 }
+// The highlight slides from the last tab to the new one. Each tab has its own,
+// so it's always in the right place, and only the way there is animated. Tabs
+// that were not shown before, as after a resize, start with theirs in place.
+function useSlide(view: View, shown: boolean) {
+  const nav = useRef<HTMLElement>(null)
+  // Null when no tab is current, and undefined before the tabs are there.
+  const last = useRef<HTMLElement | null>(undefined)
+  const slide = useRef<Animation>(undefined)
+  const still = useStill()
+  useLayoutEffect(() => {
+    const from = last.current
+    const to = shown
+      ? nav.current!.querySelector<HTMLElement>('[aria-current] .pill')
+      : undefined
+    last.current = to
+    // Measured on its way, so a quick second click carries on from there.
+    const start = from?.getBoundingClientRect()
+    slide.current?.cancel()
+    if (still || !to || from === undefined || from === to) return
+    const timing = { duration: 200, easing: 'ease' }
+    if (!start) {
+      slide.current = to.animate({ opacity: [0, 1] }, timing)
+      return
+    }
+    const end = to.getBoundingClientRect()
+    const x = start.left - end.left
+    const y = start.top - end.top
+    slide.current = to.animate(
+      { transform: [`translate(${x}px, ${y}px)`, 'none'] },
+      timing,
+    )
+  }, [view, shown, still])
+  return nav
+}
 export function Planning({ view, badges }: { view: View; badges: Badges }) {
-  if (!usePhone() || !planning.includes(view)) return null
+  const shown = usePhone() && planning.includes(view)
+  const nav = useSlide(view, shown)
+  if (!shown) return null
   return (
-    <nav className="planning" aria-label="Calendar and lists">
+    <nav ref={nav} className="planning" aria-label="Calendar and lists">
       {planning.map((key) => (
         <Tab key={key} to={key} current={view === key} badge={badges[key]} />
       ))}
@@ -112,6 +149,8 @@ export function Sidebar({
 }) {
   const phone = usePhone()
   const tablet = useTablet()
+  // The bar on phones has no highlight.
+  const nav = useSlide(view, !phone)
   const [narrow, setNarrow] = useState(() => {
     try {
       return localStorage.getItem('postdrop-sidebar') === 'narrow'
@@ -159,7 +198,7 @@ export function Sidebar({
         </a>
         {collapse}
       </div>
-      <nav aria-label="Studio">
+      <nav ref={nav} aria-label="Studio">
         {phone ? (
           <>
             {link('create')}

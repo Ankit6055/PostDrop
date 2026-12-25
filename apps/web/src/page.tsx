@@ -1,8 +1,8 @@
 import type { LucideIcon } from 'lucide-react'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 
-const below = (width: string) => {
-  const query = matchMedia(`(max-width: ${width})`)
+const media = (text: string) => {
+  const query = matchMedia(text)
   const watch = (changed: () => void) => {
     query.addEventListener('change', changed)
     return () => query.removeEventListener('change', changed)
@@ -10,12 +10,14 @@ const below = (width: string) => {
   return () => useSyncExternalStore(watch, () => query.matches)
 }
 // Where the sidebar becomes a tab bar.
-export const usePhone = below('740px')
+export const usePhone = media('(max-width: 740px)')
 // Where the sidebar only has room for icons.
-export const useTablet = below('960px')
+export const useTablet = media('(max-width: 960px)')
 // Where a wide table no longer fits next to the sidebar. Larger text, as set in
 // the browser, needs more room.
-export const useNarrow = below('68.75em')
+export const useNarrow = media('(max-width: 68.75em)')
+// Where people asked for less motion.
+export const useStill = media('(prefers-reduced-motion: reduce)')
 
 // A choice this browser remembers.
 export function useSaved(key: string, choices: string[], otherwise: string) {

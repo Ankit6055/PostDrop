@@ -1,0 +1,184 @@
+// How the highlight of the current tab moves, in the sidebar and in the
+// switcher that phones have under Calendar. Every animation is held the moment
+// it starts, so what's measured doesn't depend on how fast this computer is.
+import assert from 'node:assert/strict'
+
+const side = '.sidebar nav'
+const lists = '.planning'
+const desktop = { width: 1200, height: 930 }
+const phone = { width: 390, height: 844 }
+
+// Needs a page of a context that is signed in. It's left collapsed.
+export async function checkHighlight(p, url) {
+  p.setDefaultTimeout(6000)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.setViewportSize(desktop)
+  await p.addInitScript(() => {
+    window.runs = []
+    const { animate } = Element.prototype
+    Element.prototype.animate = function (...args) {
+      const run = animate.apply(this, args)
+      if (this.matches('.pill')) {
+        run.pause()
+        window.runs.push(run)
+      }
+      return run
+    }
+  })
+  const until = async (what, check, arg) => {
+    try {
+      await p.waitForFunction(check, arg)
+    } catch (cause) {
+      throw new Error('Waited too long for ' + what, { cause })
+    }
+  }
+  const count = () => p.evaluate(() => window.runs.length)
+  const visit = async (tab, nav = side) => {
+    await p.locator(`${nav} a[href="#${tab}"]`).click()
+    await until(
+      `${tab} to be current in ${nav}`,
+      ([nav, tab]) =>
+        document.querySelector(`${nav} [aria-current]`)?.hash === '#' + tab,
+      [nav, tab],
+    )
+  }
+  const resize = async (size, shown) => {
+    await p.setViewportSize(size)
+    await p.locator(shown).waitFor()
+  }
+  // Where the highlight and its tab are, at a time in its last animation.
+  const at = (nav, time) =>
+    p.evaluate(
+      ([nav, time]) => {
+        const run = window.runs.at(-1)
+        if (time !== undefined) run.currentTime = time
+        const pill = document.querySelector(`${nav} [aria-current] .pill`)
+        const box = (el) => {
+          const { x, y } = el.getBoundingClientRect()
+          const from = document.querySelector(nav).getBoundingClientRect()
+          return [x - from.x, y - from.y]
+        }
+        return {
+          pill: box(pill),
+          tab: box(pill.parentElement),
+          opacity: Number(getComputedStyle(pill).opacity),
+          moving: pill.getAnimations().length,
+          own: run?.effect.target === pill,
+          timing: run?.effect.getTiming(),
+        }
+      },
+      [nav, time],
+    )
+  const same = (a, b, what) =>
+    assert.ok(
+      a.every((n, i) => Math.abs(n - b[i]) < 1),
+      `${what}: ${a} is not ${b}`,
+    )
+  const settled = async (nav, what) => {
+    const now = await at(nav)
+    assert.equal(now.moving, 0, what + ' still moves')
+    same(now.pill, now.tab, what)
+    assert.equal(now.opacity, 1)
+  }
+  // Goes to a tab without anything moving.
+  const jumps = async (tab, nav, what) => {
+    const before = await count()
+    await visit(tab, nav)
+    assert.equal(await count(), before, what + ' started an animation')
+  }
+  // Goes to a tab, and leaves the highlight on its way there.
+  const slides = async (tab, nav, axis) => {
+    const what = `${nav} to ${tab}`
+    const before = await count()
+    const { pill: start } = await at(nav)
+    await visit(tab, nav)
+    assert.equal(await count(), before + 1, what + ' did not slide once')
+    const first = await at(nav, 0)
+    assert.ok(first.own && first.moving === 1, what)
+    assert.equal(first.timing.duration, 200)
+    assert.equal(first.timing.easing, 'ease')
+    same(first.pill, start, what + ' jumped')
+    const last = await at(nav, 200)
+    same(last.pill, last.tab, what + ' ended elsewhere')
+    const { pill, tab: end } = await at(nav, 60)
+    const done = (pill[axis] - start[axis]) / (end[axis] - start[axis])
+    assert.ok(done > 0.3 && done < 0.8, `${what} was at ${done} after 60ms`)
+    assert.ok(Math.abs(pill[1 - axis] - end[1 - axis]) < 1, what + ' strayed')
+  }
+  const down = 1
+  const across = 0
+
+  // The page opens with the highlight in place.
+  await p.goto(url + '#create')
+  await p.locator(side).waitFor()
+  await p.evaluate(() => document.fonts.ready)
+  await settled(side, 'The first highlight')
+  assert.equal(await count(), 0)
+  assert.deepEqual(
+    await p.locator(side + ' a').evaluateAll((links) => links.map((a) => a.hash)),
+    ['#create', '#calendar', '#scheduled', '#drafts', '#analytics', '#history', '#connections'],
+  )
+  // Each click but the first comes while the highlight is on its way.
+  for (const name of ['Expand sidebar', 'Collapse sidebar']) {
+    const toggle = p.getByRole('button', { name, exact: true })
+    if (await toggle.count()) await toggle.click()
+    for (const tab of ['history', 'calendar', 'create'])
+      await slides(tab, side, down)
+  }
+
+  // A slide that is cut short by a phone's width is over, and the resize itself
+  // moves nothing, there or back.
+  await slides('calendar', side, down)
+  let before = await count()
+  await resize(phone, lists)
+  await settled(lists, 'The highlight on a phone')
+  assert.equal(await count(), before)
+  await slides('scheduled', lists, across)
+  await slides('history', lists, across)
+  await slides('calendar', lists, across)
+  // The bar at the bottom has no highlight to move.
+  await jumps('drafts', side, 'The bottom bar')
+  await jumps('calendar', side, 'Opening the switcher')
+  await settled(lists, 'The switcher')
+  await jumps('drafts', side, 'The bottom bar')
+  before = await count()
+  await resize(desktop, side + ' a[href="#scheduled"]')
+  await settled(side, 'The highlight on a wide screen')
+  assert.equal(await count(), before)
+  await slides('calendar', side, down)
+
+  // Your account has no tab. From there the highlight fades in, in place, also
+  // when the slide before it never got to its end.
+  await slides('history', side, down)
+  await p.evaluate(() => (location.hash = 'account'))
+  await until('no tab to be current', (nav) =>
+    !document.querySelector(nav + ' [aria-current]'), side)
+  assert.equal(
+    await p.evaluate(() => window.runs.at(-1).playState),
+    'idle',
+    'The slide goes on without its tab',
+  )
+  before = await count()
+  await visit('history')
+  assert.equal(await count(), before + 1)
+  const fade = await at(side, 0)
+  assert.ok(fade.own && fade.moving === 1 && fade.opacity === 0)
+  same(fade.pill, fade.tab, 'The fade is not in place')
+  const { opacity } = await at(side, 60)
+  assert.ok(opacity > 0.3 && opacity < 0.8, 'Faded to ' + opacity)
+  assert.equal(fade.timing.duration, 200)
+
+  // Asking for less motion stops what moves already.
+  await slides('create', side, down)
+  before = await count()
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await until('the slide to stop', () => window.runs.at(-1).playState === 'idle')
+  await settled(side, 'The highlight without motion')
+  await jumps('drafts', side, 'Less motion')
+  await settled(side, 'The highlight without motion')
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await until('motion to be allowed', () =>
+    !matchMedia('(prefers-reduced-motion: reduce)').matches)
+  assert.equal(await count(), before)
+  await slides('create', side, down)
+}

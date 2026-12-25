@@ -228,7 +228,10 @@
   font-size: 1.1875rem;
   gap: 6px;
 }
+/* Above the view, for the names that appear beside the icons. */
 .sidebar nav {
+  position: relative;
+  z-index: 5;
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
@@ -259,10 +262,22 @@
   color: var(--muted);
 }
 .sidebar nav a:hover {
+  color: var(--ink);
   background: var(--soft);
 }
 .sidebar nav a[aria-current] {
   color: var(--ink);
+  background: none;
+}
+/* What marks the current tab. It slides behind the names of the others. */
+.pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+[aria-current] > .pill {
   background: var(--control);
   box-shadow:
     var(--lift),
@@ -1747,10 +1762,11 @@ progress {
     font-size: min(0.6875rem, max(11px, 3vw));
     white-space: nowrap;
   }
-  .sidebar nav a[aria-current],
   .sidebar nav a:hover {
     background: none;
-    box-shadow: none;
+  }
+  .sidebar nav .pill {
+    display: none;
   }
   .sidebar nav svg {
     width: 20px;
