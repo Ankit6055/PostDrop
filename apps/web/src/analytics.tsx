@@ -81,7 +81,7 @@ const compact = new Intl.NumberFormat(undefined, {
 })
 const full = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
 const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
-export function amount(
+function amount(
   n: number | null | undefined,
   kind?: Metric['kind'],
   long = false,
@@ -142,7 +142,7 @@ function useStats<T>(account: string, days: string, rest = '') {
     return () => {
       left = true
     }
-  }, [path, tries])
+  }, [account, path, tries])
   // Another period of the same account stays up until its answer is in.
   const shown = kept.has(path)
     ? path
@@ -765,7 +765,7 @@ const sources: Record<string, string> = {
   VIDEO_REMIXES: 'Remixes',
 }
 // A new kind still gets a readable name.
-export const sourceName = (key: string) =>
+const sourceName = (key: string) =>
   sources[key] ??
   key.charAt(0).toUpperCase() + key.slice(1).toLowerCase().replaceAll('_', ' ')
 const regions = new Intl.DisplayNames(undefined, { type: 'region' })

@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "entry": [
+    "apps/api/src/lib/auth-cli.ts",
+    "apps/www-redirect/index.mjs",
+    "apps/*/test/*.mjs"
+  ],
+  "project": ["apps/**/*.{ts,tsx,mjs}"],
+  "ignoreUnresolved": ["./worker-configuration.d.ts"],
+  "ignoreBinaries": ["ffmpeg"],
+  "ignoreDependencies": ["axe-core"],
+  "ignoreExportsUsedInFile": { "interface": true, "type": true }
+}

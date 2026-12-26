@@ -1,8 +1,10 @@
 // Opens every screen with the made-up data in src/worst.ts, which only the
-// development server has, and looks for anything that doesn't fit.
+// development server has, and looks for anything that doesn't fit, or that some
+// people couldn't read or use.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
+import { barriers } from './axe.mjs'
 
 const server = await createServer({
   server: { port: 5199, strictPort: true },
@@ -187,6 +189,9 @@ async function sweep(views, state, large = false) {
       }, large)
       for (const x of found)
         problems.push(`${state}${large ? ', large text' : ''}, ${view} at ${width}px: ${x}`)
+      // The two shapes the studio has.
+      if (!large && [1280, 375].includes(width))
+        for (const x of await barriers(p)) problems.push(`${state}, ${view} at ${width}px: ${x}`)
     }
   }
   await p.close()
@@ -227,6 +232,8 @@ async function outside(path) {
       )
       if (over > 0)
         problems.push(`${path} at ${width}px with ${size} text: ${over}px too wide`)
+      if (size === '16px' && [1280, 375].includes(width))
+        for (const x of await barriers(p)) problems.push(`${path} at ${width}px: ${x}`)
     }
   }
   await p.close()
@@ -241,6 +248,7 @@ try {
     back(),
     outside('/'),
     outside('/sign-in'),
+    outside('/privacy'),
     ...views.flatMap((list) => [
       ...['demo', 'worst', 'empty', 'one'].map((state) => sweep(list, state)),
       sweep(list, 'worst', true),
@@ -250,7 +258,7 @@ try {
     sweep(more, 'worst', true),
   ])
   assert.deepEqual(problems, [])
-  console.log('Worst-case data fits on every screen')
+  console.log('Worst-case data fits on every screen, and everyone can use it')
 } finally {
   await b.close()
   await server.close()

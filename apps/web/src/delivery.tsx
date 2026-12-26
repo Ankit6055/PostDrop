@@ -352,7 +352,9 @@ export function Publishing({
                           <button
                             type="button"
                             className="quiet"
-                            aria-label={'Publish now to ' + r.label}
+                            aria-label={
+                              (demo ? 'Simulate' : 'Publish') + ' now to ' + r.label
+                            }
                             onClick={() => ask('publish', [r])}
                           >
                             {demo ? 'Simulate now' : 'Publish now'}
@@ -557,7 +559,16 @@ export function Publishing({
                   {r.provider === 'youtube' && (
                     <>
                       {r.text.description && (
-                        <p className="muted" dir="auto">{r.text.description}</p>
+                        // A long one scrolls, which has to work by keyboard too.
+                        <p
+                          className="muted"
+                          dir="auto"
+                          tabIndex={0}
+                          role="group"
+                          aria-label="Description"
+                        >
+                          {r.text.description}
+                        </p>
                       )}
                       <small>
                         Visibility · {capitalize(r.text.privacy)} — Made for kids ·{' '}

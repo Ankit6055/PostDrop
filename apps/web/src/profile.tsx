@@ -168,7 +168,7 @@ export function Profile({
         aria-label="Profile photo"
         onChange={(e) => {
           const picked = e.target.files?.[0]
-          if (picked) save(picked)
+          if (picked) void save(picked)
           e.target.value = ''
         }}
       />

@@ -40,7 +40,7 @@ async function check(t, bytes, size = bytes.length, info = null) {
 }
 test('usual exports pass, for both platforms', async (t) => {
   const stereo = ['-ar', '48000', '-ac', '2']
-  for (const [options, front] of [
+  for (const [options] of [
     [{ sound: stereo }],
     [{ sound: ['-ar', '44100', '-ac', '1'], codec: ['libx265', '-tag:v', 'hvc1'], type: 'mov' }],
     [{ video: ['-profile:v', 'baseline', '-pix_fmt', 'yuv420p'] }],

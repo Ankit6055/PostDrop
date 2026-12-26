@@ -13,7 +13,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { usePhone, useStill, useTablet } from './page'
 
-export const views = {
+const views = {
   create: 'Create',
   calendar: 'Calendar',
   scheduled: 'Scheduled',
@@ -65,7 +65,7 @@ export function useView() {
 
 // Seven tabs don't fit on a phone, so these sit together under Calendar.
 const planning: View[] = ['calendar', 'scheduled', 'history']
-export type Badge = { text: string; label: string; alert?: boolean }
+type Badge = { text: string; label: string; alert?: boolean }
 type Badges = Partial<Record<View, Badge | false | 0>>
 function Tab({
   to,
