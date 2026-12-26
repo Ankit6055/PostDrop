@@ -217,5 +217,5 @@ test('renewing with the wrong account adds it and never replaces the other', asy
   assert.equal(accounts.length, 2)
   assert.equal(accounts[0].id, a.id)
   assert.equal(accounts[0].problem, null)
-  assert.equal(accounts[0].insights, 1)
+  assert.equal(accounts[0].insights, true)
 })

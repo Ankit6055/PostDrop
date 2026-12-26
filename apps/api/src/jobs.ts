@@ -11,14 +11,19 @@ import {
   draft,
   type Content,
   type Draft,
+  verdict,
 } from './media'
 import { check, input, lostAccess, report } from './shared'
+import { dayOf, midnight, shift } from './statistics'
 import { crowded, reelDefaults, shortDefaults, tagLength } from './text'
 import {
   advance,
   conclude,
   halted,
+  looks,
   revoked,
+  uncertain,
+  unprepared,
   type Checkpoint,
   type Job,
   type Outcome,
@@ -49,30 +54,95 @@ function same(p: string, a: Content, b: Content) {
   )
 }
 const day = 86400000
-// Posts one creator may start per day. YouTube allows the whole app 100.
+// Posts one creator may start per day, so that one can't use up the others'.
 export const daily = { instagram: 50, youtube: 20 }
-async function room(
+// What Google lets the whole app upload per day, unless it granted more. Meta's
+// pages say 50 or 100 posts per account in any 24 hours.
+export const uploads = 100
+export const perAccount = 50
+const allowance = (e: Env) => Number(e.YT_DAILY_UPLOADS) || uploads
+type Limit = { sql: string; args: (string | number)[]; message: string }
+// Conditions for the statement that takes the place, so that two requests at
+// once can't both get the last one.
+function limitsOn(
   e: Env,
   owner: string,
   p: 'instagram' | 'youtube',
+  external: string,
   start: number,
   id = '',
-) {
-  const from = start - (start % day)
-  const n = await e.DB.prepare(
-    `SELECT count(*) AS n FROM publish_jobs WHERE owner=? AND mode=? AND provider=? AND due>=? AND due<? AND id!=? AND status!='canceled'`,
-  )
-    .bind(owner, mode(e), p, from, from + day, id)
-    .first<number>('n')
-  check(
-    n! < daily[p],
-    `You can start up to ${daily[p]} ${p === 'youtube' ? 'YouTube' : 'Instagram'} posts a day. Choose another day.`,
-    409,
-  )
+): Limit[] {
+  // Google's allowance starts over at midnight in California.
+  const pacific = dayOf(start)
+  const [from, to] =
+    p === 'youtube'
+      ? [midnight(pacific), midnight(shift(pacific, 1))]
+      : [start - (start % day), start - (start % day) + day]
+  const taken = `SELECT count(*) FROM publish_jobs WHERE mode=? AND provider=? AND id!=? AND status!='canceled'`
+  const args = [mode(e), p, id]
+  const list: Limit[] = [
+    {
+      sql: `(${taken} AND owner=? AND due>=? AND due<?)<?`,
+      args: [...args, owner, from, to, daily[p]],
+      message: `You can start up to ${daily[p]} ${p === 'youtube' ? 'YouTube' : 'Instagram'} posts a day. Choose another day.`,
+    },
+  ]
+  if (mode(e) === 'demo') return list
+  if (p === 'youtube')
+    list.push(
+      {
+        sql: `(${taken} AND due>=? AND due<?)<?`,
+        args: [...args, from, to, allowance(e)],
+        message:
+          'PostDrop has reached the number of uploads YouTube allows it that day, for all creators together. Choose another day.',
+      },
+      {
+        // Retries may have used up today without there being as many posts.
+        sql: `coalesce((SELECT used FROM youtube_uploads WHERE day=?),0)<?`,
+        args: [pacific, allowance(e)],
+        message:
+          'PostDrop has used all the uploads YouTube allows it today, for all creators together. Choose another day, or try again after midnight Pacific time.',
+      },
+    )
+  else
+    list.push({
+      // Every stretch of 24 hours that this post would be part of ends with it
+      // or with one of the posts in the day after it.
+      sql: `NOT EXISTS(SELECT 1 FROM (SELECT ? AS at UNION SELECT due FROM publish_jobs WHERE mode=? AND provider=? AND id!=? AND status!='canceled' AND external=? AND due>? AND due<?) ends
+ WHERE (${taken} AND external=? AND due>ends.at-${day} AND due<=ends.at)>=?)`,
+      args: [
+        start,
+        ...args,
+        external,
+        start,
+        start + day,
+        ...args,
+        external,
+        perAccount,
+      ],
+      message: `Instagram allows this account up to ${perAccount} posts in 24 hours. Choose a time further away.`,
+    })
+  return list
 }
-// Whether the provider may already hold something for this job.
+const within = (limits: Limit[]) => limits.map((l) => ' AND ' + l.sql).join('')
+const values = (limits: Limit[]) => limits.flatMap((l) => l.args)
+// Says which limit kept a statement from changing anything, if one did.
+async function explain(e: Env, limits: Limit[]) {
+  for (const l of limits)
+    check(
+      await e.DB.prepare(`SELECT ${l.sql} AS ok`)
+        .bind(...l.args)
+        .first<number>('ok'),
+      l.message,
+      409,
+    )
+}
+// Whether the provider may already hold something for this job. Requests that
+// didn't start an upload leave nothing there.
 const begun = (checkpoint: string) =>
-  Object.keys(JSON.parse(checkpoint)).some((k) => k !== 'simulateFailure')
+  Object.keys(JSON.parse(checkpoint)).some(
+    (k) => !['simulateFailure', 'starts', 'again'].includes(k),
+  )
 // Starts a due job. Resolves to whether it runs, or to how long it's early.
 export async function begin(e: Env, id: string, version: number) {
   if (await claim(e, id, version)) return true
@@ -93,6 +163,7 @@ export async function claim(e: Env, id: string, version: number) {
     .bind(Date.now(), Date.now(), id, version, mode(e), Date.now())
     .first<Job>()
 }
+// Takes one step. Resolves to how long to wait for the next, or to false.
 export async function tick(e: Env, id: string, version: number) {
   const j = await e.DB.prepare(
     "SELECT * FROM publish_jobs WHERE id=? AND version=? AND mode=? AND status IN ('uploading','processing')",
@@ -101,7 +172,7 @@ export async function tick(e: Env, id: string, version: number) {
     .first<Job>()
   if (!j) return false
   const cp: Checkpoint = JSON.parse(j.checkpoint)
-  const reached = cp.at ?? 0
+  const before = { ...cp }
   let previous = j.checkpoint
   const save = async () => {
     const r = await e.DB.prepare(
@@ -111,6 +182,44 @@ export async function tick(e: Env, id: string, version: number) {
       .run()
     check(r.meta.changes, 'Job changed', 409)
     previous = JSON.stringify(cp)
+  }
+  // Takes one of today's uploads, for all creators together, and saves that this
+  // job did. Both or neither, so two runs of a job can't take two, and two jobs
+  // can't take the last one. It's never given back: a request without a clear
+  // answer may still have counted at Google.
+  const admit = async () => {
+    const today = dayOf(Date.now())
+    const next = JSON.stringify(cp)
+    const [saved] = await e.DB.batch([
+      e.DB.prepare(
+        `UPDATE publish_jobs SET checkpoint=?,updated=? WHERE id=? AND version=? AND status=? AND checkpoint=?
+ AND coalesce((SELECT used FROM youtube_uploads WHERE day=?),0)+1<=?`,
+      ).bind(
+        next,
+        Date.now(),
+        id,
+        version,
+        j.status,
+        previous,
+        today,
+        allowance(e),
+      ),
+      e.DB.prepare(
+        `INSERT INTO youtube_uploads(day,used) SELECT ?,1 WHERE changes()=1
+ ON CONFLICT(day) DO UPDATE SET used=used+1`,
+      ).bind(today),
+    ])
+    if (saved.meta.changes) {
+      previous = next
+      return true
+    }
+    const same = await e.DB.prepare(
+      'SELECT 1 AS ok FROM publish_jobs WHERE id=? AND version=? AND status=? AND checkpoint=?',
+    )
+      .bind(id, version, j.status, previous)
+      .first('ok')
+    check(same, 'Job changed', 409)
+    return false
   }
   let result: Outcome
   try {
@@ -126,15 +235,16 @@ export async function tick(e: Env, id: string, version: number) {
           : { status: 'published', remote: 'sample-' + j.id }
     } else if (e.ALLOW_PUBLISH !== 'true')
       result = halted(cp, 'Publishing is switched off right now. Try later.')
-    else
-      result = await advance(
-        e,
-        j,
-        await asset(e, j.owner, j.asset),
-        await access(e, acct),
-        cp,
-        save,
-      )
+    else {
+      const a = await asset(e, j.owner, j.asset)
+      // It was confirmed some time ago, maybe under other rules.
+      const problem = begun(j.checkpoint)
+        ? ''
+        : unfit(await verdict(e, a), j.provider)
+      result = problem
+        ? { status: 'failed', reason: problem }
+        : await advance(e, j, a, await access(e, acct), cp, save, admit)
+    }
   } catch (error) {
     if (lostAccess(error)) result = revoked
     else {
@@ -143,9 +253,23 @@ export async function tick(e: Env, id: string, version: number) {
     }
   }
   // Only steps that got nowhere count, however large the video is.
-  const tries = (cp.at ?? 0) > reached ? 0 : j.tries + 1
-  if (tries > 480 && ['processing', 'uploading'].includes(result.status))
-    result = halted(cp, 'This is taking longer than expected.')
+  const further =
+    (cp.at ?? 0) > (before.at ?? 0) ||
+    cp.container !== before.container ||
+    (!!cp.sending && !before.sending)
+  const tries = further ? 0 : j.tries + 1
+  const reel = j.provider === 'instagram'
+  if (
+    tries >= (reel ? looks : 481) &&
+    ['processing', 'uploading'].includes(result.status)
+  )
+    result = !reel
+      ? halted(cp, 'This is taking longer than expected.')
+      : cp.sending
+        ? uncertain
+        : cp.container
+          ? unprepared
+          : halted(cp, 'Instagram isn’t responding. Nothing was published.')
   if (result === revoked) {
     await e.DB.prepare(
       "UPDATE connected_accounts SET problem='reconnect' WHERE owner=? AND provider=? AND external=? AND mode=? AND updated<=?",
@@ -153,10 +277,14 @@ export async function tick(e: Env, id: string, version: number) {
       .bind(j.owner, j.provider, j.external, j.mode, j.started)
       .run()
   }
-  result = conclude(cp, result)
+  result = conclude(cp, result, JSON.parse(j.metadata).privacy)
   await e.DB.batch([
     e.DB.prepare(
-      'UPDATE publish_jobs SET status=?,reason=?,fix=?,link=?,remote=coalesce(?,remote),tries=?,updated=? WHERE id=? AND version=? AND status=?',
+      // Nothing is left to recover once a post is out, and a failed one starts
+      // over, so neither keeps what recovery needs. One that waits for its
+      // creator gets new tries to start its upload.
+      `UPDATE publish_jobs SET status=?1,reason=?2,fix=?3,link=coalesce(?4,link),remote=coalesce(?5,remote),tries=?6,updated=?7,
+ checkpoint=CASE WHEN ?1 IN ('published','failed') THEN '{}' WHEN ?1='attention' THEN json_remove(checkpoint,'$.starts','$.again') ELSE checkpoint END WHERE id=?8 AND version=?9 AND status=?10`,
     ).bind(
       result.status,
       result.reason ?? null,
@@ -173,8 +301,13 @@ export async function tick(e: Env, id: string, version: number) {
       `INSERT INTO publish_attempts(job,version,at,status,reason) SELECT id,version,updated,status,reason FROM publish_jobs WHERE id=? AND version=? AND status!=? AND changes()=1`,
     ).bind(j.id, version, j.status),
   ])
-  return ['processing', 'uploading'].includes(result.status)
+  if (!['processing', 'uploading'].includes(result.status)) return false
+  const pace = j.mode === 'demo' ? 1000 : reel ? 60000 : 5000
+  return Math.max(pace, result.after ?? 0)
 }
+// Why a platform wouldn't take a video, or nothing.
+const unfit = (v: Awaited<ReturnType<typeof verdict>>, p: string) =>
+  v ? v[p as 'instagram' | 'youtube'] : 'Replace the video'
 export async function validate(
   e: Env,
   owner: string,
@@ -201,7 +334,7 @@ export async function validate(
     (p === 'instagram' && d.alternate) || d.original,
   )
   check(a.status === 'ready', 'Replace the video')
-  const problem = JSON.parse(a.info!)[p]
+  const problem = unfit(await verdict(e, a), p)
   check(!problem, problem)
   const cover = coverOf(p, d)
   if (cover) await checkImages(e, owner, p, [cover])
@@ -311,10 +444,10 @@ export function jobRoutes(app: Hono<AppEnv>) {
     const id = crypto.randomUUID(),
       now = Date.now()
     check(!due || due > now, 'Choose a future start time')
-    await room(e, owner, p, due ?? now)
+    const limits = limitsOn(e, owner, p, external, due ?? now)
     const r = await e.DB.prepare(
       `INSERT INTO publish_jobs(id,owner,post,provider,mode,asset,external,label,metadata,status,due,updated,checkpoint)
- SELECT ?,?,?,?,?,?,?,?,?,'scheduled',?,?,? WHERE EXISTS(SELECT 1 FROM posts WHERE id=? AND deleted IS NULL) ON CONFLICT(post,provider,mode,external) WHERE external!='' DO NOTHING`,
+ SELECT ?,?,?,?,?,?,?,?,?,'scheduled',?,?,? WHERE EXISTS(SELECT 1 FROM posts WHERE id=? AND deleted IS NULL)${within(limits)} ON CONFLICT(post,provider,mode,external) WHERE external!='' DO NOTHING`,
     )
       .bind(
         id,
@@ -332,6 +465,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
           ? '{"simulateFailure":true}'
           : '{}',
         post,
+        ...values(limits),
       )
       .run()
     if (r.meta.changes) c.executionCtx.waitUntil(start(e, id, 1, due ?? now))
@@ -340,6 +474,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     )
       .bind(post, p, owner, mode(e), external)
       .first<Job>()
+    if (!job) await explain(e, limits)
     check(job, 'Draft not found', 404)
     // Sending the same request twice is fine. A different one didn't happen.
     check(
@@ -411,11 +546,15 @@ export function jobRoutes(app: Hono<AppEnv>) {
     let raw = job.metadata,
       media = job.asset,
       target = { external: job.external, label: job.label }
-    const time = due ?? Date.now()
-    if (!cancel && !resume) {
+    // A post that continues took its place when it began.
+    const continues = resume && begun(job.checkpoint)
+    const time = continues ? job.due : (due ?? Date.now())
+    if (!cancel && !resume)
       check(!due || due > Date.now(), 'Choose a future start time')
-      await room(e, owner, provider.parse(job.provider), time, id)
-    }
+    const limits =
+      cancel || continues || (job.status === 'scheduled' && time === job.due)
+        ? []
+        : limitsOn(e, owner, provider.parse(job.provider), job.external, time, id)
     // Moving keeps the text, cover and video that were confirmed.
     if (!cancel && !resume && !move) {
       const next = await validate(
@@ -436,7 +575,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     }
     const r = await e.DB.prepare(
       `UPDATE publish_jobs SET status=?,asset=?,metadata=?,external=?,label=?,due=?,version=version+1,updated=?,dispatched=NULL,checkpoint=?,started=NULL,reason=NULL,fix=NULL,tries=0
- WHERE id=? AND owner=? AND version=? AND status=? AND EXISTS(SELECT 1 FROM posts WHERE posts.id=publish_jobs.post AND deleted IS NULL)`,
+ WHERE id=? AND owner=? AND version=? AND status=? AND EXISTS(SELECT 1 FROM posts WHERE posts.id=publish_jobs.post AND deleted IS NULL)${within(limits)}`,
     )
       .bind(
         cancel ? 'canceled' : 'scheduled',
@@ -451,8 +590,10 @@ export function jobRoutes(app: Hono<AppEnv>) {
         owner,
         version,
         job.status,
+        ...values(limits),
       )
       .run()
+    if (!r.meta.changes) await explain(e, limits)
     check(
       r.meta.changes,
       'Job changed or publishing has started. Refresh.',

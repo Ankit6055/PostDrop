@@ -1,6 +1,7 @@
 import { access, channel, detach, extend, mode } from './accounts'
 import type { connections } from './db/schema'
 import { lostAccess, report } from './shared'
+import { dayOf } from './statistics'
 
 type Env = CloudflareBindings
 const day = 86400000
@@ -15,9 +16,25 @@ const erase = `UPDATE publish_jobs SET external='',label='',remote=NULL,link=NUL
  status=CASE status WHEN 'scheduled' THEN 'canceled' ELSE status END
  WHERE provider='youtube' AND mode='live' AND external!='' AND detached<? AND status NOT IN ('uploading','processing')`
 
+// Recovery only needs a checkpoint while its post is unresolved. New ones are
+// cleared as posts end, which leaves what was stored before and what expired.
+const tidy = [
+  `UPDATE publish_jobs SET checkpoint='{}' WHERE mode='live' AND provider='youtube' AND status IN ('published','failed') AND checkpoint NOT IN ('{}','{"erased":true}')`,
+  // Marked, since a canceled post that had begun must not start over.
+  `UPDATE publish_jobs SET checkpoint='{"erased":true}' WHERE mode='live' AND provider='youtube' AND status='canceled' AND checkpoint NOT IN ('{}','{"erased":true}')`,
+  // Once there is a video, its upload is over.
+  `UPDATE publish_jobs SET checkpoint=json_remove(checkpoint,'$.session','$.at','$.last') WHERE mode='live' AND provider='youtube' AND status='attention'
+ AND json_extract(checkpoint,'$.video') IS NOT NULL AND json_extract(checkpoint,'$.session') IS NOT NULL`,
+]
+// YouTube forgets an unfinished upload long before this, so it can't continue.
+const expire = `UPDATE publish_jobs SET checkpoint='{"erased":true}',fix=NULL,reason='YouTube never confirmed this post. Check YouTube before posting it again from a new draft.'
+ WHERE mode='live' AND provider='youtube' AND status='attention' AND json_extract(checkpoint,'$.session') IS NOT NULL AND updated<?`
+const settled = `status IN ('published','attention','failed','canceled')`
+
 export async function retain(e: Env) {
   if (mode(e) !== 'live') return
   const now = Date.now()
+  // First, while old checkpoints can still name the videos it looks for.
   await refresh(e, now)
   await renew(e, now)
   await e.DB.batch([
@@ -29,8 +46,14 @@ export async function retain(e: Env) {
       now,
     ),
     e.DB.prepare(erase).bind(now - 6 * day),
+    ...tidy.map((sql) => e.DB.prepare(sql)),
+    e.DB.prepare(expire).bind(now - 28 * day),
     // Statistics nobody looked at for a week. They're read again when needed.
     e.DB.prepare('DELETE FROM account_insights WHERE at<?').bind(now - 7 * day),
+    // Only today's count matters. A week of them helps when something is off.
+    e.DB.prepare('DELETE FROM youtube_uploads WHERE day<?').bind(
+      dayOf(now - 7 * day),
+    ),
   ])
 }
 // Failing accounts go to the back of the queue and are retried hourly.
@@ -56,7 +79,7 @@ async function renew(e: Env, now: number) {
 }
 async function refresh(e: Env, now: number) {
   const due = await e.DB.prepare(
-    "SELECT * FROM connected_accounts WHERE provider='youtube' AND mode='live' AND problem IS NULL AND coalesce(checked,updated)<? AND coalesce(attempted,0)<? ORDER BY attempted LIMIT 5",
+    "SELECT * FROM connected_accounts WHERE provider='youtube' AND mode='live' AND problem IS NULL AND (expires=0 OR coalesce(checked,updated)<?) AND coalesce(attempted,0)<? ORDER BY attempted LIMIT 5",
   )
     .bind(now - 7 * day, now - hour)
     .all<typeof connections.$inferSelect>()
@@ -92,7 +115,10 @@ async function refresh(e: Env, now: number) {
           "UPDATE publish_jobs SET label=? WHERE owner=? AND provider='youtube' AND mode='live' AND external=?",
         ).bind(current.label, a.owner, a.external),
         e.DB.prepare(
-          'UPDATE publish_jobs SET remote=NULL,link=NULL WHERE id IN (SELECT value FROM json_each(?))',
+          // One that was resumed meanwhile finds out by itself.
+          `UPDATE publish_jobs SET remote=NULL,link=NULL,fix=NULL,checkpoint=CASE status WHEN 'published' THEN '{}' ELSE '{"erased":true}' END,
+ reason=CASE status WHEN 'attention' THEN 'This video is no longer on YouTube. Use a new draft to post it again.' ELSE reason END
+ WHERE ${settled} AND id IN (SELECT value FROM json_each(?))`,
         ).bind(JSON.stringify(missing)),
       ])
     } catch (error) {
@@ -107,7 +133,8 @@ async function missingVideos(
   token: string,
 ) {
   const { results } = await e.DB.prepare(
-    "SELECT id,remote FROM publish_jobs WHERE owner=? AND provider='youtube' AND mode='live' AND external=? AND status='published' AND remote IS NOT NULL",
+    `SELECT id,coalesce(remote,json_extract(checkpoint,'$.video')) AS remote FROM publish_jobs WHERE owner=? AND provider='youtube' AND mode='live' AND external=? AND ${settled}
+ AND coalesce(remote,json_extract(checkpoint,'$.video')) IS NOT NULL`,
   )
     .bind(a.owner, a.external)
     .all<{ id: string; remote: string }>()

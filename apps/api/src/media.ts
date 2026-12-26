@@ -6,6 +6,7 @@ import { mode } from './accounts'
 import type { Hono } from 'hono'
 import type { AppEnv } from './index'
 import { check, input, report } from './shared'
+import { indexFirst, judge, maxReel, measured, picture, type Facts } from './video'
 import type { assets } from './db/schema'
 
 export const chunk = 16 * 1024 * 1024
@@ -183,27 +184,32 @@ async function inspect(env: CloudflareBindings, a: Asset) {
     return null
   }
 }
+const octets = (x: ArrayBufferLike | ArrayBufferView) =>
+  ArrayBuffer.isView(x)
+    ? new Uint8Array(x.buffer, x.byteOffset, x.byteLength)
+    : new Uint8Array(x)
 async function measure(
   env: CloudflareBindings,
   a: Asset,
   failed: (e: unknown) => void,
-) {
+): Promise<Facts> {
+  const read = async (start: number, end: number) => {
+    check(end - start <= 16 * 1024 * 1024, 'Metadata too large')
+    try {
+      const data = await env.MEDIA.get(a.id, {
+        range: { offset: start, length: end - start },
+      })
+      check(data, 'Media missing')
+      return new Uint8Array(await data.arrayBuffer())
+    } catch (e) {
+      failed(e)
+      throw e
+    }
+  }
   const source = new CustomSource({
     getSize: () => a.size,
     prefetchProfile: 'fileSystem',
-    read: async (start, end) => {
-      check(end - start <= 16 * 1024 * 1024, 'Metadata too large')
-      try {
-        const data = await env.MEDIA.get(a.id, {
-          range: { offset: start, length: end - start },
-        })
-        check(data, 'Media missing')
-        return new Uint8Array(await data.arrayBuffer())
-      } catch (e) {
-        failed(e)
-        throw e
-      }
-    },
+    read,
   })
   const file = new Input({ source, formats: [MP4, QTFF] })
   try {
@@ -223,27 +229,25 @@ async function measure(
     )
       throw Error()
     const fps = (await v.computePacketStats(100)).averagePacketRate
+    // The whole file can't be under the limit while its picture is over it, so
+    // only a dense one is added up. Files too large for a Reel don't matter.
+    const dense = (a.size * 8) / duration > 25e6 && a.size <= maxReel
+    const header = (await v.getDecoderConfig())?.description
     return {
+      measured,
       width,
       height,
       duration,
       codec,
       fps,
-      instagram:
-        a.size > 1e9
-          ? 'Attach an Instagram export under 1 GB.'
-          : duration < 3 || duration > 900
-            ? 'Use a Reel from 3 seconds to 15 minutes.'
-            : width > 1920 ||
-                !['avc', 'hevc'].includes(codec) ||
-                (audio && (await audio.getCodec()) !== 'aac') ||
-                !(fps >= 22.95 && fps <= 60.1)
-              ? 'Use H.264 or HEVC, AAC audio, 23–60 fps and up to 1920 pixels wide.'
-              : '',
-      youtube:
-        duration > 180 || width > height
-          ? 'Use a square or vertical Short up to 3 minutes.'
-          : '',
+      audio: audio && {
+        codec: await audio.getCodec(),
+        rate: await audio.getSampleRate(),
+        channels: await audio.getNumberOfChannels(),
+      },
+      bitrate: dense ? (await v.computePacketStats()).averageBitrate : undefined,
+      ...picture(codec, header && octets(header)),
+      front: await indexFirst(a.size, read),
     }
   } finally {
     file.dispose()
@@ -262,8 +266,32 @@ export async function asset(
   check(a, 'Video not found', 404)
   return a
 }
+// Judged when asked, since the rules may have changed since the upload.
 function view(a: Asset) {
-  return { id: a.id, name: a.name, size: a.size, ...JSON.parse(a.info!) }
+  const facts: Facts = JSON.parse(a.info!)
+  return { id: a.id, name: a.name, size: a.size, ...facts, ...judge(facts, a.size) }
+}
+// What the platforms say to a stored video today, or null if it can't be read.
+// One that was measured by an older version is measured again first.
+export async function verdict(env: CloudflareBindings, a: Asset) {
+  let facts: Facts | null = JSON.parse(a.info ?? 'null')
+  if (facts?.measured !== measured) {
+    facts = await inspect(env, a)
+    if (!facts) return null
+    a.info = JSON.stringify(facts)
+    await env.DB.prepare(
+      "UPDATE media_assets SET info=? WHERE id=? AND status='ready'",
+    )
+      .bind(a.info, a.id)
+      .run()
+  }
+  return judge(facts, a.size)
+}
+// Opening a draft shouldn't fail because its video can't be measured again.
+async function shown(env: CloudflareBindings, owner: string, id: string) {
+  const a = await asset(env, owner, id)
+  if (a.status === 'ready') await verdict(env, a).catch(() => null)
+  return view(a)
 }
 // A hosted demo can use the private bucket binding without S3 credentials.
 // Live uploads always require signed URLs.
@@ -507,8 +535,8 @@ export function mediaRoutes(app: Hono<AppEnv>) {
     return c.json({
       draft: d,
       updated: row.updated,
-      video: view(await asset(c.env, owner, d.original)),
-      extra: d.alternate ? view(await asset(c.env, owner, d.alternate)) : null,
+      video: await shown(c.env, owner, d.original),
+      extra: d.alternate ? await shown(c.env, owner, d.alternate) : null,
     })
   })
   app.put('/api/posts/:id', async (c) => {

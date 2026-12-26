@@ -12,5 +12,6 @@ interface CloudflareBindings {
   YT_CLIENT_ID?: string
   YT_CLIENT_SECRET?: string
   ALLOW_PUBLISH?: string
+  YT_DAILY_UPLOADS?: string
   LIMITER?: RateLimit
 }

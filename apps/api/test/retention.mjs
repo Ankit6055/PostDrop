@@ -137,7 +137,8 @@ test('channel data is erased six days after a disconnect, keeping the record', a
     assert.equal(j.metadata, '{"title":"Mine"}')
   }
   assert.equal(w.job('pub').status, 'published')
-  assert.equal(w.job('pub').checkpoint, '{"erased":true}')
+  assert.equal(w.job('pub').checkpoint, '{}')
+  assert.equal(w.job('att').checkpoint, '{"erased":true}')
   assert.equal(w.job('sch').status, 'canceled')
   assert.equal(w.job('sch').version, 2)
   assert.equal(w.job('att').status, 'attention')

@@ -40,6 +40,7 @@ export type Video = {
   duration: number
   instagram: string
   youtube: string
+  advice?: string
 }
 // Tells whether the composer still matches what was opened or saved.
 const content = (d: Draft, video?: Video | null, extra?: Video | null) =>
@@ -475,6 +476,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 edit={editing('instagram')}
                 accounts={accounts?.accounts ?? []}
                 problem={(extra || video)?.instagram}
+                advice={(extra || video)?.advice}
                 footage={footage(extra || video)}
                 run={run}
               >

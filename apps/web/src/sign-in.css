@@ -185,7 +185,7 @@
   opacity: 0.8;
 }
 .board .action .agree {
-  margin-top: 6px;
+  margin: 0 0 14px;
 }
 .sign-in .agree a {
   display: inline;

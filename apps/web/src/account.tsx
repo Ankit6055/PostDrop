@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { api, endSession } from './api'
+import { PolicyLinks } from './page'
 
 export type User = {
   id: string
@@ -75,12 +76,20 @@ export function AccountPage({
           Delete account
         </button>
       </div>
+      <small>
+        Read PostDrop’s <PolicyLinks />.
+      </small>
       <dialog className="review" ref={dialog} aria-label="Delete account">
         <h2>Delete your account?</h2>
         <p>
           This permanently deletes your PostDrop account, drafts, videos,
           connected accounts and publishing history. Scheduled posts will not go
           out.
+        </p>
+        <p>
+          PostDrop also asks Google to end its access to your YouTube channels.
+          If Google can’t be reached, an encrypted token is kept for up to 6
+          days, only to try again.
         </p>
         <p>Anything already published stays on Instagram and YouTube.</p>
         <label>

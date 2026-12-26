@@ -54,7 +54,7 @@ function world(extra = {}) {
   }
   db.exec(`INSERT INTO user(id,name,email) VALUES('u','U','u@example.org'),('v','V','v@example.org');
  INSERT INTO connected_accounts(id,owner,updated,provider,mode,external,label,secret,expires) VALUES('${account}','u',0,'youtube','demo','E1','L','x',4102444800000);
- INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status,info) VALUES('${video}','u',0,'v',4,'x','f','ready','{"instagram":"","youtube":""}')`)
+ INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status,info) VALUES('${video}','u',0,'v',4,'x','f','ready','{"measured":2,"width":180,"height":320,"duration":4,"codec":"avc","fps":30,"audio":null}')`)
   const app = new Hono()
   app.onError((e, c) =>
     c.json({ error: e.message }, e instanceof HTTPException ? e.status : 500),

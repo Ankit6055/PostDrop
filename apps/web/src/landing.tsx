@@ -1,4 +1,3 @@
-import { showLegal } from './legal'
 import { ThemeButton } from './theme'
 import { Film } from './film'
 import { useEffect, useRef, useState } from 'react'
@@ -514,12 +513,10 @@ function Landing({ signedIn }: { signedIn: boolean }) {
       </section>
       <footer className="wrap bar">
         <Brand />
-        {showLegal && (
-          <nav className="actions">
-            <a href="/privacy">Privacy</a>
-            <a href="/terms">Terms</a>
-          </nav>
-        )}
+        <nav className="actions">
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+        </nav>
         <a href="/sign-up" className="primary">
           Get started <ArrowRight />
         </a>

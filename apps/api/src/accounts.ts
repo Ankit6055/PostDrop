@@ -3,6 +3,7 @@ import type { Hono } from 'hono'
 import type { AppEnv } from './index'
 import type { connections } from './db/schema'
 import { check, input, lostAccess, Refusal, report } from './shared'
+import { endAccess, setAside, stillEnding } from './revoke'
 
 type Env = CloudflareBindings
 type Account = typeof connections.$inferSelect
@@ -28,6 +29,13 @@ const statistics = {
   instagram: 'instagram_business_manage_insights',
   youtube: 'https://www.googleapis.com/auth/yt-analytics.readonly',
 }
+// Also said when a consent can't be used because an older one is still ending.
+const ending = () =>
+  new Refusal(
+    'unavailable',
+    'Google hasn’t confirmed yet that PostDrop’s earlier access has ended. Try again in a few minutes.',
+    503,
+  )
 export const graph = (e: Env) => 'https://graph.instagram.com/' + e.IG_VERSION
 const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 async function key(e: Env) {
@@ -281,7 +289,7 @@ export function accountRoutes(app: Hono<AppEnv>) {
       )
         .bind(...args)
         .all()
-    ).results
+    ).results.map((a) => ({ ...a, insights: !!a.insights }))
     const pending = (
       await c.env.DB.prepare(
         "SELECT id,provider,external,label,account FROM oauth_grants WHERE owner=? AND mode=? AND session=? AND stage='preview' AND updated>? ORDER BY updated DESC",
@@ -308,6 +316,9 @@ export function accountRoutes(app: Hono<AppEnv>) {
           .first<Sample>()
       : null
     check(!account || renewed, 'This account is no longer connected.', 404)
+    // Ending the old consent later would end the new one with it.
+    if (!demo && p === 'youtube' && (await stillEnding(e, c.var.user.id)))
+      throw ending()
     const sample = demo
       ? (renewed ?? (await nextSample(e, c.var.user.id, p)))
       : null
@@ -371,6 +382,11 @@ export function accountRoutes(app: Hono<AppEnv>) {
       )
     try {
       const a = await exchange(e, p, code)
+      if (
+        p === 'youtube' &&
+        (await stillEnding(e, c.var.user.id, a.external))
+      )
+        throw ending()
       await e.DB.prepare(
         "UPDATE oauth_grants SET external=?,label=?,secret=?,expires=?,insights=?,stage='preview' WHERE id=?",
       )
@@ -387,6 +403,18 @@ export function accountRoutes(app: Hono<AppEnv>) {
     const { id } = await input(c, z.object({ id: z.uuid() }))
     const args = [id, c.var.user.id, c.var.session.id, mode(c.env)]
     const db = c.env.DB
+    const grant = await db
+      .prepare(
+        "SELECT provider FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=? AND stage='preview'",
+      )
+      .bind(...args)
+      .first<string>('provider')
+    if (
+      grant === 'youtube' &&
+      mode(c.env) === 'live' &&
+      (await stillEnding(c.env, c.var.user.id))
+    )
+      throw ending()
     const [r] = await db.batch([
       db
         .prepare(
@@ -419,13 +447,12 @@ export function accountRoutes(app: Hono<AppEnv>) {
   app.delete('/api/accounts/:id', async (c) => {
     const db = c.env.DB,
       args = [c.req.param('id'), c.var.user.id, mode(c.env)]
-    const [, r] = await db.batch([
+    const same = `(owner,mode,provider,external)=(SELECT owner,mode,provider,external FROM connected_accounts WHERE id=? AND owner=? AND mode=?)`
+    const [, , , r] = await db.batch([
+      setAside(db, 'connected_accounts', 'id=? AND owner=? AND mode=?', ...args),
       // A consent waiting for confirmation holds the same channel's tokens.
-      db
-        .prepare(
-          `DELETE FROM oauth_grants WHERE (owner,mode,provider,external)=(SELECT owner,mode,provider,external FROM connected_accounts WHERE id=? AND owner=? AND mode=?)`,
-        )
-        .bind(...args),
+      setAside(db, 'oauth_grants', same, ...args),
+      db.prepare(`DELETE FROM oauth_grants WHERE ${same}`).bind(...args),
       db
         .prepare(
           'DELETE FROM connected_accounts WHERE id=? AND owner=? AND mode=?',
@@ -436,6 +463,7 @@ export function accountRoutes(app: Hono<AppEnv>) {
         .bind(Date.now(), ...args.slice(1)),
     ])
     check(r.meta.changes, 'This account is no longer connected.', 404)
-    return c.json({ ok: true })
+    // Its tokens are already gone from the account, whatever Google answers.
+    return c.json({ ok: true, access: await endAccess(c.env, c.var.user.id) })
   })
 }

@@ -151,7 +151,8 @@ and register `{BETTER_AUTH_URL}/api/connect/{instagram|youtube}/callback`
 for each provider. Use Instagram Login with basic and content publish access
 and Google offline upload plus read-only access for channel and processing
 checks. Tokens are encrypted with a separate AES-GCM key. Keep that key stable.
-Disconnect removes local grants. Remove access at the provider to revoke upstream.
+Disconnecting YouTube also ends the access at Google (see below). Instagram has to be
+removed in its own settings.
 Instagram access is extended before it expires. Google refreshes on use.
 
 Unverified gates — confirm exact professional handle and owned channel with
@@ -219,8 +220,15 @@ provider behavior is still verified only against mocks.
 `DELETE /api/posts/:id` hides a draft, erases its text and removes its video and covers
 from R2. It is refused while a destination is scheduled, uploading or processing.
 Publishing history stays. Migration 0006 must be applied before this code is
-deployed. The privacy policy and terms live in `apps/web/src/legal.ts`; production
-builds leave them out until the operator, contact and country there are filled in.
+deployed. The privacy policy and terms live in `apps/web/src/policy.ts` and are part of
+every build. Sign-in, the connections page and the account page link to them, and signing
+in means agreeing to them.
+
+Who runs the site is set where it is built, as environment variables or in a `.env` file
+in the top folder: `VITE_OPERATOR_NAME` (legal name), `VITE_OPERATOR_CONTACT` (public
+email) and `VITE_OPERATOR_COUNTRY` (whose law applies). The pages say which of them are
+missing. **All three are still missing, and YouTube requires the contact.** Set them, and
+have the text reviewed, before anyone else connects a real account.
 
 #### Account deletion and YouTube retention
 `DELETE /api/users/:id` erases the signed-in creator's records, sessions and R2
@@ -229,6 +237,26 @@ attempt can be repeated. In live mode the cron refreshes each YouTube channel
 weekly, drops connections unconfirmed for 21 days, and erases channel and video
 identifiers from history 6 days after a disconnect. These rules have only run
 against a mocked YouTube. Apply migration 0007 before deploying this code.
+
+Disconnecting a live YouTube channel, and deleting an account, also ends the consent at
+Google (`revoke.ts`). The transaction that deletes the connection moves its encrypted
+token to `revocations`. Google is asked right away, then by the cron every five minutes
+until it confirms, for 6 days at most. Google ends a consent for its whole account and
+all of the project's OAuth clients. So:
+
+- The creator's other channels must renew their access next. Those that lost it ask to be
+  reconnected, and the rest go on.
+- YouTube can't be connected while an earlier ending is open, since finishing that would
+  end the new consent too.
+- Signing in with the same Google account may ask for permission again.
+
+Canceling a new connection before confirming it only deletes its tokens here, because
+ending that consent could take a connected channel with it.
+
+A job's checkpoint is cleared when it is published or fails. The cron clears older ones,
+forgets videos that are gone from YouTube, and drops upload sessions left unresolved for
+28 days. Jobs that are scheduled, uploading or processing are never touched. Apply
+migration 0011 before deploying this code.
 
 #### Worst-case data
 `pnpm dev`, then `/?data=worst`, fills the studio with long names, missing
@@ -288,14 +316,30 @@ altered or synthetic content. An account with its own text has its own options.
 These have only run against mocked providers too.
 
 #### Limits, recovery and unsaved work
-A creator can start 50 Instagram and 20 YouTube posts a day (`daily` in `jobs.ts`)
-and make 60 changes a minute (`LIMITER` in `wrangler.jsonc`). Problems are logged as
-JSON with a `where` field; `report` removes addresses and anything token-like.
+A creator can start 50 Instagram and 20 YouTube posts a day (`daily` in `jobs.ts`). In
+live mode all creators together share 100 YouTube uploads a day, Google's default for a
+project. Set `YT_DAILY_UPLOADS` when Google grants another number. An Instagram account
+gets 50 posts in any 24 hours; Meta's pages say 50 in one place and 100 in another. YouTube
+days are Pacific, as Google counts them, and Instagram's per-creator days are UTC. The
+statement that saves a post checks all of these, so requests at the same time can't share
+the last place. Google counts every request that starts an upload, even a refused one, so live
+mode also counts those in `youtube_uploads`: each takes one of the day's uploads right
+before it is sent, retries included, and never gives it back. Continuing an upload, checking
+on it and demo posts take none. During an outage one post starts its upload at most three
+times (`startTries` in `providers.ts`), after two and then ten minutes, or later if YouTube's
+`Retry-After` says so. If that asks for more than an hour, it stops right away. The count and
+the next time are in the job's checkpoint, so a restarted Workflow keeps to both. The post
+then fails and says that nothing was posted, and a retry by its creator gets three new tries. Once the day is used up, a due post fails without
+starting an upload, and can be retried after midnight Pacific time. The cron deletes counts
+older than a week. Apply migration 0012 before deploying this code. A creator can
+make 60 changes a minute (`LIMITER` in `wrangler.jsonc`). Problems are logged as JSON with a `where` field; `report` removes addresses and anything token-like.
 
 A job that needs attention has a `fix`: `reconnect` or `resume`. Both continue from
 its checkpoint. A job becomes `failed`, and so can start over, only while the
-provider can't have the video. Instagram's answer to a publish call is awaited for
-five minutes. Large YouTube videos move 32 MB per step, and only steps without
+provider can't have the video. Instagram is asked about a Reel once a minute, five times
+at most, as Meta recommends. One that isn't ready then waits for **Check again**, which
+continues with the same container. Its answer to a publish call is awaited for five
+minutes. A provider's `Retry-After` is respected for up to an hour. Large YouTube videos move 32 MB per step, and only steps without
 progress count towards the time limit. Instagram access is extended by the cron
 during its last 30 days.
 
@@ -303,6 +347,22 @@ The composer keeps unsaved work in the tab's session storage. Saving sends the
 version the edit started from, so a draft changed elsewhere is never overwritten.
 Apply migration 0009 before deploying this code. Provider behavior is still only
 verified against mocks, as is the signed size of direct uploads against real R2.
+
+#### Video rules
+The facts about a video are stored when it is uploaded, and judged by `video.ts` whenever
+they are used: when a draft opens, when a post is confirmed and before it starts. Facts
+from an older version are measured again first. Instagram gets at most 300,000,000 bytes,
+H.264 or HEVC, 4:2:0, progressive, 25 Mbps on average, and AAC in mono or stereo at 48 kHz
+or less. YouTube can use a larger original while Instagram gets its own export.
+
+An index at the end of the file only leads to a note, since cameras write files that way.
+Left to Meta: edit lists, closed GOPs, peak bitrate and the 128 kbps for sound.
+
+#### YouTube visibility
+Once a video is processed, the visibility YouTube reports is compared with the one that was
+chosen. If they differ, the post needs attention, names both and links to the video.
+**Check again** only looks, so it can't upload a second copy. Whether YouTube
+treats a video as a Short can't be read from its API.
 
 #### Release evidence and outstanding checks
 

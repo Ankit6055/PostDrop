@@ -240,7 +240,7 @@ test('a provider authorization failure requests reconnection without another upl
   assert.equal(result.status, 'attention')
   assert.match(result.reason, /Reconnect/)
   assert.equal(calls, 1)
-  assert.deepEqual(cp, {})
+  assert.equal(cp.session, undefined)
 })
 test('provider error bodies separate lost grants, limits and outages', async (t) => {
   let response

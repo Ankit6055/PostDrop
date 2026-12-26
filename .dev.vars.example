@@ -23,3 +23,5 @@ LOCAL_UPLOAD=true
 MODE=demo
 # For isolated live testing set MODE=live and provide TOKEN_KEY (openssl rand -base64 32),
 # IG_CLIENT_ID, IG_CLIENT_SECRET, IG_VERSION (e.g. v25.0), YT_CLIENT_ID, YT_CLIENT_SECRET.
+# YT_DAILY_UPLOADS is only needed if Google allows the project other than 100 a day.
+# Who runs the site goes into the web build instead. See README.md.

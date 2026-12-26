@@ -11,6 +11,7 @@ import { insightRoutes } from './insights'
 import { jobRoutes } from './jobs'
 import { recover } from './dispatch'
 import { retain } from './retention'
+import { revoke } from './revoke'
 import { removeUser } from './remove'
 import { Refusal, report } from './shared'
 
@@ -103,7 +104,12 @@ export default {
   fetch: app.fetch,
   scheduled: async (_event: ScheduledController, e: CloudflareBindings) => {
     // One failing task must not hold back the others.
-    for (const [name, task] of Object.entries({ recover, cleanup, retain }))
+    for (const [name, task] of Object.entries({
+      recover,
+      cleanup,
+      revoke,
+      retain,
+    }))
       await task(e).catch((error) => report(name, error))
   },
 }

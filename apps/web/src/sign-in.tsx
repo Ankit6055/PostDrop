@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { ArrowLeft } from 'lucide-react'
 import { Brand, PlatformIcon } from './brand'
 import { ThemeButton } from './theme'
-import { showLegal } from './legal'
+import { PolicyLinks } from './page'
 import './sign-in.css'
 
 const googleLogo = (
@@ -123,7 +123,25 @@ function SignIn({
           </dl>
           <div className="action">
             {error && <p role="alert">{error}</p>}
-            <button className="google" disabled={busy} onClick={connect}>
+            {/* Read before the button, which is how people agree. */}
+            <p className="agree" id="agree">
+              By continuing, you agree to PostDrop’s <PolicyLinks />, and to the{' '}
+              <a
+                className="link"
+                href="https://www.youtube.com/t/terms"
+                target="_blank"
+                rel="noreferrer"
+              >
+                YouTube Terms of Service
+              </a>
+              .
+            </p>
+            <button
+              className="google"
+              aria-describedby="agree"
+              disabled={busy}
+              onClick={connect}
+            >
               {googleLogo}
               {busy ? 'Opening Google…' : 'Continue with Google'}
             </button>
@@ -133,12 +151,6 @@ function SignIn({
                 : 'New here? This creates your account too.'}{' '}
               You connect Instagram and YouTube later.
             </p>
-            {showLegal && (
-              <p className="agree">
-                By continuing, you agree to the <a href="/terms">terms</a> and{' '}
-                <a href="/privacy">privacy policy</a>.
-              </p>
-            )}
           </div>
         </div>
       </div>

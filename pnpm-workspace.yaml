@@ -4,3 +4,8 @@ onlyBuiltDependencies:
 allowBuilds:
   esbuild: true
   workerd: true
+
+# drizzle-kit still names a loader that pins an esbuild with GHSA-67mh-4wv8-2f99.
+# Its own esbuild works for that too.
+overrides:
+  '@esbuild-kit/core-utils>esbuild': ^0.25.12

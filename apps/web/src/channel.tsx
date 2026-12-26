@@ -123,6 +123,7 @@ export function ChannelCard({
   edit,
   accounts,
   problem,
+  advice,
   footage,
   run,
   children,
@@ -133,6 +134,8 @@ export function ChannelCard({
   edit: (next: Partial<Draft>, id?: string) => void
   accounts: Account[]
   problem?: string
+  // Something the platform may object to.
+  advice?: string
   footage?: Footage
   // Runs a step that locks the composer and shows its problems.
   run: Stills['run']
@@ -195,6 +198,7 @@ export function ChannelCard({
       {d[p] && (
         <div className="body">
           <strong role="alert">{problem}</strong>
+          {!problem && advice && <small>{advice}</small>}
           {listed && (
             <div
               className="picks"

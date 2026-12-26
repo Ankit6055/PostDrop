@@ -4,7 +4,8 @@ import { api } from './api'
 import { platformName, platforms } from './draft'
 import { isActive, type Job } from './delivery'
 import { release } from './keep'
-import { when } from './page'
+import { PolicyLinks, when } from './page'
+import { googleAccessUrl } from './policy'
 export type Platform = 'instagram' | 'youtube'
 export type Account = {
   id: string
@@ -90,7 +91,8 @@ export function Connections({
   refresh: () => Promise<unknown>
 }) {
   const [busy, set] = useState(false),
-    [error, say] = useState(takeProblem)
+    [error, say] = useState(takeProblem),
+    [access, tell] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const [leaving, leave] = useState<Account>()
   const affected = jobs.filter(
@@ -99,12 +101,17 @@ export function Connections({
       j.provider === leaving?.provider &&
       j.external === leaving.external,
   )
+  const others = data.accounts.filter(
+    (a) => a.provider === 'youtube' && a.id !== leaving?.id,
+  ).length
   const waiting = affected.filter((j) => j.status === 'scheduled').length
   async function act(path: string, body?: unknown, method = 'POST') {
     set(true)
     say('')
+    tell('')
     try {
-      const { url } = await api(path, body, method)
+      const { url, access } = await api(path, body, method)
+      if (access && access !== 'ended') tell(access)
       if (url) {
         // Unsaved work is kept for when the browser returns.
         release()
@@ -226,7 +233,29 @@ export function Connections({
           </section>
         )
       })}
+      <p className="note">
+        By connecting an account, you agree to PostDrop’s <PolicyLinks />.
+        PostDrop asks to post for you. Reading statistics is optional.
+      </p>
       <span role="alert">{error}</span>
+      {access && (
+        <p className="note" role="alert">
+          The channel is disconnected, but Google hasn’t confirmed yet that
+          PostDrop’s access has ended.{' '}
+          {access === 'retrying'
+            ? 'PostDrop keeps trying. You can also end it yourself in your '
+            : 'End it yourself in your '}
+          <a
+            className="link"
+            href={googleAccessUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Google settings
+          </a>
+          .
+        </p>
+      )}
       <dialog className="review" ref={dialog} aria-label="Disconnect account">
         {leaving && (
           <>
@@ -236,9 +265,25 @@ export function Connections({
             </b>
             <h2>Disconnect this account?</h2>
             <p>
-              PostDrop deletes its access right away. Anything already published
-              stays on {platformName[leaving.provider]}.
+              PostDrop deletes its access right away
+              {leaving.provider === 'youtube' && ' and asks Google to end it'}.
+              Anything already published stays on{' '}
+              {platformName[leaving.provider]}.
             </p>
+            {leaving.provider === 'youtube' ? (
+              <p>
+                Google ends access for the whole Google account.{' '}
+                {others > 0
+                  ? 'Any other channel here that you connected with the same Google account has to be reconnected, and its scheduled posts won’t publish until then. '
+                  : ''}
+                Signing in to PostDrop with it may ask for permission again.
+              </p>
+            ) : (
+              <p>
+                Instagram may still list PostDrop under Website permissions in
+                its settings. You can remove it there.
+              </p>
+            )}
             {waiting > 0 && (
               <p className="error">
                 {waiting === 1

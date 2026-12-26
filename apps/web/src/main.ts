@@ -6,7 +6,7 @@ import { authClient } from './lib/auth-client.ts'
 
 import { mountStudio } from './studio'
 import { forget, release } from './keep'
-import { mountLegal, showLegal } from './legal'
+import { mountLegal } from './legal'
 
 // The auth client rejects when the network drops.
 const offline = () => ({
@@ -83,7 +83,7 @@ function renderUnavailable() {
 
 async function route() {
   // Policies stay readable without a session or a working API.
-  if (showLegal && ['/privacy', '/terms'].includes(location.pathname))
+  if (['/privacy', '/terms'].includes(location.pathname))
     return mountLegal(app, location.pathname)
   const { data, error } = await authClient
     .getSession()

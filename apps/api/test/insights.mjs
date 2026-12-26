@@ -195,7 +195,7 @@ test('Instagram posts: 40 at most, each with its own numbers or none', async (t)
     media_product_type: i === 1 ? 'REELS' : 'FEED',
     media_url: 'https://cdn.example.org/' + i,
     permalink: i === 3 ? 'javascript:alert(1)' : 'https://www.instagram.com/p/' + i,
-    timestamp: new Date(Date.now() - 2 * day).toISOString().replace(/\.\d+Z/, '+0000'),
+    timestamp: '2026-12-22T20:00:00+0000',
     like_count: 7,
   }))
   let open = 0,
@@ -229,6 +229,34 @@ test('Instagram posts: 40 at most, each with its own numbers or none', async (t)
   assert.equal(posts[2].image, '')
   assert.equal(posts[3].link, '')
   assert.deepEqual([posts[4].stats.views, posts[4].stats.likes], [null, 7])
+})
+test('posts from after the period are left out, to the second', async (t) => {
+  // December 23 ends at 8:00 UTC, and that day is the last one counted.
+  const post = (id, timestamp) => ({ id, media_type: 'IMAGE', timestamp })
+  let data = [
+    post('today', '2026-12-24T18:00:00+0000'),
+    post('after', '2026-12-24T08:00:00+0000'),
+    post('last', '2026-12-24T07:59:59+0000'),
+    post('first', '2026-12-17T08:00:00+0000'),
+    post('before', '2026-12-17T07:59:59+0000'),
+  ]
+  const w = await world(t, (u) => {
+    if (!u.pathname.endsWith('/media')) return Response.json({ data: [] })
+    const [since, until] = ['since', 'until'].map((k) => new Date(u.searchParams.get(k) * 1000).toISOString())
+    assert.deepEqual([since, until], ['2026-12-17T08:00:00.000Z', '2026-12-24T08:00:00.000Z'])
+    return Response.json({ data })
+  })
+  const read = async () => {
+    w.db.exec('DELETE FROM account_insights')
+    return (await w.get('ig/posts?days=7')).body
+  }
+  let { posts, more } = await read()
+  assert.deepEqual([posts.map((p) => p.id), more], [['last', 'first'], false])
+  // A page that newer posts fill leaves some of the period's out.
+  data = Array.from({ length: 41 }, (_, i) =>
+    post('p' + i, i < 5 ? '2026-12-24T18:00:00+0000' : '2026-12-20T18:00:00+0000'))
+  ;({ posts, more } = await read())
+  assert.deepEqual([posts.length, more], [36, true])
 })
 test('an outage never looks like missing numbers', async (t) => {
   let broken = /nothing/,

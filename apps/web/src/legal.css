@@ -50,11 +50,3 @@
 .legal > p:last-child {
   margin-top: 44px;
 }
-.agree {
-  margin-top: 18px;
-  font-size: 0.88rem;
-}
-.envelope .agree a {
-  display: inline;
-  margin: 0;
-}

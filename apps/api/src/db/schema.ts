@@ -109,6 +109,23 @@ export const grants = sqliteTable('oauth_grants', {
   // The connected account being renewed, unless another one is being added.
   account: text(),
 })
+// Google consents that were given up here and still have to be ended there. They
+// outlive the account and the user, so nothing refers to either.
+export const revocations = sqliteTable('revocations', {
+  id: text().primaryKey(),
+  owner: text().notNull(),
+  external: text().notNull(),
+  secret: text().notNull(),
+  created: integer().notNull(),
+  attempted: integer(),
+})
+// How many uploads were started on YouTube each Pacific day, by everyone
+// together. Kept apart from the jobs, since one job can start several.
+export const uploadDays = sqliteTable('youtube_uploads', {
+  // As YYYY-MM-DD.
+  day: text().primaryKey(),
+  used: integer().notNull(),
+})
 export const jobs = sqliteTable(
   'publish_jobs',
   {
@@ -148,6 +165,8 @@ export const jobs = sqliteTable(
     index('job_owner').on(t.owner, t.mode, t.updated),
     index('job_post').on(t.post),
     index('job_asset').on(t.asset),
+    // Counts a day's posts across all creators.
+    index('job_days').on(t.mode, t.provider, t.due),
   ],
 )
 export const attempts = sqliteTable(

@@ -51,6 +51,20 @@ export const when = (time: number) =>
     timeStyle: 'short',
   })
 
+// Both open next to the studio, so nothing unsaved is in the way.
+const beside = { target: '_blank', rel: 'noreferrer' }
+export const PolicyLinks = () => (
+  <>
+    <a className="link" href="/terms" {...beside}>
+      terms
+    </a>{' '}
+    and{' '}
+    <a className="link" href="/privacy" {...beside}>
+      privacy policy
+    </a>
+  </>
+)
+
 // The first character as people see it, since an emoji can be several long.
 export function initial(name: string) {
   const [first] = new Intl.Segmenter().segment(name.trim().replace(/^@/, ''))

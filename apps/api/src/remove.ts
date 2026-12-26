@@ -1,3 +1,4 @@
+import { endAccess, setAside } from './revoke'
 import { check } from './shared'
 
 type Row = { id: string; upload: string; status: string }
@@ -21,6 +22,9 @@ export async function removeUser(e: CloudflareBindings, owner: string) {
     ),
     guarded('DELETE FROM publish_jobs WHERE owner=?'),
     guarded('DELETE FROM posts WHERE owner=?'),
+    ...(['connected_accounts', 'oauth_grants'] as const).map((table) =>
+      setAside(db, table, `owner=? AND NOT EXISTS(${busy})`, owner, owner),
+    ),
     guarded('DELETE FROM connected_accounts WHERE owner=?'),
     guarded('DELETE FROM oauth_grants WHERE owner=?'),
     guarded("UPDATE media_assets SET status='removing',updated=0 WHERE owner=?"),
@@ -30,6 +34,8 @@ export async function removeUser(e: CloudflareBindings, owner: string) {
     'A post is being published. Wait for it to finish, then try again.',
     409,
   )
+  // What Google doesn't confirm now is tried again without the account.
+  await endAccess(e, owner)
   const rows = assets.results as Row[]
   for (let i = 0; i < rows.length; i += 1000)
     await e.MEDIA.delete(rows.slice(i, i + 1000).map((a) => a.id))

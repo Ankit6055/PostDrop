@@ -321,6 +321,8 @@ async function instagramPosts(
 ): Promise<Posts> {
   const { now } = spans('instagram', days)
   const since = midnight(now.from)
+  // Where the first day after the period begins.
+  const until = midnight(shift(now.to, 1))
   const list = await ask(
     graph(e) +
       '/' +
@@ -330,13 +332,16 @@ async function instagramPosts(
         fields:
           'id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count',
         since: String(since / 1000),
+        until: String(until / 1000),
         limit: String(most + 1),
       }),
     token,
   )
-  const recent: any[] = (list.data ?? []).filter(
-    (m: any) => Date.parse(m.timestamp) >= since,
-  )
+  const all: any[] = list.data ?? []
+  const recent = all.filter((m) => {
+    const at = Date.parse(m.timestamp)
+    return at >= since && at < until
+  })
   let denials = 0
   const posts = await each(
     recent.slice(0, most),
@@ -392,7 +397,14 @@ async function instagramPosts(
     },
   )
   if (denials && denials === posts.length) throw denied()
-  return { posts, more: recent.length > most }
+  return {
+    posts,
+    more:
+      recent.length > most ||
+      // A full page that starts after the period hides some of its posts.
+      (all.length > most && recent.length < all.length &&
+        Date.parse(all.at(-1).timestamp) >= since),
+  }
 }
 // Only ever a link to a page.
 const web = (x: unknown) =>

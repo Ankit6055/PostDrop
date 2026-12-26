@@ -13,9 +13,17 @@ export type Checkpoint = {
   session?: string
   at?: number
   last?: boolean
+  // How many requests to start the upload were sent, and when the next one may
+  // be. Saved before each, so a crash can't add tries or skip a wait.
+  starts?: number
+  again?: number
   video?: string
+  // Who YouTube says can see the video, once it's out.
+  visibility?: string
   // How often the thumbnail was sent. Set once the video itself is out.
   thumbnail?: number
+  // What there is to say about the thumbnail, once that is over.
+  note?: string
   simulateFailure?: boolean
 }
 export type Outcome = {
@@ -24,6 +32,8 @@ export type Outcome = {
   fix?: 'reconnect' | 'resume'
   link?: string
   remote?: string
+  // How long the provider wants to be left alone, in milliseconds.
+  after?: number
 }
 // Continuing is safe after any of these: a saved checkpoint is checked with the
 // provider first, and never published twice.
@@ -56,26 +66,66 @@ const limited: Outcome = {
   status: 'failed',
   reason: 'YouTube upload limit reached. Retry this destination tomorrow.',
 }
+const spent: Outcome = {
+  status: 'failed',
+  reason:
+    'PostDrop has used all the uploads YouTube allows it today, for all creators together. Nothing was uploaded. Retry after midnight Pacific time, or schedule it for a later day.',
+}
+// Each request to start an upload uses up one of the project's day, so an outage
+// ends a post's tries long before it could take them all.
+export const startTries = 3
+// Two minutes, then ten.
+const startWait = (n: number) => 120000 * 5 ** (n - 1)
+// The longest that a provider's Retry-After is waited for.
+const longest = 3600000
+const unstarted: Outcome = {
+  status: 'failed',
+  reason:
+    'YouTube isn’t accepting this upload right now, so PostDrop stopped trying. Nothing was posted, so it’s safe to retry. Wait at least an hour first.',
+}
 const full: Outcome = {
   status: 'failed',
   reason: 'Instagram’s daily posting limit reached. Retry this tomorrow.',
 }
-// A video that only waits for its thumbnail is out, so nothing that goes wrong
-// from then on may make it look like a post that failed.
-const out = (cp: Checkpoint, reason?: string): Outcome => ({
-  status: 'published',
-  remote: cp.video,
-  link: 'https://www.youtube.com/watch?v=' + encodeURIComponent(cp.video!),
-  reason,
-})
+// A video that is out. If others can see it than the creator chose, that's for
+// them to settle on YouTube. Checking again only looks, so it can't post twice.
+function out(cp: Checkpoint, wanted: string, note?: string): Outcome {
+  const at = {
+    remote: cp.video,
+    link: 'https://www.youtube.com/watch?v=' + encodeURIComponent(cp.video!),
+  }
+  if (!cp.visibility || !wanted || cp.visibility === wanted)
+    return { ...at, status: 'published', reason: note || undefined }
+  return {
+    ...at,
+    status: 'attention',
+    fix: 'resume',
+    reason:
+      `This video is on YouTube, but it’s ${cp.visibility} instead of ${wanted}. Change it in YouTube Studio, then check again. Posting it again would make a second copy.` +
+      (note ? ' ' + note : ''),
+  }
+}
 const refusal =
   'Posted, but YouTube refused your thumbnail. Your channel may not be able to use custom ones yet. You can set it in YouTube Studio.'
 const without =
   'Posted, but your thumbnail couldn’t be added. You can set it in YouTube Studio.'
-export const conclude = (cp: Checkpoint, o: Outcome): Outcome =>
-  cp.thumbnail !== undefined && ['failed', 'attention'].includes(o.status)
-    ? out(cp, without)
+// A video that only waits for its thumbnail is out, so nothing that goes wrong
+// from then on may make it look like a post that failed.
+export const conclude = (cp: Checkpoint, o: Outcome, wanted: string): Outcome =>
+  cp.thumbnail !== undefined &&
+  cp.note === undefined &&
+  ['failed', 'attention'].includes(o.status)
+    ? out(cp, wanted, without)
     : o
+// Meta asks for one look a minute at a Reel it prepares, for five minutes at
+// most. Its container stays valid for a day, so looking again later is fine.
+export const looks = 5
+export const unprepared: Outcome = {
+  status: 'attention',
+  fix: 'resume',
+  reason:
+    'Instagram hasn’t finished preparing this Reel, so nothing is published yet. Check again in a few minutes to continue.',
+}
 const thumbnailTries = 12
 // Steps to wait for processing to end before sending the thumbnail anyway, and
 // how many of them pass between two looks, since each uses up quota.
@@ -83,6 +133,14 @@ const patience = 360
 const pace = 6
 // How long a publish call without a clear answer is given to show up.
 const grace = 300000
+// How long an answer asks to be left alone, as seconds or as a date.
+function pause(r: Response) {
+  const value = r.headers.get('retry-after') ?? ''
+  const ms = /^\s*\d+\s*$/.test(value)
+    ? Number(value) * 1000
+    : Date.parse(value) - Date.now()
+  return Math.max(ms || 0, 0)
+}
 // Status codes alone are ambiguous: Instagram reports expired tokens and rate
 // limits as 400, and YouTube reports an exhausted quota as 403.
 async function wait(r: Response): Promise<Outcome & { unclear?: boolean }> {
@@ -105,7 +163,10 @@ async function wait(r: Response): Promise<Outcome & { unclear?: boolean }> {
     has('rateLimitExceeded', 'userRateLimitExceeded') ||
     [4, 17, 32, 613].includes(error?.code)
   )
-    return processing
+    return {
+      ...processing,
+      after: Math.min(Math.max(pause(r), 60000), longest),
+    }
   if (
     r.status === 401 ||
     r.status === 403 ||
@@ -122,6 +183,9 @@ export async function advance(
   token: string,
   cp: Checkpoint,
   save: () => Promise<void>,
+  // Saves like the above and takes one of the day's YouTube uploads with it, or
+  // does neither and resolves to false.
+  admit: () => Promise<boolean> = async () => (await save(), true),
 ): Promise<Outcome> {
   const d: Content = JSON.parse(j.metadata)
   const cover = coverOf(j.provider, d)
@@ -181,7 +245,7 @@ export async function advance(
     if (!r.ok) {
       const o = await wait(r)
       if (!cp.sending || o === revoked) return o
-      return settling ? processing : uncertain
+      return settling ? { ...processing, after: o.after } : uncertain
     }
     const status = (await data(r)).status_code
     if (status === 'PUBLISHED') return { status: 'published' }
@@ -229,14 +293,23 @@ export async function advance(
         encodeURIComponent(cp.video),
     )
     // The video exists, so anything but a lost grant means keep polling.
-    if (!r.ok) return (await wait(r)) === revoked ? revoked : processing
+    if (!r.ok) {
+      const o = await wait(r)
+      return o === revoked ? revoked : { ...processing, after: o.after }
+    }
     const item = (await data(r)).items?.[0]
     const status = item?.status?.uploadStatus
     if (
       status === 'processed' ||
       item?.processingDetails?.processingStatus === 'succeeded'
     ) {
-      if (!cover) return out(cp)
+      cp.visibility = item?.status?.privacyStatus ?? cp.visibility
+      if (!cover || cp.note !== undefined) return out(cp, d.privacy, cp.note)
+      const finish = async (note: string) => {
+        cp.note = note
+        await save()
+        return out(cp, d.privacy, note)
+      }
       if (cp.thumbnail === undefined) {
         cp.thumbnail = 0
         await save()
@@ -247,11 +320,11 @@ export async function advance(
         j.tries < patience
       )
         return processing
-      if (cp.thumbnail >= thumbnailTries) return out(cp, without)
+      if (cp.thumbnail >= thumbnailTries) return finish(without)
       cp.thumbnail++
       await save()
       const image = await e.MEDIA.get(cover)
-      if (!image) return out(cp, without)
+      if (!image) return finish(without)
       // Setting the same thumbnail again after a lost answer changes nothing.
       const set = await get(
         'https://www.googleapis.com/upload/youtube/v3/thumbnails/set?uploadType=media&videoId=' +
@@ -262,12 +335,12 @@ export async function advance(
           body: await image.arrayBuffer(),
         },
       )
-      if (set.ok) return out(cp)
+      if (set.ok) return finish('')
       const o = await wait(set)
-      if (o.status === 'processing') return processing
-      if (o === limited) return out(cp, without)
+      if (o.status === 'processing') return { ...processing, after: o.after }
+      if (o === limited) return finish(without)
       // Unlike elsewhere, 403 means this channel can't use thumbnails.
-      return set.status === 401 ? revoked : out(cp, refusal)
+      return set.status === 401 ? revoked : finish(refusal)
     }
     if (
       ['failed', 'rejected', 'deleted'].includes(status) ||
@@ -281,6 +354,17 @@ export async function advance(
     return processing
   }
   if (!cp.session) {
+    const starts = cp.starts ?? 0
+    const left = (cp.again ?? 0) - Date.now()
+    // Also after a crash during the last try, whose answer is lost.
+    if (starts >= startTries) return unstarted
+    if (left > 0) return { ...uploading, after: left }
+    cp.starts = starts + 1
+    cp.again = Date.now() + startWait(cp.starts)
+    // Google counts every request that starts an upload, even one it refuses.
+    if (!(await admit())) return spent
+    // Without the address in its answer, no video can come of a request. So
+    // sending another one is safe, whatever happened to this one.
     const r = await get(
       'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status',
       {
@@ -303,8 +387,20 @@ export async function advance(
           },
         }),
       },
-    )
-    if (!r.ok) return wait(r)
+    ).catch((error) => report('provider', error, { job: j.id }))
+    if (!r?.ok) {
+      const o = r ? await wait(r) : processing
+      if (o.status !== 'processing') return o
+      const asked = r ? pause(r) : 0
+      // Asking again any sooner than YouTube wants would only waste a try.
+      if (cp.starts >= startTries || asked > longest) return unstarted
+      const until = Date.now() + asked
+      if (until > cp.again) {
+        cp.again = until
+        await save()
+      }
+      return { ...uploading, after: Math.max(cp.again - Date.now(), 0) }
+    }
     const location = r.headers.get('location')
     if (
       !location ||
@@ -312,6 +408,8 @@ export async function advance(
     )
       return failed
     cp.session = await seal(e, j.id, location)
+    delete cp.starts
+    delete cp.again
     await save()
     return uploading
   }
@@ -353,13 +451,17 @@ export async function advance(
   if (!r.ok) {
     const o = await wait(r)
     if (o === revoked) return revoked
-    if (o.status === 'processing') return uploading
+    if (o.status === 'processing') return { ...uploading, after: o.after }
     // An answer to the last chunk is clear. A later one may only mean that the
     // finished upload is no longer listed.
     return refused ? o : uncertain
   }
   cp.video = (await data(r)).id
   if (!cp.video) return uncertain
+  // The upload is over, so nothing needs its address anymore.
+  delete cp.session
+  delete cp.at
+  delete cp.last
   await save()
   return { status: 'processing', remote: cp.video }
 }

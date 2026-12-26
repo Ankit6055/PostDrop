@@ -65,7 +65,7 @@ async function world(t, provider, { mode = 'live', size = 4 } = {}) {
   }
   db.exec("INSERT INTO user(id,name,email) VALUES('u','U','u@example.org')")
   db.prepare(
-    `INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status,info) VALUES(?,'u',?,'v',?,'x','f','ready','{"instagram":"","youtube":""}')`,
+    `INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status,info) VALUES(?,'u',?,'v',?,'x','f','ready','{"measured":2,"width":180,"height":320,"duration":4,"codec":"avc","fps":30,"audio":null}')`,
   ).run(video, now, size)
   db.prepare(
     "INSERT INTO posts(id,owner,updated,draft,original) VALUES(?,'u',1,?,?)",
@@ -276,19 +276,21 @@ test('Instagram refusals are clear, unclear answers wait, nothing is sent twice'
   assert.equal(sends(), 1)
 })
 test('a job that gets nowhere can be retried or resumed, never both', async (t) => {
-  for (const [provider, checkpoint, status, fix] of [
-    ['instagram', { container: 'c' }, 'failed', null],
+  for (const [provider, checkpoint, tries, status, fix] of [
+    ['instagram', {}, 3, 'failed', null],
+    ['instagram', { container: 'c' }, 3, 'attention', 'resume'],
     [
       'instagram',
       { container: 'c', sending: Date.now() },
+      3,
       'attention',
       'resume',
     ],
-    ['youtube', { video: 'v' }, 'attention', 'resume'],
+    ['youtube', { video: 'v' }, 479, 'attention', 'resume'],
   ]) {
     const w = await world(t, provider)
     w.on(() => refuse(503))
-    w.add({ checkpoint, tries: 479 })
+    w.add({ checkpoint, tries })
     await w.tick()
     assert.equal(w.job().status, 'processing')
     await w.tick()
