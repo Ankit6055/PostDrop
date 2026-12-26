@@ -266,7 +266,7 @@ test('Instagram refusals are clear, unclear answers wait, nothing is sent twice'
   await w.tick()
   assert.equal(w.job().status, 'attention')
   // Checking again only looks. It never publishes a second time.
-  w.on((u) => Response.json({ status_code: state }))
+  w.on(() => Response.json({ status_code: state }))
   assert.equal((await w.patch('resume')).status, 200)
   assert.equal((await w.patch('edit')).status, 409)
   state = 'PUBLISHED'

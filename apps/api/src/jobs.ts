@@ -278,13 +278,13 @@ export async function tick(e: Env, id: string, version: number) {
       .run()
   }
   result = conclude(cp, result, JSON.parse(j.metadata).privacy)
-  await e.DB.batch([
+  const [ended] = await e.DB.batch([
     e.DB.prepare(
       // Nothing is left to recover once a post is out, and a failed one starts
       // over, so neither keeps what recovery needs. One that waits for its
       // creator gets new tries to start its upload.
       `UPDATE publish_jobs SET status=?1,reason=?2,fix=?3,link=coalesce(?4,link),remote=coalesce(?5,remote),tries=?6,updated=?7,
- checkpoint=CASE WHEN ?1 IN ('published','failed') THEN '{}' WHEN ?1='attention' THEN json_remove(checkpoint,'$.starts','$.again') ELSE checkpoint END WHERE id=?8 AND version=?9 AND status=?10`,
+ checkpoint=CASE WHEN ?1 IN ('published','failed') THEN '{}' WHEN ?1='attention' THEN json_remove(checkpoint,'$.starts','$.again') ELSE checkpoint END WHERE id=?8 AND version=?9 AND status=?10 AND checkpoint=?11`,
     ).bind(
       result.status,
       result.reason ?? null,
@@ -296,19 +296,23 @@ export async function tick(e: Env, id: string, version: number) {
       j.id,
       version,
       j.status,
+      previous,
     ),
     e.DB.prepare(
       `INSERT INTO publish_attempts(job,version,at,status,reason) SELECT id,version,updated,status,reason FROM publish_jobs WHERE id=? AND version=? AND status!=? AND changes()=1`,
     ).bind(j.id, version, j.status),
   ])
-  if (!['processing', 'uploading'].includes(result.status)) return false
   const pace = j.mode === 'demo' ? 1000 : reel ? 60000 : 5000
+  // Another run of this job got further meanwhile, maybe even published it. What
+  // this one concluded from the older checkpoint no longer holds, so look again.
+  if (!ended.meta.changes) return pace
+  if (!['processing', 'uploading'].includes(result.status)) return false
   return Math.max(pace, result.after ?? 0)
 }
 // Why a platform wouldn't take a video, or nothing.
 const unfit = (v: Awaited<ReturnType<typeof verdict>>, p: string) =>
   v ? v[p as 'instagram' | 'youtube'] : 'Replace the video'
-export async function validate(
+async function validate(
   e: Env,
   owner: string,
   post: string,

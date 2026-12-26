@@ -60,9 +60,9 @@ Retry Instagram and compare the other destination's history before and after.
 ./check.sh
 ```
 
-This type checks, builds, starts the Worker on a throwaway database and runs
-every test in about half a minute. It needs ports 5173 and 5199 to be free. GitHub
-runs the same script on every push to main. Security headers are in
+This lints, type checks, builds, starts the Worker on a throwaway database and runs
+every test in about a minute. It needs ports 5173 and 5199 to be free. GitHub
+runs the same script on every pull request and every push to main. Security headers are in
 `apps/web/public/_headers`; the test says what to change when the inline script in
 `index.html` does.
 
@@ -72,6 +72,26 @@ sessions straight into the local D1, so they need no Google credentials. Set `D1
 if Wrangler runs with `--persist-to`. `test:web` drives Chrome on localhost:5173.
 Demo identities and jobs have a separate mode in D1. A demo job never calls a
 provider. Use an isolated database and bucket for any future live test.
+
+### What the checks cover
+
+- `pnpm lint` looks for promises nobody waits for, broken React hooks, controls that
+  can't be reached or named, and code that nothing uses. The rules are in
+  `.oxlintrc.json` and `knip.json`.
+- `pnpm test:unit` needs no server. It fails when coverage of the API and of the
+  web app's `.ts` files drops below the minimum in `package.json`. The components are
+  tested in Chrome instead, which isn't counted.
+- `rules.mjs` and `never-twice.mjs` try rules on many made-up inputs. A failure prints
+  the smallest input that breaks the rule, with a `seed` and a `path`. Pass both as the
+  second argument of `fc.assert` to run it again, and keep what you find as a test of its own.
+- `never-twice.mjs` guards the most important rule: whatever the providers, the
+  database or overlapping runs do, a post is never published twice, and never called
+  failed when it's out.
+- `app.mjs` asks every route without a session, from another site and as another
+  creator. A new route fails it until it's added to the list there.
+- `schema.mjs` fails when a change to the schema has no migration.
+- `repo.mjs` fails when a test file isn't run by any script.
+- `test:worst` also scans every screen, in both themes, for WCAG A and AA problems.
 
 ## Deploying the demo
 

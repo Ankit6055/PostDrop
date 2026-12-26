@@ -122,8 +122,10 @@ export function Calendar({
   const crowded = jobs.length >= 500
   const [older, setOlder] = useState<{ from: number; to: number; jobs: Job[] }>()
   const [problem, setProblem] = useState('')
+  // New posts can change the others too, so they are asked for again.
+  const latest = crowded && jobs
   useEffect(() => {
-    if (!crowded) return
+    if (!latest) return
     let stale = false
     api(`/jobs?from=${from}&to=${to}`).then(
       (jobs) => {
@@ -136,7 +138,7 @@ export function Calendar({
     return () => {
       stale = true
     }
-  }, [crowded && jobs, from, to])
+  }, [latest, from, to])
   // Until then, an empty week may only look like one.
   const complete =
     loaded &&
@@ -165,10 +167,11 @@ export function Calendar({
   const [change, setChange] = useState<{ slot: Slot; to?: number }>()
   const opened =
     detail && slots.find((s) => s.jobs.some((j) => j.id === detail))
+  const gone = !opened
   useEffect(() => {
     // It left this week, and shouldn't open again when that one is shown.
-    if (!opened) setDetail(undefined)
-  }, [!opened])
+    if (gone) setDetail(undefined)
+  }, [gone])
   // A post that moves to another day or is canceled takes the focus with it.
   const page = useRef<HTMLElement>(null)
   const changed = useRef(false)
@@ -517,6 +520,8 @@ function Week({
     el.scrollTop =
       (minutes / dayLength) * el.lastElementChild!.clientHeight -
       el.clientHeight / 3
+    // Only once. Later on, the reader decides where it is.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   // Built from its parts, so days on which the clocks change stay right.
   const at = (d: Date, minutes: number) =>
@@ -586,6 +591,8 @@ function Week({
         {shown.map((d) => {
           const aiming = aim !== undefined && sameDay(aim, d)
           return (
+            // Every day has a button for this too.
+            // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
             <div
               key={dayKey(d)}
               className={

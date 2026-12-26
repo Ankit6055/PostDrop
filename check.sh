@@ -41,12 +41,18 @@ umask 077
   echo 'TRUSTED_ORIGINS=http://localhost:5173'
 } >"$D1_STATE/vars"
 # Steps that don't depend on each other run at the same time.
+pnpm run lint >"$D1_STATE/lint.log" 2>&1 &
+lint=$!
+# These need no server, and would only slow the browsers down later on.
+pnpm run test:unit >"$D1_STATE/test:unit.log" 2>&1 &
+unit=$!
 pnpm run build >"$D1_STATE/build.log" 2>&1 &
 build=$!
 npx wrangler d1 migrations apply DB --local --persist-to "$D1_STATE" >"$D1_STATE/d1.log" 2>&1 ||
   { cat "$D1_STATE/d1.log"; exit 1; }
 node --no-warnings -e "import('./apps/api/test/identity.mjs').then((m) => m.seed())"
 wait "$build" || { cat "$D1_STATE/build.log"; exit 1; }
+wait "$lint" || { cat "$D1_STATE/lint.log"; exit 1; }
 set -m
 # The built site and the API as the one deployed Worker serves them.
 npx wrangler dev --port 5173 --inspector-port 9341 --persist-to "$D1_STATE" --env-file "$D1_STATE/vars" >"$D1_STATE/api.log" 2>&1 &
@@ -56,9 +62,9 @@ wait_for http://localhost:5173/api/me
 export API=http://127.0.0.1:5173
 
 failed=0
-pids=
+pids=$unit
 # The groups use their own accounts, so they can share the server.
-for group in test:unit test:publishing test:accounts; do
+for group in test:publishing test:accounts; do
   pnpm run "$group" >"$D1_STATE/$group.log" 2>&1 &
   pids="$pids $!"
 done
@@ -69,7 +75,7 @@ done
 pnpm run test:web || failed=1
 for pid in $pids; do wait "$pid" || failed=1; done
 for log in "$D1_STATE"/test:*.log; do
-  grep -E '^(✖|ℹ (pass|fail))' "$log" || true
+  grep -E '^(✖|ℹ (pass|fail|all files|Error: .*coverage))' "$log" || true
   [ "$failed" = 0 ] || cat "$log"
 done
 # What the server itself logged about a failure.

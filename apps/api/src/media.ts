@@ -9,7 +9,7 @@ import { check, input, report } from './shared'
 import { indexFirst, judge, maxReel, measured, picture, type Facts } from './video'
 import type { assets } from './db/schema'
 
-export const chunk = 16 * 1024 * 1024
+const chunk = 16 * 1024 * 1024
 export type Asset = typeof assets.$inferSelect
 // A cover is stored as an image. One taken from a video remembers its frame.
 const image = z
@@ -100,7 +100,7 @@ export function contentFor(d: Draft, id?: string): Content {
 // The image one platform gets, if the creator chose one.
 export const coverOf = (p: string, d: Pick<Content, 'cover' | 'thumbnail'>) =>
   (p === 'instagram' ? d.cover : d.thumbnail)?.id ?? null
-export const isImage = (a: Pick<Asset, 'fingerprint'>) =>
+const isImage = (a: Pick<Asset, 'fingerprint'>) =>
   a.fingerprint.startsWith('image:')
 // Every image a draft uses on a platform, once each.
 const imagesOf = (p: string, d: Draft) => [
@@ -304,7 +304,7 @@ const mib = 1024 ** 2
 const size = (n: number) =>
   n < 1024 * mib ? n / mib + ' MB' : n / 1024 / mib + ' GB'
 // Bytes per file, per creator and, for the public demo, for everyone together.
-export const limits = (env: CloudflareBindings) =>
+const limits = (env: CloudflareBindings) =>
   mode(env) === 'demo' && env.BETTER_AUTH_URL.startsWith('https://')
     ? { file: 64 * mib, owner: 256 * mib, total: 1024 * mib }
     : { file: 4096 * mib, owner: 20480 * mib, total: 0 }

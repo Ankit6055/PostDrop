@@ -121,6 +121,8 @@ export function Chart({
     pick(Math.min(last, Math.max(0, near)))
   }
   return (
+    // The arrow keys move through its days, which its name explains.
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
       ref={box}
       className="chart"

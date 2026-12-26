@@ -409,7 +409,7 @@ try {
   // Sending one account's post right away leaves the time for the other one.
   await p.getByRole('checkbox', { name: 'YouTube Short' }).check()
   await plan('Continue My trail', 14)
-  await click('Publish now to Sample channel')
+  await click('Simulate now to Sample channel')
   await click('Confirm')
   await said('Sent to 1 account.')
   await planned.waitFor()
@@ -630,7 +630,9 @@ try {
   assert.deepEqual(errors, [])
   console.log('Calendar, statistics and post options passed in Chrome')
 } catch (e) {
-  console.log(await p.locator('body').innerText())
+  // The page can be gone too, which mustn't hide what went wrong first.
+  console.error(e)
+  console.log(await p.locator('body').innerText().catch(String))
   throw e
 } finally {
   await b.close()
