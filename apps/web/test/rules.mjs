@@ -3,8 +3,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as fc from 'fast-check'
-import { contentFor } from '../../api/src/media.ts'
-import { runs, ticks } from '../src/chart.tsx'
+import { contentFor } from '../../api/src/media/media.ts'
+import { runs, ticks } from '../src/analytics/chart.tsx'
 import {
   addDays,
   bestTimes,
@@ -19,9 +19,9 @@ import {
   sameDay,
   soon,
   startOfWeek,
-} from '../src/dates.ts'
-import { channelsFor, currentFrames, empty, settle, sharedText, textFor } from '../src/draft.ts'
-import { policies } from '../src/policy.ts'
+} from '../src/shared/dates.ts'
+import { channelsFor, currentFrames, empty, settle, sharedText, textFor } from '../src/compose/draft.ts'
+import { policies } from '../src/legal/policy.ts'
 
 const holds = (...args) => fc.assert(fc.property(...args))
 const minute = 60000

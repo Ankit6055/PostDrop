@@ -5,8 +5,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { live } from './live.mjs'
-import { verdict } from '../src/media.ts'
-import { judge, maxReel } from '../src/video.ts'
+import { verdict } from '../src/media/media.ts'
+import { judge, maxReel } from '../src/media/video.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'postdrop-'))
 test.after(() => rmSync(folder, { recursive: true }))

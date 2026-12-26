@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { currentFrames, empty, shownText, textFor } from '../src/draft.ts'
+import { currentFrames, empty, shownText, textFor } from '../src/compose/draft.ts'
 
 const cover = (id, video) => ({ id, frame: video ? { video, at: 1 } : null })
 const accounts = ['a', 'b'].map((id) => ({ provider: 'instagram', id }))

@@ -3,14 +3,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as fc from 'fast-check'
-import { seal, unseal } from '../src/accounts.ts'
-import { jpegSize } from '../src/images.ts'
-import { draft } from '../src/media.ts'
-import { sampleOverview, samplePosts } from '../src/sample.ts'
+import { seal, unseal } from '../src/accounts/accounts.ts'
+import { jpegSize } from '../src/media/images.ts'
+import { draft } from '../src/media/media.ts'
+import { sampleOverview, samplePosts } from '../src/insights/sample.ts'
 import { report } from '../src/shared.ts'
-import { dayOf, daysIn, midnight, shares, shift, spans } from '../src/statistics.ts'
-import { crowded, hashtags, mentions, tagLength } from '../src/text.ts'
-import { indexFirst, judge, picture } from '../src/video.ts'
+import { dayOf, daysIn, midnight, shares, shift, spans } from '../src/insights/statistics.ts'
+import { crowded, hashtags, mentions, tagLength } from '../src/publishing/text.ts'
+import { indexFirst, judge, picture } from '../src/media/video.ts'
 
 const holds = (...args) => fc.assert(fc.property(...args))
 const moment = fc.integer({

@@ -3,7 +3,7 @@
 process.env.TZ = 'America/New_York'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { runs, ticks } from '../src/chart.tsx'
+import { runs, ticks } from '../src/analytics/chart.tsx'
 import {
   addDays,
   bestTimes,
@@ -16,7 +16,7 @@ import {
   nextTime,
   soon,
   startOfWeek,
-} from '../src/dates.ts'
+} from '../src/shared/dates.ts'
 
 const at = (...parts) => new Date(...parts).getTime()
 const hour = 3600000

@@ -1,9 +1,9 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { database } from './d1.mjs'
-import { accountRoutes, seal } from '../src/accounts.ts'
-import { jobRoutes } from '../src/jobs.ts'
-import { mediaRoutes } from '../src/media.ts'
+import { accountRoutes, seal } from '../src/accounts/accounts.ts'
+import { jobRoutes } from '../src/publishing/jobs.ts'
+import { mediaRoutes } from '../src/media/media.ts'
 
 export const day = 86400000
 export const video = '22222222-2222-4222-8222-222222222222'

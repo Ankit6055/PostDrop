@@ -10,6 +10,11 @@
 Both ship together as one Cloudflare Worker, `postdrop-web`. There is one `package.json`,
 one lockfile and one `wrangler.jsonc`, and every command runs from the top folder.
 
+Source files are grouped by feature. The web app has `accounts`, `analytics`, `calendar`,
+`compose`, `landing`, `legal`, `publishing`, `sign-in` and `studio` (the signed-in frame and
+its smaller pages), with what they have in common in `shared`. The API has `accounts`,
+`insights`, `media` and `publishing`, next to `db` and `lib`.
+
 [Open the Cloudflare demo](https://postdrop-web.ankit-kumarrrrr6055.workers.dev)
 
 The hosted demo uses real sessions, D1, private R2 and Cloudflare Workflows.
@@ -18,7 +23,7 @@ Instagram and YouTube use sample accounts and simulated responses. With
 the private bucket. With signing keys, browsers send parts straight to R2. Either
 way the hosted demo allows 64 MB per file, 256 MB per creator and 1 GB in total,
 including incomplete uploads and saved drafts. Live mode allows 4 GB per file and
-20 GB per creator. The numbers are in `limits` in `apps/api/src/media.ts`.
+20 GB per creator. The numbers are in `limits` in `apps/api/src/media/media.ts`.
 Use generated clips for testing. Saved drafts retain their media.
 
 On 2026-12-17 the hosted Chrome check passed signup, session reload, a
@@ -240,7 +245,7 @@ provider behavior is still verified only against mocks.
 `DELETE /api/posts/:id` hides a draft, erases its text and removes its video and covers
 from R2. It is refused while a destination is scheduled, uploading or processing.
 Publishing history stays. Migration 0006 must be applied before this code is
-deployed. The privacy policy and terms live in `apps/web/src/policy.ts` and are part of
+deployed. The privacy policy and terms live in `apps/web/src/legal/policy.ts` and are part of
 every build. Sign-in, the connections page and the account page link to them, and signing
 in means agreeing to them.
 

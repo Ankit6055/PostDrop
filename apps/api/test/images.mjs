@@ -4,12 +4,12 @@ import { execFileSync } from 'node:child_process'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { database } from './d1.mjs'
-import { cleanup } from '../src/cleanup.ts'
-import { imageRoutes, jpegSize, maxImage } from '../src/images.ts'
-import { jobRoutes } from '../src/jobs.ts'
-import { mediaRoutes } from '../src/media.ts'
-import { advance } from '../src/providers.ts'
-import { removeUser } from '../src/remove.ts'
+import { cleanup } from '../src/media/cleanup.ts'
+import { imageRoutes, jpegSize, maxImage } from '../src/media/images.ts'
+import { jobRoutes } from '../src/publishing/jobs.ts'
+import { mediaRoutes } from '../src/media/media.ts'
+import { advance } from '../src/publishing/providers.ts'
+import { removeUser } from '../src/accounts/remove.ts'
 
 const jpeg = (color = 'red') =>
   execFileSync('ffmpeg', [

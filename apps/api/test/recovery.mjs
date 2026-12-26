@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { reserve } from '../src/cleanup.ts'
+import { reserve } from '../src/media/cleanup.ts'
 import { api } from './media.mjs'
 import { setup, until } from './publish.mjs'
 import { connect, disconnect } from './accounts.mjs'

@@ -3,19 +3,19 @@ import assert from 'node:assert/strict'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { database } from './d1.mjs'
-import { claim, daily, jobRoutes, tick } from '../src/jobs.ts'
-import { mediaRoutes } from '../src/media.ts'
-import { recover } from '../src/dispatch.ts'
-import { run } from '../src/run.ts'
+import { claim, daily, jobRoutes, tick } from '../src/publishing/jobs.ts'
+import { mediaRoutes } from '../src/media/media.ts'
+import { recover } from '../src/publishing/dispatch.ts'
+import { run } from '../src/publishing/run.ts'
 import {
   access,
   accountRoutes,
   channel,
   exchange,
   seal,
-} from '../src/accounts.ts'
-import { inUse } from '../src/cleanup.ts'
-import { retain } from '../src/retention.ts'
+} from '../src/accounts/accounts.ts'
+import { inUse } from '../src/media/cleanup.ts'
+import { retain } from '../src/accounts/retention.ts'
 import { report } from '../src/shared.ts'
 
 const mb = 1024 ** 2

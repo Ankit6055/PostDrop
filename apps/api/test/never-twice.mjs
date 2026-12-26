@@ -6,8 +6,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as fc from 'fast-check'
 import { live, video } from './live.mjs'
-import { seal } from '../src/accounts.ts'
-import { begin, tick } from '../src/jobs.ts'
+import { seal } from '../src/accounts/accounts.ts'
+import { begin, tick } from '../src/publishing/jobs.ts'
 
 const size = 20 * 1024 ** 2
 const lost = () => {

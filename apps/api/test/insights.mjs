@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Hono } from 'hono'
 import { database } from './d1.mjs'
-import { seal } from '../src/accounts.ts'
-import { insightRoutes } from '../src/insights.ts'
-import { dayOf, daysIn, midnight, shift, spans } from '../src/statistics.ts'
-import { retain } from '../src/retention.ts'
+import { seal } from '../src/accounts/accounts.ts'
+import { insightRoutes } from '../src/insights/insights.ts'
+import { dayOf, daysIn, midnight, shift, spans } from '../src/insights/statistics.ts'
+import { retain } from '../src/accounts/retention.ts'
 
 const day = 86400000
 test('days follow Pacific time, whatever the season', () => {
@@ -419,7 +419,7 @@ test('answers are kept for a while, and outlive a failing platform', async (t) =
 })
 test('reading statistics never undoes a reconnection', async (t) => {
   const w = await world(t, () => assert.fail('Not asked'))
-  const { access } = await import('../src/accounts.ts')
+  const { access } = await import('../src/accounts/accounts.ts')
   const old = await seal(w.env, 'youtubeXyt', { access: 'token', refresh: 'old' })
   w.db.prepare("UPDATE connected_accounts SET secret=?,expires=0 WHERE id='yt'").run(old)
   Object.assign(w.env, { YT_CLIENT_ID: 'id', YT_CLIENT_SECRET: 'secret' })

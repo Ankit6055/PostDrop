@@ -1,18 +1,18 @@
-import { cleanup } from './cleanup'
+import { cleanup } from './media/cleanup'
 import { Hono } from 'hono'
 import { ZodError } from 'zod'
 import { cors } from 'hono/cors'
 import { getAuth, parseOrigins, type AuthSession } from './lib/auth'
 import { HTTPException } from 'hono/http-exception'
-import { mediaRoutes } from './media'
-import { imageRoutes } from './images'
-import { accountRoutes } from './accounts'
-import { insightRoutes } from './insights'
-import { jobRoutes } from './jobs'
-import { recover } from './dispatch'
-import { retain } from './retention'
-import { revoke } from './revoke'
-import { removeUser } from './remove'
+import { mediaRoutes } from './media/media'
+import { imageRoutes } from './media/images'
+import { accountRoutes } from './accounts/accounts'
+import { insightRoutes } from './insights/insights'
+import { jobRoutes } from './publishing/jobs'
+import { recover } from './publishing/dispatch'
+import { retain } from './accounts/retention'
+import { revoke } from './accounts/revoke'
+import { removeUser } from './accounts/remove'
 import { Refusal, report } from './shared'
 
 export type AppEnv = {
@@ -99,7 +99,7 @@ imageRoutes(app)
 accountRoutes(app)
 jobRoutes(app)
 insightRoutes(app)
-export { PublishWorkflow } from './workflow'
+export { PublishWorkflow } from './publishing/workflow'
 export default {
   fetch: app.fetch,
   scheduled: async (_event: ScheduledController, e: CloudflareBindings) => {

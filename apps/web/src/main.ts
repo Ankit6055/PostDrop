@@ -1,12 +1,12 @@
 import '@fontsource-variable/dm-sans'
 import './style.css'
-import { mountSignIn } from './sign-in'
-import { mountLanding } from './landing'
+import { mountSignIn } from './sign-in/sign-in'
+import { mountLanding } from './landing/landing'
 import { authClient } from './lib/auth-client.ts'
 
-import { mountStudio } from './studio'
-import { forget, release } from './keep'
-import { mountLegal } from './legal'
+import { mountStudio } from './studio/studio'
+import { forget, release } from './shared/keep'
+import { mountLegal } from './legal/legal'
 
 // The auth client rejects when the network drops.
 const offline = () => ({

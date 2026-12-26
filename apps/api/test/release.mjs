@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { day, facts, live, text } from './live.mjs'
-import { claim, daily, perAccount, tick, uploads } from '../src/jobs.ts'
-import { retain } from '../src/retention.ts'
-import { run } from '../src/run.ts'
-import { midnight } from '../src/statistics.ts'
+import { claim, daily, perAccount, tick, uploads } from '../src/publishing/jobs.ts'
+import { retain } from '../src/accounts/retention.ts'
+import { run } from '../src/publishing/run.ts'
+import { midnight } from '../src/insights/statistics.ts'
 
 // Runs a job to its end as the workflow does, and returns its waits.
 async function finish(w, id) {

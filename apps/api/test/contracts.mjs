@@ -4,10 +4,10 @@ import {
   contentFor,
   proxyUpload,
   signed,
-} from '../src/media.ts'
-import { crowded, tagLength } from '../src/text.ts'
-import { access, exchange, seal, unseal } from '../src/accounts.ts'
-import { advance } from '../src/providers.ts'
+} from '../src/media/media.ts'
+import { crowded, tagLength } from '../src/publishing/text.ts'
+import { access, exchange, seal, unseal } from '../src/accounts/accounts.ts'
+import { advance } from '../src/publishing/providers.ts'
 
 test('hosted demo uses the private binding only without signing keys, never in live mode', () => {
   const demo = { MODE: 'demo', BETTER_AUTH_URL: 'https://example.org' }

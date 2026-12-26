@@ -4,8 +4,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { api, endSession, upload } from '../src/api.ts'
-import { forget, recall, remember } from '../src/keep.ts'
+import { api, endSession, upload } from '../src/shared/api.ts'
+import { forget, recall, remember } from '../src/shared/keep.ts'
 
 const define = (name, value) =>
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })

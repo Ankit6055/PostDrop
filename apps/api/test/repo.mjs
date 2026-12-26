@@ -6,7 +6,7 @@ import { dirname, join, normalize } from 'node:path'
 import * as fc from 'fast-check'
 import { unstable_readConfig as readConfig } from 'wrangler'
 import redirect from '../../www-redirect/index.mjs'
-import { signed } from '../src/media.ts'
+import { signed } from '../src/media/media.ts'
 
 const root = join(import.meta.dirname, '../../..')
 const read = (path) => readFileSync(join(root, path), 'utf8')

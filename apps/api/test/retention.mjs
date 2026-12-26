@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { database } from './d1.mjs'
-import { retain } from '../src/retention.ts'
-import { detach, seal } from '../src/accounts.ts'
+import { retain } from '../src/accounts/retention.ts'
+import { detach, seal } from '../src/accounts/accounts.ts'
 const day = 86400000
 async function world(t, { checked = 0, reply = {} } = {}) {
   const { db, DB } = database()

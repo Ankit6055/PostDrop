@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { policies } from '../src/policy.ts'
+import { policies } from '../src/legal/policy.ts'
 
 test('without an operator the pages say what is missing and invent nothing', () => {
   const { privacy, terms, notice } = policies({ name: ' ' })
