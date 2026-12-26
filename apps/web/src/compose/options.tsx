@@ -9,7 +9,7 @@ import {
 } from '../../../api/src/publishing/text'
 import type { Platform } from '../accounts/accounts'
 import type { Reel, Short, Text } from './draft'
-import './options.css'
+import { field } from '../shared/page'
 
 // What was chosen beyond the usual, in the words of the review before posting.
 // The longest is last, since the summary above the options is cut short.
@@ -41,7 +41,7 @@ export function CaptionCount({ text }: { text: string }) {
     { n: mentions(text), of: 20, name: 'mentions' },
   ]
   return (
-    <small className="counts">
+    <small className="flex flex-wrap gap-x-3.5 font-[420] tabular-nums">
       {parts
         // The rest only matter once they're used.
         .filter((x) => x.n)
@@ -100,14 +100,21 @@ function Words({
   const finish = useRef(() => {})
   finish.current = () => add(text)
   return (
-    <div className="word-field">
+    <div className={field}>
       <label htmlFor={id}>{label}</label>
-      <div className={disabled ? 'word-list off' : 'word-list'}>
+      <div className={
+          'word-list flex min-h-9 flex-wrap gap-1.25 rounded-control border border-line bg-control p-1 focus-within:border-accent focus-within:shadow-[0_0_0_1px_var(--accent)] ' +
+          (disabled ? 'opacity-60' : '')
+        }>
         {values.map((word) => (
-          <span key={word}>
-            <bdi>{word}</bdi>
+          <span
+            key={word}
+            className="inline-flex max-w-full items-center rounded-[7px] bg-soft pl-2.25 text-caption"
+          >
+            <bdi className="min-w-0">{word}</bdi>
             <button
               type="button"
+              className="size-6.5 flex-none rounded-[7px] text-muted hover:enabled:text-ink max-md:size-8.5"
               aria-label={'Remove ' + word}
               disabled={disabled}
               onClick={(e) => {
@@ -118,12 +125,13 @@ function Words({
                 change(values.filter((x) => x !== word))
               }}
             >
-              <X />
+              <X className="size-3.25" />
             </button>
           </span>
         ))}
         <input
           id={id}
+          className="min-h-6.5 w-auto min-w-0 flex-[1_1_110px] border-0 bg-transparent px-1.75 py-0 max-md:min-h-8.5"
           value={text}
           disabled={disabled}
           autoCapitalize="none"
@@ -168,13 +176,18 @@ function Words({
           }}
         />
       </div>
-      <small id={id + 'hint'} className={problem ? 'error' : undefined}>
+      <small
+        id={id + 'hint'}
+        className={'font-[420] ' + (problem ? 'error' : '')}
+      >
         {problem || hint}
       </small>
     </div>
   )
 }
 
+const tick =
+  'check items-start has-disabled:opacity-60 max-md:min-h-8.5 [&>input]:mt-0.5'
 function More({
   chosen,
   children,
@@ -183,12 +196,17 @@ function More({
   children: ReactNode
 }) {
   return (
-    <details className="more-options">
-      <summary>
+    <details className="group rounded-control border border-line">
+      <summary className="flex min-h-9.5 flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-control px-3 py-1.75 font-[520] before:mr-0.75 before:ml-px before:size-1.5 before:flex-none before:-rotate-45 before:border-r-[1.5px] before:border-b-[1.5px] before:border-muted group-open:before:rotate-45 hover:bg-soft">
         More options
-        {chosen.length > 0 && <small>{chosen.join(' · ')}</small>}
+        {chosen.length > 0 && (
+          // Fifty tags would push the field with the same tags away.
+          <small className="line-clamp-2 min-w-0 font-[420]">
+            {chosen.join(' · ')}
+          </small>
+        )}
       </summary>
-      <div>{children}</div>
+      <div className="grid grid-cols-1 gap-3.5 px-3 pt-2 pb-3.5">{children}</div>
     </details>
   )
 }
@@ -200,9 +218,10 @@ export function ReelOptions({ value, edit }: Props) {
   const trial = !!reel.trial
   return (
     <More chosen={chosenOptions('instagram', value)}>
-      <label>
+      <label className={field}>
         Who sees it first
         <select
+          className="text-ellipsis"
           value={reel.trial}
           onChange={(e) => set({ trial: e.target.value as Reel['trial'] })}
         >
@@ -214,7 +233,7 @@ export function ReelOptions({ value, edit }: Props) {
         </select>
       </label>
       {trial && (
-        <small>
+        <small className="font-[420]">
           This is a trial Reel. Instagram doesn’t offer them to every account,
           and they can’t have collaborators.{' '}
           {reel.trial === 'manual' &&
@@ -233,7 +252,7 @@ export function ReelOptions({ value, edit }: Props) {
         }
         change={(collaborators) => set({ collaborators })}
       />
-      <label className="check">
+      <label className={tick}>
         <input
           type="checkbox"
           checked={reel.feed || trial}
@@ -242,7 +261,7 @@ export function ReelOptions({ value, edit }: Props) {
         />
         Also show it in the feed, not only in the Reels tab
       </label>
-      <label className="check">
+      <label className={tick}>
         <input
           type="checkbox"
           checked={reel.ai}
@@ -280,7 +299,7 @@ export function ShortOptions({ value, edit }: Props) {
         }
         change={(tags) => set({ tags })}
       />
-      <label className="check">
+      <label className={tick}>
         <input
           type="checkbox"
           checked={short.ai}

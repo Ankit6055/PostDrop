@@ -17,7 +17,7 @@ const offline = () => ({
 
 const app = document.querySelector<HTMLElement>('#app')!
 
-const wordmark = `<a class="brand" href="/"><img src="/favicon.svg" alt="" width="36" height="36">PostDrop</a>`
+const wordmark = `<a class="brand mb-7 text-[1.9rem]" href="/"><img src="/favicon.svg" alt="" width="36" height="36">PostDrop</a>`
 
 // Error codes from Better Auth, in responses or in ?error= after Google returns.
 const errorMessages: Record<string, string> = {
@@ -67,12 +67,12 @@ function renderAuth() {
 
 function renderUnavailable() {
   app.innerHTML = `
-    <section class="shell">
+    <section class="mx-auto flex min-h-svh w-[min(100%-36px,440px)] flex-col items-center justify-center py-9.5 text-center">
       ${wordmark}
-      <div class="envelope">
-        <h1>Can’t reach PostDrop</h1>
-        <p class="lede">Check your connection, then try again.</p>
-        <button class="primary" type="button">Try again</button>
+      <div class="w-full rounded-[26px] border border-line bg-surface p-[clamp(24px,5vw,38px)] text-left wrap-anywhere shadow-float">
+        <h1 class="text-[clamp(1.6rem,5vw,2rem)]">Can’t reach PostDrop</h1>
+        <p class="mt-2.5 mb-6">Check your connection, then try again.</p>
+        <button class="primary mt-1.5 w-full" type="button">Try again</button>
       </div>
     </section>
   `

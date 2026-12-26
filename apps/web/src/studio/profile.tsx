@@ -38,12 +38,27 @@ async function shrink(file: File) {
   return canvas.toDataURL('image/jpeg', 0.85)
 }
 
-function Avatar({ name, photo }: { name: string; photo?: string | null }) {
+function Avatar({
+  name,
+  photo,
+  size,
+}: {
+  name: string
+  photo?: string | null
+  size: string
+}) {
   const [broken, fail] = useState<string>()
   return (
-    <i className="avatar" aria-hidden>
+    <i
+      className={
+        'avatar grid flex-none place-items-center overflow-hidden rounded-full bg-ink text-[min(0.8125rem,16px)] font-semibold not-italic text-paper ' +
+        size
+      }
+      aria-hidden
+    >
       {photo && photo !== broken ? (
         <img
+          className="size-full object-cover"
           src={photo}
           alt=""
           referrerPolicy="no-referrer"
@@ -55,6 +70,9 @@ function Avatar({ name, photo }: { name: string; photo?: string | null }) {
     </i>
   )
 }
+
+const item =
+  'w-full min-h-8.5 justify-start gap-2.75 rounded-lg px-2.5 text-caption font-[480] not-disabled:hover:bg-soft focus-visible:-outline-offset-2 aria-[current=page]:bg-soft max-md:min-h-10.5'
 
 export function Profile({
   user,
@@ -132,33 +150,51 @@ export function Profile({
       lock(false)
     }
   }
-  const who = (
+  // The menu has room for all of it, and the button for one line of each.
+  const who = (whole: boolean) => (
     <>
-      <Avatar name={name} photo={photo} />
-      <span className="person">
-        <b dir="auto">{name}</b>
+      <Avatar
+        name={name}
+        photo={photo}
+        size={whole ? 'size-[2.25rem]' : 'size-[min(2rem,36px)]'}
+      />
+      <span
+        className={
+          'grid min-w-0 leading-[1.35] *:overflow-hidden *:text-ellipsis ' +
+          (whole
+            ? ''
+            : '*:whitespace-nowrap in-[.narrow]:hidden max-md:hidden')
+        }
+      >
+        <b className="text-sm font-[520]" dir="auto">
+          {name}
+        </b>
         {hidden ? (
           // The address itself stays off the page, not just out of focus.
-          <small className="concealed" role="img" aria-label="Email hidden">
+          <small
+            className="text-xs font-normal blur-[4px] select-none"
+            role="img"
+            aria-label="Email hidden"
+          >
             hidden@example.com
           </small>
         ) : (
-          <small>{user.email}</small>
+          <small className="text-xs font-normal">{user.email}</small>
         )}
       </span>
     </>
   )
   return (
-    <div className="side-foot">
+    <div>
       <button
         type="button"
-        className="profile"
+        className="profile w-full gap-2.5 rounded-control py-2 pr-3 pl-1.5 text-left hover:bg-soft in-[.narrow]:size-11 in-[.narrow]:flex-none in-[.narrow]:justify-center in-[.narrow]:rounded-card in-[.narrow]:p-0 max-md:size-11 max-md:justify-center max-md:p-0 short:in-[.narrow]:h-10 [&:has(~_:popover-open)]:bg-soft"
         popoverTarget="profile-menu"
         title={name}
         aria-label={name + ' · Profile'}
       >
-        {who}
-        <SlidersHorizontal />
+        {who(false)}
+        <SlidersHorizontal className="ml-auto text-muted in-[.narrow]:hidden max-md:hidden" />
       </button>
       <input
         ref={file}
@@ -175,41 +211,53 @@ export function Profile({
       <div
         ref={menu}
         id="profile-menu"
-        className="profile-menu"
+        className="profile-menu fixed inset-[auto_auto_66px_12px] max-h-[calc(100svh-78px)] w-66 overflow-y-auto rounded-card bg-surface text-ink shadow-float *:p-1.25 *:not-first:border-t *:not-first:border-line max-md:absolute max-md:inset-[58px_12px_auto_auto] max-md:max-h-[calc(100svh-70px)]"
         popover="auto"
         role="group"
         aria-label="Profile"
       >
-        <div className="identity">{who}</div>
+        <div className="flex items-center gap-3 px-3.5! py-3!">{who(true)}</div>
         <div>
           <button
             type="button"
+            className={item}
             disabled={saving}
             onClick={() => {
               close()
               file.current?.click()
             }}
           >
-            <Image />
+            <Image className="text-muted" />
             {photo ? 'Change photo' : 'Add photo'}
           </button>
           {photo && (
-            <button type="button" disabled={saving} onClick={() => save()}>
-              <Trash2 />
+            <button
+              type="button"
+              className={item}
+              disabled={saving}
+              onClick={() => save()}
+            >
+              <Trash2 className="text-muted" />
               Remove photo
             </button>
           )}
-          <button type="button" aria-pressed={hidden} onClick={toggleEmail}>
-            <EyeOff />
+          <button
+            type="button"
+            className={item}
+            aria-pressed={hidden}
+            onClick={toggleEmail}
+          >
+            <EyeOff className="text-muted" />
             Hide email
-            {hidden && <Check className="end" />}
+            {hidden && <Check className="ml-auto text-ink" />}
           </button>
           <a
             href="#account"
+            className={item}
             aria-current={current ? 'page' : undefined}
             onClick={close}
           >
-            <UserRound />
+            <UserRound className="text-muted" />
             Your account
           </a>
         </div>
@@ -219,25 +267,32 @@ export function Profile({
         >
           <button
             type="button"
-            className="theme-row"
+            className={
+              item + ' [anchor-name:--theme] [&:has(+_:popover-open)]:bg-soft'
+            }
             popoverTarget="theme-menu"
             popoverTargetAction="show"
             aria-label="Theme"
             aria-keyshortcuts={mac ? 'Shift+Meta+L' : 'Control+Shift+L'}
           >
-            <Monitor />
+            <Monitor className="text-muted" />
             Theme
-            <span className="keys" aria-hidden>
+            <span className="ml-auto flex gap-0.75" aria-hidden>
               {(mac ? ['⇧', '⌘', 'L'] : ['Ctrl', 'Shift', 'L']).map((key) => (
-                <kbd key={key}>{key}</kbd>
+                <kbd
+                  key={key}
+                  className="min-w-5 rounded-[5px] border border-line px-1 py-0 text-center [font-family:inherit] text-2xs leading-[18px] text-muted"
+                >
+                  {key}
+                </kbd>
               ))}
             </span>
-            <ChevronRight />
+            <ChevronRight className="text-muted" />
           </button>
           <div
             ref={themes}
             id="theme-menu"
-            className="theme-menu"
+            className="theme-menu absolute w-36 rounded-card bg-surface p-1.25 text-ink shadow-float"
             popover="auto"
             role="group"
             aria-label="Theme"
@@ -246,6 +301,10 @@ export function Profile({
               <button
                 key={name}
                 type="button"
+                className={
+                  item +
+                  ' before:size-1.5 before:rounded-full aria-pressed:before:bg-current'
+                }
                 aria-pressed={theme === name}
                 onClick={() => setTheme(name)}
               >
@@ -255,21 +314,22 @@ export function Profile({
           </div>
         </div>
         <div>
-          <a href="/home">
-            <House />
+          <a className={item} href="/home">
+            <House className="text-muted" />
             Home page
           </a>
         </div>
         <div>
           <button
             type="button"
+            className={item}
             disabled={leaving}
             onClick={() => {
               close()
               signOut()
             }}
           >
-            <LogOut />
+            <LogOut className="text-muted" />
             {leaving ? 'Signing out…' : 'Sign out'}
           </button>
         </div>

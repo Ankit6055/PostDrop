@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react'
 import { calendar } from '../shared/page'
 import { dayKey, nextFree, sameDay } from '../shared/dates'
-import { Chip } from './entry'
+import { Chip, today } from './entry'
 import { endOf, longDay } from './time'
 import type { View } from './week'
 
@@ -11,11 +11,18 @@ export function Agenda({ shown, now, busy, on, open, pick }: View) {
   const useful = shown.filter((d) => endOf(d) > now || on(d).length)
   if (!useful.length) return null
   return (
-    <div className="card list agenda">
+    <div className="agenda card list">
       {useful.map((d) => (
-        <div key={dayKey(d)} className={endOf(d) <= now ? 'past' : ''}>
-          <div>
-            <b aria-current={sameDay(now, d) ? 'date' : undefined}>
+        <div key={dayKey(d)} className="grid gap-1.5 py-1.5 pr-2 pb-2 pl-4">
+          <div
+            className={
+              'flex min-h-10 items-center justify-between ' +
+              (endOf(d) <= now ? 'text-muted' : '')
+            }
+          >
+            <b
+              className={today}
+              aria-current={sameDay(now, d) ? 'date' : undefined}>
               {d.toLocaleDateString(undefined, {
                 calendar,
                 weekday: 'short',
@@ -26,7 +33,7 @@ export function Agenda({ shown, now, busy, on, open, pick }: View) {
             {endOf(d) > now && (
               <button
                 type="button"
-                className="menu"
+                className="menu size-10"
                 aria-label={'Add a post on ' + longDay(d)}
                 disabled={busy}
                 onClick={() => pick(nextFree(d, now))}

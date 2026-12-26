@@ -136,6 +136,12 @@ function rowsFor(
   ]
 }
 
+const target =
+  'grid min-h-13 grid-cols-[15px_auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5 px-4 py-2.25 max-md:grid-cols-[18px_auto_minmax(0,1fr)_auto]'
+const acts =
+  'acts flex flex-wrap items-center justify-end gap-1 empty:hidden max-md:col-[3/-1] max-md:justify-start max-md:has-[.quiet:first-child]:-ml-3'
+const foot = 'flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5'
+
 export function Publishing({
   post,
   snapshot,
@@ -269,8 +275,8 @@ export function Publishing({
     resume: 'Continue this post',
   }[action]
   return (
-    <div className="deliveries">
-      <h2>Publishing</h2>
+    <div className="grid min-w-0 gap-4">
+      <h2 className="mt-3">Publishing</h2>
       <div className="card">
         <div className="list">
           {rows.map((r) => {
@@ -283,10 +289,11 @@ export function Publishing({
             const stopped = job?.status === 'attention' ? job.fix : null
             const reconnect = stopped === 'reconnect'
             return (
-              <div key={r.key} className="target">
+              <div key={r.key} className={target}>
                 {open(r) ? (
                   <input
                     type="checkbox"
+                    className="m-0 size-3.75 accent-action max-md:size-4.5"
                     aria-label={'Include ' + r.label}
                     checked={ticked(r)}
                     disabled={!!r.reason}
@@ -298,8 +305,8 @@ export function Publishing({
                   <i />
                 )}
                 <PlatformIcon name={r.provider} />
-                <div>
-                  <b>
+                <div className="grid">
+                  <b className="min-w-0 wrap-anywhere">
                     <bdi>{r.label}</bdi>
                   </b>
                   {waiting && (
@@ -331,10 +338,15 @@ export function Publishing({
                       <small className="error">{r.reason}</small>
                     )}
                 </div>
-                <strong className={'status ' + (job?.status ?? '')}>
+                <strong
+                  className={
+                    'status has-[+_.acts:empty]:col-[4/-1] has-[+_.acts:empty]:justify-self-end max-sm:col-[3/-1] max-sm:justify-self-start max-sm:has-[+_.acts:empty]:col-[3/-1] max-sm:has-[+_.acts:empty]:justify-self-start ' +
+                    (job?.status ?? '')
+                  }
+                >
                   {job ? status(job) : r.reason ? 'Not ready' : 'Ready'}
                 </strong>
-                <div className="acts">
+                <div className={acts}>
                   {job?.link && (
                     <a
                       className="link"
@@ -425,21 +437,23 @@ export function Publishing({
                 snapshot[p] && !rows.some((r) => r.provider === p && r.text),
             )
             .map((p) => (
-              <div key={p} className="target">
+              <div key={p} className={target}>
                 <i />
                 <PlatformIcon name={p} />
                 {accounts.some((a) => a.provider === p) ? (
-                  <div>
-                    <b>{platformName[p]}</b>
+                  <div className="grid">
+                    <b className="min-w-0 wrap-anywhere">{platformName[p]}</b>
                     <small>Choose at least one account above.</small>
                   </div>
                 ) : (
                   <>
-                    <div>
-                      <b>{platformName[p]}</b>
+                    <div className="grid">
+                      <b className="min-w-0 wrap-anywhere">
+                        {platformName[p]}
+                      </b>
                       <small>No account connected yet.</small>
                     </div>
-                    <div className="acts">
+                    <div className={acts}>
                       <button
                         type="button"
                         className="secondary"
@@ -454,13 +468,13 @@ export function Publishing({
             ))}
         </div>
         {outdated.length > 0 && (
-          <div className="foot">
-            <small>
+          <div className={foot}>
+            <small className="mr-auto max-md:w-full">
               Scheduled posts keep the text, cover and video you confirmed.
             </small>
             <button
               type="button"
-              className="secondary"
+              className="secondary max-md:flex-1"
               onClick={() => ask('update', outdated)}
             >
               {outdated.length === 1
@@ -470,15 +484,15 @@ export function Publishing({
           </div>
         )}
         {rows.some(open) && (
-          <div className="foot">
-            <small>
+          <div className={foot}>
+            <small className="mr-auto max-md:w-full">
               {chosen.length
                 ? count(chosen.length) + ' selected'
                 : 'Select an account that’s ready.'}
             </small>
             <button
               type="button"
-              className="secondary"
+              className="secondary max-md:flex-1"
               disabled={!chosen.length}
               onClick={() => ask('schedule', chosen, slot)}
             >
@@ -487,7 +501,7 @@ export function Publishing({
             </button>
             <button
               type="button"
-              className="primary now"
+              className="primary max-md:flex-1"
               disabled={!chosen.length}
               onClick={() => ask('publish', chosen)}
             >
@@ -514,12 +528,12 @@ export function Publishing({
           <p>Start times stay the same. Only the text, cover and video change.</p>
         )}
         {action === 'schedule' && (
-          <div className="quick" role="group" aria-label="Suggested times">
+          <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Suggested times">
             {soon().map((t) => (
               <button
                 key={t.time}
                 type="button"
-                className="secondary"
+                className="secondary min-h-8 text-caption"
                 aria-pressed={due === t.time}
                 onClick={() => setTime(local(t.time))}
               >
@@ -561,7 +575,7 @@ export function Publishing({
                       {r.text.description && (
                         // A long one scrolls, which has to work by keyboard too.
                         <p
-                          className="muted"
+                          className="max-h-[6lh] overflow-auto"
                           dir="auto"
                           tabIndex={0}
                           role="group"
@@ -578,7 +592,7 @@ export function Publishing({
                   )}
                   <CoverNote p={r.provider} text={r.text} />
                   {chosenOptions(r.provider, r.text).map((line) => (
-                    <small key={line} className="option">
+                    <small key={line} className="option block">
                       {line}
                     </small>
                   ))}

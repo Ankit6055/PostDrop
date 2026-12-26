@@ -3,7 +3,7 @@ import type { Post } from '../../../api/src/insights/statistics'
 import { bestTimes, firstDay, nextTime } from '../shared/dates'
 import { when } from '../shared/page'
 import { amount } from './metrics'
-import { Panel } from './parts'
+import { below, Panel } from './parts'
 
 const parts = ['Night', 'Morning', 'Afternoon', 'Evening']
 export const enough = 5
@@ -40,7 +40,7 @@ export function BestTimes({
   if (!best || !best.average || count < enough)
     return (
       <Panel title="Best times to post">
-        <p className="none">
+        <p className="py-2.5">
           {posts
             ? `Publish at least ${enough} posts in this period to see which times work best.`
             : failed
@@ -62,12 +62,16 @@ export function BestTimes({
         <b>{amount(best.average)} views</b> a post, from{' '}
         {best.posts.length === 1 ? 'one post' : best.posts.length + ' posts'}.
       </p>
-      <table className="times">
+      <table className="times w-full table-fixed border-separate border-spacing-0.5 text-2xs tabular-nums max-[341px]:border-spacing-px max-[341px]:text-[0.625rem] max-[341px]:tracking-[-0.03em]">
         <thead>
           <tr>
-            <td />
+            <td className="w-14.5 p-px max-[341px]:w-12.5" />
             {week.map((d) => (
-              <th key={d} scope="col" abbr={named(d, 'long')}>
+              <th
+                key={d}
+                className="p-px font-[480] text-muted"
+                scope="col"
+                abbr={named(d, 'long')}>
                 {named(d, 'narrow')}
               </th>
             ))}
@@ -76,12 +80,18 @@ export function BestTimes({
         <tbody>
           {parts.map((name, part) => (
             <tr key={name}>
-              <th scope="row">{name}</th>
+              <th
+                className="w-14.5 p-px text-left font-[480] text-muted max-[341px]:w-12.5"
+                scope="row"
+              >
+                {name}
+              </th>
               {week.map((d) => {
                 const cell = cells.get(d + ' ' + part)
                 return (
                   <td
                     key={d}
+                    className="h-7.5 overflow-hidden rounded-[5px] bg-soft text-center whitespace-nowrap"
                     style={
                       cell && {
                         background: `color-mix(in srgb, var(--action) ${Math.round(8 + (47 * cell.average) / top)}%, var(--surface))`,
@@ -100,7 +110,7 @@ export function BestTimes({
           ))}
         </tbody>
       </table>
-      <button type="button" className="secondary" onClick={() => plan(next)}>
+      <button type="button" className={'secondary ' + below} onClick={() => plan(next)}>
         <CalendarClock />
         Plan a post for {when(next)}
       </button>

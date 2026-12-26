@@ -1,3 +1,9 @@
+@import '@ui-sdk/core/layer.css';
+@import 'tailwindcss';
+@import '@ui-sdk/core/web.css' layer(components);
+@source not '../test';
+
+/* Both palettes set the same names. The studio has its own pair. */
 :root {
   color-scheme: light;
   --paper: #fff8ef;
@@ -14,6 +20,8 @@
   --tint: #ffe9dc;
   --success: #16734f;
   --danger: #ab2b14;
+  --walk: #fff2e5;
+  --hover: #eedccf;
   --shadow: 0 12px 38px #4710000d;
   --display: 'DM Sans Variable', Arial, sans-serif;
   font: 16px/1.5 var(--display);
@@ -35,289 +43,572 @@
   --tint: #3b251d;
   --success: #80dbad;
   --danger: #ff9988;
+  --walk: #1e1a18;
+  --hover: #403936;
   --shadow: 0 12px 38px #08030240;
 }
-.theme-button {
-  flex: none;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  color: var(--muted);
+/* One design in two palettes. Themes only swap colors, never sizes or layout:
+   the canvas is the darkest, and whatever sits closer is lighter. Orange marks
+   only the next step. */
+:root:has(.studio) {
+  --paper: #eeeeef;
+  --main: #f8f8f9;
+  --surface: #fff;
+  --control: #fff;
+  --soft: #0000000d;
+  --ink: #171717;
+  --headline: #171717;
+  --muted: #636363;
+  --line: #0000001a;
+  --accent: #b93815;
+  --action: #cf4218;
+  --press: #b93815;
+  --tint: #fff1ea;
+  --success: #08704f;
+  --danger: #b42318;
+  --lift: 0 1px 2px #00000012;
+  --shadow: 0 0 0 1px var(--line), 0 12px 32px #0000001f;
+  --display: 'Inter Variable', system-ui, sans-serif;
 }
-.theme-button:hover {
-  background: var(--soft);
-  transform: rotate(15deg);
+:root[data-theme='dark']:has(.studio) {
+  --paper: #08090a;
+  --main: #0f1011;
+  --surface: #151617;
+  --control: #1b1c1e;
+  --soft: #ffffff0f;
+  --ink: #f7f8f8;
+  --headline: #f7f8f8;
+  --muted: #949aa3;
+  --line: #ffffff17;
+  --accent: #ff9470;
+  --action: #cf4218;
+  --press: #b93815;
+  --tint: #ff784a1f;
+  --success: #6fd3a4;
+  --danger: #ff9086;
+  --lift: 0 1px 1px #0000004d;
+  --shadow: 0 0 0 1px var(--line), 0 16px 40px #000000a6;
 }
-.theme-button svg {
-  width: 20px;
-  height: 20px;
-}
-h1,
-h2,
-h3 {
-  color: var(--headline);
-}
-*,
-*:before,
-*:after {
-  box-sizing: border-box;
-}
-body,
-h1,
-h2,
-h3,
-p {
-  margin: 0;
-}
-body:has(dialog[open]) {
-  overflow: hidden;
-}
-h1,
-h2,
-h3,
-.brand {
-  font-family: var(--display);
-  line-height: 1.15;
-  letter-spacing: -0.038em;
-  font-weight: 550;
-}
-h1 {
-  font-size: clamp(2rem, 3.4vw, 2.8rem);
-}
-h2 {
-  font-size: 1.55rem;
-}
-h3 {
-  font-size: 1.2rem;
-  letter-spacing: -0.035em;
-}
-p,
-small {
-  color: var(--muted);
-}
-button,
-select,
-input,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-button,
-a,
-summary,
-.picker {
-  -webkit-tap-highlight-color: transparent;
-  cursor: pointer;
-}
-button,
-a {
-  touch-action: manipulation;
-  display: inline-flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-  color: inherit;
-  transition:
-    color 0.18s,
-    background-color 0.18s,
-    transform 0.2s,
-    box-shadow 0.2s;
-  font-weight: 600;
-}
-button {
-  border: 0;
-  background: none;
-  padding: 0;
-}
-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-button:hover:enabled,
-a:hover,
-.link {
-  color: var(--accent);
-}
-:focus-visible,
-.picker:focus-within {
-  outline: 3px solid var(--accent);
-  outline-offset: 4px;
-}
-svg {
-  flex: none;
-  vertical-align: middle;
-}
-.lucide {
-  width: 1.2em;
-  height: 1.2em;
-  stroke-width: 2;
-}
-.brand {
-  font-weight: 650;
-  letter-spacing: -0.048em;
-  font-size: 1.6rem;
-  gap: 8px;
-}
-.brand img {
-  width: 1.12em;
-  height: 1.12em;
-}
-.bar,
-.actions,
-.top {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-.bar,
-.top {
-  justify-content: space-between;
-}
-.bar {
-  flex-wrap: wrap;
-}
-.menu {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  color: var(--muted);
-}
-.menu:hover {
-  background: var(--soft);
-}
-.primary,
-.secondary {
-  padding: 0 23px;
-  min-height: 48px;
-  border-radius: 99px;
-  font-weight: 570;
-  font-size: 0.96rem;
-  letter-spacing: -0.015em;
-}
-.primary {
-  color: white;
-  background: var(--button);
-  box-shadow:
-    inset 0 3px 4px #ffb17c,
-    inset 0 -2px 1px var(--rim);
-}
-.primary:hover:enabled,
-a.primary:hover {
-  color: white;
-  box-shadow: 0 6px 18px #de582939;
-  transform: translateY(-2px);
-}
-.secondary {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  color: var(--ink);
-}
-.platform {
-  height: 30px;
-  width: 30px;
-  flex: none;
-}
-.instagram {
-  border-radius: 28%;
-  background: radial-gradient(
-    circle at 27% 102%,
-    #ffd55c 4%,
-    #fc6332 30%,
-    #ef1767 52%,
-    #cf203b 74%,
-    #eb5a37
-  );
-}
-.still {
-  background-image: url('/journeys.webp');
-  background-size: 300% 100%;
-  background-position: 50% 50%;
-}
-.photo0 {
-  background-position: left center;
-}
-.photo2 {
-  background-position: right center;
-}
-input:not([type='checkbox'], [type='file']),
-select,
-textarea {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--paper);
-  padding: 11px 13px;
-  width: 100%;
-  min-width: 0;
-  display: block;
-  resize: vertical;
-  font-size: 1rem;
-  font-weight: 420;
-  outline: none;
-}
-input:not([type='checkbox'], [type='file']):focus,
-select:focus,
-textarea:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--tint);
-}
-::placeholder {
-  color: var(--muted);
-  opacity: 0.8;
-}
-.error,
-[role='alert'] {
-  color: var(--danger);
-  font-size: 0.92rem;
-}
-#app:has(.shell) {
-  display: grid;
-  place-items: center;
-  min-height: 100svh;
-  padding: 38px 18px;
-  background: var(--paper);
-}
-.shell {
-  width: min(100%, 440px);
-  text-align: center;
-}
-.shell .brand {
-  margin-bottom: 28px;
-  font-size: 1.9rem;
-}
-.envelope {
-  background: var(--surface);
-  padding: clamp(24px, 5vw, 38px);
-  border-radius: 26px;
-  text-align: left;
-  box-shadow: var(--shadow);
-  border: 1px solid var(--line);
-  overflow-wrap: anywhere;
-}
-.envelope h1 {
-  font-size: clamp(1.6rem, 5vw, 2rem);
-}
-.envelope .lede {
-  margin: 10px 0 24px;
-}
-.envelope a {
-  color: var(--accent);
-  margin-bottom: 20px;
-}
-.envelope button {
-  width: 100%;
-  margin-top: 6px;
-}
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
+
+@theme {
+  /* In pixels, so that larger text doesn't also push everything apart. */
+  --spacing: 4px;
+  /* max-md is where the sidebar becomes a tab bar, and max-lg where it only has
+     room for icons. shared/page.tsx has the same widths. */
+  --breakpoint-*: initial;
+  --breakpoint-sm: 481px;
+  --breakpoint-md: 741px;
+  --breakpoint-lg: 961px;
+  /* Sizes only. The line height comes from around the text. */
+  --text-*: initial;
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-caption: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 0.9375rem;
+  --text-base: 1rem;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-control: 10px;
+  --radius-card: 12px;
+  --color-alarm: #c22b1f;
+  --default-transition-duration: 200ms;
+  --default-transition-timing-function: ease;
+  --animate-arrive: arrive 0.3s ease-out;
+  --animate-fill: fill-track 0.6s ease-out;
+  --animate-clap: clap 0.22s 0.13s;
+  --animate-turn: turn 1.4s linear infinite;
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes fill-track {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes clap {
+    30% {
+      transform: translateY(4px);
+    }
+  }
+  @keyframes turn {
+    to {
+      transform: rotate(1turn);
+    }
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *:before,
-  *:after {
-    animation: none !important;
-    transition: none !important;
+@theme inline {
+  --font-display: var(--display);
+  --color-paper: var(--paper);
+  --color-main: var(--main);
+  --color-surface: var(--surface);
+  --color-control: var(--control);
+  --color-soft: var(--soft);
+  --color-ink: var(--ink);
+  --color-headline: var(--headline);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-action: var(--action);
+  --color-press: var(--press);
+  --color-tint: var(--tint);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-walk: var(--walk);
+  --color-hover: var(--hover);
+  --shadow-lift: var(--lift);
+  --shadow-float: var(--shadow);
+}
+
+/* Where there's a mouse to point with. */
+@custom-variant mouse (@media (hover: hover));
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+/* Touch screens show it too, as they always did here. */
+@custom-variant hover (&:hover);
+/* Where the home page changes shape. Later ones win over earlier ones. */
+@custom-variant stacked {
+  @media (max-width: 940px), (max-aspect-ratio: 11/10) {
+    @slot;
   }
+}
+@custom-variant compact (@media (max-width: 760px));
+@custom-variant small (@media (max-width: 560px));
+@custom-variant tiny (@media (max-width: 370px));
+/* The same for the sign-in page. A phone on its side has no height to spare. */
+@custom-variant upright {
+  @media (max-width: 780px), (max-aspect-ratio: 6/5) {
+    @slot;
+  }
+}
+@custom-variant slim (@media (max-width: 360px));
+@custom-variant sideways (@media (max-height: 560px) and (orientation: landscape));
+
+/* A window too low for the whole sidebar. */
+@custom-variant short (@media (max-height: 560px));
+
+@layer base {
+  h1,
+  h2,
+  h3 {
+    color: var(--headline);
+    font-family: var(--display);
+    line-height: 1.15;
+    letter-spacing: -0.038em;
+    font-weight: 550;
+  }
+  h1 {
+    font-size: clamp(2rem, 3.4vw, 2.8rem);
+  }
+  h2 {
+    font-size: 1.55rem;
+  }
+  h3 {
+    font-size: 1.2rem;
+    letter-spacing: -0.035em;
+  }
+  p,
+  small {
+    color: var(--muted);
+  }
+  small {
+    font-size: smaller;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    letter-spacing: normal;
+  }
+  body:has(dialog[open]) {
+    overflow: hidden;
+  }
+  svg {
+    display: inline;
+    flex: none;
+    vertical-align: middle;
+  }
+  .lucide {
+    width: 1.2em;
+    height: 1.2em;
+    stroke-width: 2;
+  }
+  /* Text fields. Smaller text would make iOS zoom into a focused one. */
+  input:not([type='checkbox'], [type='file']),
+  select,
+  textarea {
+    @apply block min-h-9 w-full min-w-0 rounded-control border border-line bg-control px-2.75 py-1.75 text-sm leading-[1.45] font-[420] max-md:min-h-10.5 max-md:text-base;
+  }
+  select {
+    @apply appearance-none bg-no-repeat pr-8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 10px center;
+  }
+  progress {
+    accent-color: var(--action);
+  }
+  ::placeholder {
+    color: var(--muted);
+    opacity: 0.8;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  .studio {
+    h1,
+    h2 {
+      @apply leading-[1.3] font-semibold tracking-[-0.014em];
+    }
+    h1 {
+      @apply text-base;
+    }
+    h2 {
+      @apply text-md;
+    }
+    small {
+      @apply text-caption;
+    }
+    b,
+    strong {
+      @apply font-[580];
+    }
+    .lucide {
+      @apply size-4 stroke-[1.75];
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+/* Links and buttons are here rather than in the base, where the default styles
+   of ui-sdk would win. */
+@layer components {
+  :where(button, a, summary, .picker) {
+    -webkit-tap-highlight-color: transparent;
+    cursor: pointer;
+  }
+  :where(button, a) {
+    touch-action: manipulation;
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    color: inherit;
+    transition:
+      color 0.18s,
+      background-color 0.18s,
+      transform 0.2s,
+      translate 0.2s,
+      rotate 0.2s,
+      scale 0.2s,
+      box-shadow 0.2s;
+    font-weight: 600;
+  }
+  :where(button:disabled) {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  :where(button:hover:enabled, a:hover),
+  .link {
+    color: var(--accent);
+  }
+  :where(:focus-visible, .picker:focus-within) {
+    outline: 3px solid var(--accent);
+    outline-offset: 4px;
+  }
+  .brand {
+    gap: 8px;
+    font-family: var(--display);
+    font-size: 1.6rem;
+    font-weight: 650;
+    line-height: 1.15;
+    letter-spacing: -0.048em;
+    @variant small {
+      font-size: 1.3rem;
+    }
+    img {
+      width: 1.12em;
+      height: 1.12em;
+    }
+  }
+  .bar,
+  .actions {
+    @apply flex items-center gap-4.5;
+  }
+  .bar {
+    @apply flex-wrap justify-between;
+  }
+  .menu {
+    @apply size-9.5 rounded-full text-muted;
+    &:hover {
+      @apply bg-soft;
+    }
+    &:hover:enabled {
+      @apply text-accent;
+    }
+  }
+  .primary,
+  .secondary {
+    min-height: 48px;
+    padding: 0 23px;
+    border-radius: 99px;
+    font-weight: 570;
+    font-size: 0.96rem;
+    letter-spacing: -0.015em;
+  }
+  .primary {
+    color: white;
+    background: var(--button);
+    box-shadow:
+      inset 0 3px 4px #ffb17c,
+      inset 0 -2px 1px var(--rim);
+  }
+  .primary:hover:enabled,
+  a.primary:hover {
+    color: white;
+    box-shadow: 0 6px 18px #de582939;
+    transform: translateY(-2px);
+  }
+  .platform {
+    @apply size-7.5 flex-none;
+  }
+  .instagram {
+    border-radius: 28%;
+    background: radial-gradient(
+      circle at 27% 102%,
+      #ffd55c 4%,
+      #fc6332 30%,
+      #ef1767 52%,
+      #cf203b 74%,
+      #eb5a37
+    );
+  }
+  /* One of the three pictures that share a file. */
+  .still {
+    background-image: url('/journeys.webp');
+    background-size: 300% 100%;
+    background-position: 50% 50%;
+  }
+  .photo0 {
+    background-position: left center;
+  }
+  .photo2 {
+    background-position: right center;
+  }
+  .error,
+  [role='alert'] {
+    color: var(--danger);
+    font-size: 0.92rem;
+  }
+
+  /* Studio */
+  .studio :where(button:hover:enabled, a:hover) {
+    color: var(--ink);
+  }
+  .studio :where(:focus-visible, .picker:focus-within) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .studio
+    :where(input:not([type='checkbox'], [type='file']), select, textarea):focus {
+    border-color: var(--accent);
+    outline: none;
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .studio .platform {
+    @apply size-5;
+  }
+  .studio .brand {
+    @apply gap-1.5 text-[1.1875rem];
+    font-family: 'DM Sans Variable', sans-serif;
+  }
+  .studio :is(.primary, .secondary, .quiet) {
+    @apply min-h-8.5 transform-none gap-1.5 rounded-control border-0 px-3 py-0 text-sm font-[520] tracking-[-0.006em] whitespace-nowrap max-md:min-h-9.5;
+  }
+  .studio .primary {
+    color: #fff;
+    background: var(--action);
+    box-shadow:
+      var(--lift),
+      inset 0 0 0 1px #00000014,
+      inset 0 1px 0 #ffffff2e;
+    &:hover:not(:disabled) {
+      color: #fff;
+      background: var(--press);
+    }
+    &:disabled {
+      opacity: 1;
+      color: var(--muted);
+      background: var(--soft);
+      box-shadow: none;
+    }
+    &.danger:enabled {
+      background: var(--color-alarm);
+    }
+  }
+  .studio .secondary {
+    @apply border border-line bg-control text-ink shadow-lift;
+    &:hover:not(:disabled),
+    &[aria-pressed='true'] {
+      background-image: linear-gradient(var(--soft), var(--soft));
+    }
+  }
+  .studio .quiet {
+    @apply text-muted;
+    &:hover:enabled {
+      @apply bg-soft text-ink;
+    }
+  }
+  .studio .menu {
+    @apply size-8 rounded-control;
+    &:hover:enabled {
+      @apply text-ink;
+    }
+    &:hover:disabled {
+      @apply bg-transparent;
+    }
+  }
+  .studio .link {
+    @apply font-[520] text-accent;
+    &:hover {
+      @apply text-accent underline underline-offset-3;
+    }
+  }
+  .studio :is(.error, [role='alert']) {
+    color: var(--danger);
+  }
+  .studio small.error {
+    @apply text-caption;
+  }
+  .studio [role='alert'] {
+    @apply text-caption font-[480] empty:hidden;
+  }
+  /* A label styled as a button, over the browser's own file field. */
+  .picker {
+    @apply relative inline-flex items-center overflow-hidden has-disabled:opacity-50;
+    input {
+      @apply absolute inset-0 w-full cursor-pointer opacity-0;
+    }
+  }
+  .check {
+    @apply flex items-center gap-2 text-muted;
+    input {
+      @apply m-0 size-3.75 flex-none accent-action max-md:size-4.5;
+    }
+  }
+  .card {
+    @apply min-w-0 overflow-hidden rounded-card border border-line bg-surface;
+  }
+  .list > * + * {
+    @apply border-t border-line;
+  }
+  /* The heading of a card. */
+  .strip {
+    @apply flex min-h-11 items-center gap-2.5 px-4 py-2 font-[580] not-last:border-b not-last:border-line;
+    small {
+      /* Gives way before the name next to it does. */
+      @apply min-w-0 shrink-9999 truncate;
+    }
+  }
+  .status {
+    @apply w-max max-w-full flex-none rounded-md bg-soft px-2 py-0.5 text-xs leading-normal text-muted;
+    &.published {
+      color: var(--success);
+      background: color-mix(in srgb, var(--success) 12%, transparent);
+    }
+    &:is(.attention, .failed) {
+      color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 11%, transparent);
+    }
+    &:is(.scheduled, .processing, .uploading) {
+      @apply bg-tint text-accent;
+    }
+  }
+  /* Dialogs. The last bar in one has its buttons. */
+  .review {
+    @apply m-auto w-[min(440px,calc(100%-32px))] rounded-card bg-surface p-5 wrap-anywhere text-ink shadow-float;
+    &::backdrop {
+      background: #00000059;
+    }
+    &:where([data-theme='dark'] *)::backdrop {
+      background: #000000a6;
+    }
+    b {
+      @apply inline-flex items-center gap-2;
+    }
+    h2 {
+      @apply mt-3.5 mb-2 text-[1.0625rem] first:mt-0;
+    }
+    h3 {
+      @apply mt-4 text-sm;
+    }
+    p {
+      @apply my-1.5;
+    }
+    label:not(.check) {
+      @apply mt-3.5 block;
+      input {
+        @apply mt-1.5;
+      }
+    }
+    .check {
+      @apply mt-2;
+    }
+    .bar:last-child {
+      @apply mt-5 justify-end gap-2;
+      button {
+        @apply min-w-0 max-md:flex-1 max-md:whitespace-normal;
+      }
+      span[dir] {
+        @apply truncate;
+      }
+    }
+  }
+  .review-list {
+    @apply mt-3.5 max-h-[45vh] overflow-auto rounded-control bg-soft;
+    > * {
+      @apply p-3;
+    }
+    > * + * {
+      @apply border-t border-line;
+    }
+    p {
+      @apply whitespace-pre-wrap;
+    }
+  }
+  /* Opens beside its row in the profile menu, or over the menu where there's no
+     room. Browsers without anchors get a fixed spot beside the menu. */
+  .theme-menu {
+    inset: auto auto 66px 271px;
+    @variant max-md {
+      inset: 200px 17px auto auto;
+    }
+    @supports (left: anchor(right)) {
+      position-anchor: --theme;
+      inset: calc(anchor(top) - 5px) auto auto anchor(right);
+      position-try-fallbacks: --theme-below, --theme-above;
+    }
+  }
+}
+@position-try --theme-below {
+  inset: anchor(bottom) anchor(right) auto auto;
+}
+@position-try --theme-above {
+  inset: auto anchor(right) anchor(top) auto;
 }

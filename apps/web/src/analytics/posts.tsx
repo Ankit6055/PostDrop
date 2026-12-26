@@ -5,8 +5,9 @@ import type { Account } from '../accounts/accounts'
 import { median } from '../shared/dates'
 import { useNarrow, when } from '../shared/page'
 import { metrics, labelOf, decimal, amount, share } from './metrics'
-import { Problem, Notice, Panel } from './parts'
+import { below, Notice, Panel, Problem } from './parts'
 import { useStats } from './stats'
+import { cell, fading, first, grid, line, term, value } from './table'
 import { enough } from './times'
 
 const columns = {
@@ -62,7 +63,7 @@ export function PostList({
         {error ? (
           <Problem error={error} account={a} retry={retry} />
         ) : (
-          <p className="none">Loading…</p>
+          <p className="py-2.5">Loading…</p>
         )}
       </Panel>
     )
@@ -78,23 +79,27 @@ export function PostList({
   const shown = all ? rows : rows.slice(0, 10)
   const names = { at: 'Newest', ...Object.fromEntries(keys.map((k) => [k, labelOf(k, a)])) }
   const about = (p: Post) => (
-    <div className="about">
+    <div className="about flex min-w-0 items-center gap-2.75">
       <Thumb src={p.image} />
-      <div>
+      <div className="grid min-w-0 justify-items-start">
         {p.link ? (
-          <a href={p.link} target="_blank" rel="noreferrer" dir="auto">
+          <a
+            className="line-clamp-2 font-[520] hover:underline hover:underline-offset-3"
+            href={p.link}
+            target="_blank" rel="noreferrer" dir="auto">
             {p.title.trim() || 'Untitled post'}
           </a>
         ) : (
-          <b dir="auto">{p.title.trim() || 'Untitled post'}</b>
+          <b className="line-clamp-2" dir="auto">
+            {p.title.trim() || 'Untitled post'}</b>
         )}
-        <small>
+        <small className="text-xs font-[420]">
           {when(p.at)}
           {p.kind === 'post' && ' · Post'}
         </small>
         {usual > 0 && (p.stats.views ?? 0) >= 1.5 * usual && (
-          <small className="hit">
-            <ArrowUpRight />
+          <small className="hit inline-flex items-center gap-0.5 text-xs font-[420] text-success">
+            <ArrowUpRight className="size-3.25" />
             {decimal.format(p.stats.views! / usual)}× your usual views
           </small>
         )}
@@ -109,6 +114,7 @@ export function PostList({
         rows.length > 1 &&
         cards && (
           <select
+            className="w-auto max-w-full"
             aria-label="Sort by"
             value={sort}
             onChange={(e) => setSort(e.target.value)}
@@ -126,25 +132,28 @@ export function PostList({
         <Notice retry={retry}>{error?.message ?? data.problem}</Notice>
       )}
       {!rows.length ? (
-        <p className="none">
+        <p className="py-2.5">
           {ig
             ? `Nothing was posted in the last ${days} days.`
             : `No video was watched in the last ${days} days.`}
         </p>
       ) : cards ? (
-        <ul className={waiting ? 'post-cards waiting' : 'post-cards'}>
+        <ul className={'post-cards grid ' + (waiting ? fading : '')}>
           {shown.map((p) => (
-            <li key={p.id}>
+            <li
+              key={p.id}
+              className="grid grid-cols-1 gap-2.5 py-3 not-first:border-t not-first:border-line"
+            >
               {about(p)}
-              <dl>
+              <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(7.25rem,100%),1fr))] gap-2">
                 {keys
                   // What it's sorted by comes first.
                   .toSorted((x, y) => +(y === sort) - +(x === sort))
                   .slice(0, 4)
                   .map((key) => (
                     <div key={key}>
-                      <dt>{labelOf(key, a)}</dt>
-                      <dd>{amount(statOf(p, key), metrics[key].kind)}</dd>
+                      <dt className={term + 'truncate'}>{labelOf(key, a)}</dt>
+                      <dd className={value}>{amount(statOf(p, key), metrics[key].kind)}</dd>
                     </div>
                   ))}
               </dl>
@@ -152,19 +161,27 @@ export function PostList({
           ))}
         </ul>
       ) : (
-        <div className={waiting ? 'posts waiting' : 'posts'}>
-          <table>
+        <div className={'posts overflow-x-auto ' + (waiting ? fading : '')}>
+          <table className={grid}>
             <thead>
               <tr>
                 {['at', ...keys].map((key) => (
                   <th
                     key={key}
+                    className={cell + first}
                     scope="col"
                     aria-sort={sort === key ? 'descending' : undefined}
                   >
-                    <button type="button" onClick={() => setSort(key)}>
+                    <button
+                      type="button"
+                      className={
+                        'min-h-6 gap-0.75 rounded-sm text-xs font-medium whitespace-nowrap hover:text-ink ' +
+                        (sort === key ? 'text-ink' : 'text-muted')
+                      }
+                      onClick={() => setSort(key)}
+                    >
                       {key === 'at' ? (ig ? 'Post' : 'Video') : labelOf(key, a)}
-                      {sort === key && <ArrowDown />}
+                      {sort === key && <ArrowDown className="size-3" />}
                     </button>
                   </th>
                 ))}
@@ -172,11 +189,12 @@ export function PostList({
             </thead>
             <tbody>
               {shown.map((p) => (
-                <tr key={p.id}>
-                  <th scope="row">{about(p)}</th>
+                <tr key={p.id} className={line}>
+                  <th className={cell + first + 'min-w-57.5'} scope="row">{about(p)}</th>
                   {keys.map((key) => (
                     <td
                       key={key}
+                      className={cell + 'whitespace-nowrap'}
                       title={amount(statOf(p, key), metrics[key].kind, true)}
                     >
                       {amount(statOf(p, key), metrics[key].kind)}
@@ -189,12 +207,12 @@ export function PostList({
         </div>
       )}
       {rows.length > 10 && (
-        <button type="button" className="quiet" onClick={() => setAll(!all)}>
+        <button type="button" className={'quiet ' + below} onClick={() => setAll(!all)}>
           {all ? 'Show fewer' : `Show all ${rows.length}`}
         </button>
       )}
       {data.more && (all || rows.length <= 10) && (
-        <small className="key">
+        <small className="flex items-center gap-1.75">
           {ig
             ? `These are the latest ${rows.length}. Older ones from this period aren’t listed.`
             : `These are the ${rows.length} most watched.`}
@@ -207,9 +225,10 @@ function Thumb({ src }: { src: string }) {
   // Addresses from the platforms stop working after a while.
   const [broken, breaks] = useState('')
   return (
-    <span className="thumb">
+    <span className="grid h-12 w-9 flex-none place-items-center overflow-hidden rounded-md bg-soft text-muted">
       {src && broken !== src ? (
         <img
+          className="size-full object-cover"
           src={src}
           alt=""
           loading="lazy"

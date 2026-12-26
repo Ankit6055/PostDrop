@@ -12,6 +12,9 @@ export type User = {
 // Resolves to an error message, or nothing once signed out.
 export type SignOut = () => Promise<string | undefined>
 
+const row =
+  'grid grid-cols-[160px_minmax(0,1fr)] gap-x-4 gap-y-0.5 border-b border-line px-4 py-3.25 max-md:grid-cols-1'
+
 export function AccountPage({
   user,
   leaving,
@@ -39,19 +42,19 @@ export function AccountPage({
     lock(false)
   }
   return (
-    <div className="card account">
+    <div className="card">
       <dl>
-        <div>
-          <dt>Name</dt>
-          <dd>{user.name}</dd>
+        <div className={row}>
+          <dt className="text-muted">Name</dt>
+          <dd className="font-[520]">{user.name}</dd>
         </div>
-        <div>
-          <dt>Email</dt>
-          <dd>{user.email}</dd>
+        <div className={row}>
+          <dt className="text-muted">Email</dt>
+          <dd className="font-[520]">{user.email}</dd>
         </div>
-        <div>
-          <dt>Member since</dt>
-          <dd>
+        <div className={row}>
+          <dt className="text-muted">Member since</dt>
+          <dd className="font-[520]">
             {new Date(user.createdAt).toLocaleDateString(undefined, {
               year: 'numeric',
               month: 'long',
@@ -60,12 +63,12 @@ export function AccountPage({
           </dd>
         </div>
       </dl>
-      <div className="bar foot">
+      <div className="bar px-4 py-3">
         <button className="secondary" disabled={leaving} onClick={signOut}>
           {leaving ? 'Signing out…' : 'Sign out'}
         </button>
         <button
-          className="quiet remove"
+          className="quiet text-danger hover:enabled:text-danger"
           disabled={leaving}
           onClick={() => {
             type('')

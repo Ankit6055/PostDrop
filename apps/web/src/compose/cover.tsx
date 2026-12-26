@@ -111,6 +111,7 @@ function FramePicker({
       ) : (
         <>
           <video
+            className="mb-2.5 block h-[min(52vh,520px)] w-full rounded-control bg-black object-contain"
             ref={video}
             src={src}
             muted
@@ -134,8 +135,9 @@ function FramePicker({
             onSeeked={settle}
             onError={unreadable}
           />
-          <div className="playback">
+          <div className="flex w-full items-center gap-1.5">
             <input
+              className={slider}
               type="range"
               aria-label="Frame"
               aria-valuetext={stamp(time) + ' of ' + stamp(length)}
@@ -151,7 +153,7 @@ function FramePicker({
                 if (video.current) video.current.currentTime = to
               }}
             />
-            <small>{stamp(time)}</small>
+            <small className="tabular-nums">{stamp(time)}</small>
           </div>
         </>
       )}
@@ -169,7 +171,9 @@ function FramePicker({
         {!failed && (
           <button
             type="button"
-            className="primary"
+            // Off for a moment at every step of the slider, which would flicker.
+            // That's worse than a transition for anyone who asked for less motion.
+            className="primary disabled:[transition:0.1s_0.25s]!"
             disabled={!ready}
             onClick={() => {
               const v = video.current!
@@ -187,6 +191,9 @@ function FramePicker({
     </dialog>
   )
 }
+
+export const slider =
+  'h-5 min-h-0 min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 accent-ink focus:shadow-none focus-visible:outline-2 focus-visible:outline-accent max-md:min-h-0'
 
 export function CoverField({
   p,
@@ -236,11 +243,18 @@ export function CoverField({
     !value.frame &&
     Math.min(size.height, (size.width * 16) / 9) < 640
   return (
-    <div className="cover-field" role="group" aria-label={name} ref={field}>
-      <span>{name}</span>
-      <i>
+    <div
+      className="cover-field flex flex-wrap items-center gap-x-3.5 gap-y-1.5"
+      role="group"
+      aria-label={name}
+      ref={field}
+    >
+      <span className="flex-[1_0_100%] font-[520]">{name}</span>
+      {/* As tall as it appears on a profile. */}
+      <i className="grid h-24 w-13.5 flex-none place-items-center self-start overflow-hidden rounded-lg border border-line bg-soft text-muted">
         {value && broken !== value.id ? (
           <img
+            className="size-full object-cover"
             src={'/api/media/' + value.id}
             alt={origin(value)}
             onLoad={(e) =>
@@ -256,7 +270,8 @@ export function CoverField({
           <Picture />
         )}
       </i>
-      <div>
+      {/* Below the image when large text leaves too little room beside it. */}
+      <div className="grid min-w-0 flex-[1_1_10rem] gap-0.5">
         <small aria-live="polite">
           {saving ? 'Saving image…' : value ? origin(value) : automatic[p]}
         </small>
@@ -268,7 +283,7 @@ export function CoverField({
         {value && p === 'youtube' && (
           <small>Only shown if your channel can use custom thumbnails.</small>
         )}
-        <div className="bar">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {footage && (
             <button
               type="button"
@@ -279,7 +294,7 @@ export function CoverField({
               Choose frame
             </button>
           )}
-          <label className="picker secondary">
+          <label className="picker secondary in-[.channel]:text-start in-[.channel]:whitespace-normal">
             <ImageUp />
             Upload image
             <input
@@ -295,7 +310,7 @@ export function CoverField({
           {other && other.id !== value?.id && (
             <button
               type="button"
-              className="quiet"
+              className="quiet text-start whitespace-normal"
               onClick={() => set(other)}
             >
               Use {platformName[from]} {coverName[from].toLowerCase()}
@@ -304,7 +319,7 @@ export function CoverField({
           {value && (
             <button
               type="button"
-              className="quiet"
+              className="quiet text-start whitespace-normal"
               onClick={() => set(null)}
             >
               <X />
@@ -331,8 +346,9 @@ export function CoverNote({ p, text }: { p: Platform; text: Partial<Text> }) {
   const cover = coverOf(p, text)
   if (!cover) return null
   return (
-    <small className="cover-note">
+    <small className="mt-1.5 flex items-center gap-2">
       <img
+        className="h-12 w-6.75 rounded-sm object-cover"
         key={cover.id}
         src={'/api/media/' + cover.id}
         alt=""

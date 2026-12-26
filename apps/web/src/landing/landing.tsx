@@ -19,7 +19,17 @@ import {
   X,
 } from 'lucide-react'
 import { Brand, PlatformIcon } from '../shared/brand'
-import './landing.css'
+
+const wrap = 'mx-auto w-[min(88%,1180px)] max-[1081px]:w-[91%] '
+const section = 'scroll-mt-6 py-[clamp(68px,7vw,110px)] '
+const title =
+  'text-[clamp(32px,3.65vw,52px)] font-[530] '
+const tile =
+  'flex min-w-0 items-center gap-3.25 rounded-[17px] border border-line bg-surface p-3.75 shadow-[0_8px_18px_#470e000a] max-[1081px]:gap-2.5 max-[1081px]:p-3 '
+const tileName =
+  'block text-[0.94rem] font-[720] tracking-[-0.025em] max-[1081px]:text-[0.87rem] '
+const tileNote =
+  'mt-0.5 flex items-center gap-1.25 font-medium max-[1081px]:text-[0.76rem] '
 
 const clips = [
   {
@@ -47,18 +57,43 @@ const clips = [
     length: '0:36',
   },
 ]
-function TimeCard({ ig = false, time }: { ig?: boolean; time: string }) {
+function TimeCard({
+  ig = false,
+  time,
+  dense = false,
+}: {
+  ig?: boolean
+  time: string
+  // Inside the example, which has less room on a phone.
+  dense?: boolean
+}) {
   return (
-    <div className={'timecard ' + (ig ? 'ig' : 'yt')}>
-      <PlatformIcon name={ig ? 'instagram' : 'youtube'} />
+    <div
+      className={
+        tile +
+        (dense
+          ? 'small:gap-1.75 small:rounded-[10px] small:p-1.75'
+          : 'w-[min(100%,280px)]')
+      }
+    >
+      <PlatformIcon
+        name={ig ? 'instagram' : 'youtube'}
+        className={dense ? 'size-6 max-[1081px]:size-7' : 'size-8.5 max-[1081px]:size-7'}
+      />
       <div>
-        <b>{ig ? 'Instagram Reels' : 'YouTube Shorts'}</b>
-        <small>
-          <Clock3 size={13} />
+        <b className={tileName + (dense ? 'small:text-[11px]' : '')}>
+          {ig ? 'Instagram Reels' : 'YouTube Shorts'}
+        </b>
+        <small className={tileNote + (dense ? 'small:text-[10px]' : '')}>
+          <Clock3 className="size-3.25" />
           Today, {time}
         </small>
       </div>
-      <CircleCheck fill="var(--success)" stroke="var(--surface)" size={20} />
+      <CircleCheck
+        className={'ml-auto ' + (dense ? 'small:hidden' : '')}
+        fill="var(--success)"
+        stroke="var(--surface)"
+      />
     </div>
   )
 }
@@ -84,6 +119,14 @@ const steps = [
     title: 'Choose two start times',
     text: 'Publish now or set a different time for each platform. Follow both posts from your dashboard.',
   },
+]
+// The two at the back lean away from the one in front.
+const behind =
+  'translate-x-[calc(var(--side)*54%)] translate-y-[7%] rotate-[calc(var(--side)*12deg)] scale-85 hover:translate-x-[calc(var(--side)*61%)] hover:translate-y-[4%] hover:rotate-[calc(var(--side)*13deg)] hover:scale-88 focus-visible:translate-x-[calc(var(--side)*61%)] focus-visible:translate-y-[4%] focus-visible:rotate-[calc(var(--side)*13deg)] focus-visible:scale-88'
+const places = [
+  'z-1',
+  '[--side:1] ' + behind,
+  '[--side:-1] ' + behind,
 ]
 function ClipPreview({
   step,
@@ -114,8 +157,8 @@ function ClipPreview({
     },
   ] as const
   return (
-    <div className="clip-preview">
-      <div className="clip-fan" role="group" aria-label="Choose a sample video">
+    <div className="@container relative isolate aspect-[1.13] w-full before:absolute before:inset-[1%_-8%_0] before:[background:radial-gradient(circle,var(--action)_1px,transparent_1.3px)_50%_50%/6px_6px] before:[mask-image:radial-gradient(ellipse_closest-side,black_20%,transparent_100%)] before:opacity-52 max-sm:aspect-square">
+      <div role="group" aria-label="Choose a sample video">
         {clips.map((sample, i) => {
           const offset = (i - clip + clips.length) % clips.length
           const action =
@@ -123,46 +166,76 @@ function ClipPreview({
           return (
             <button
               key={sample.place}
-              className={'still photo' + i}
-              data-position={['front', 'right', 'left'][offset]}
+              className={
+                'group absolute top-0 left-[29%] block h-[82%] w-[42%] rounded-[4.4cqw] border-[length:max(3px,0.9cqw)] border-paper bg-line bg-size-[300%_auto] shadow-[0_2px_5px_#470e0014,0_14px_30px_#470e001f] transition-transform duration-450 ease-[cubic-bezier(0.2,0.7,0.25,1)] max-sm:h-4/5 still photo' +
+                i +
+                ' ' +
+                places[offset]
+              }
               aria-label={action}
               title={action}
               onClick={i === clip ? openTour : () => select(i)}
             >
-              <span aria-hidden="true">
-                <Play fill="currentColor" />
+              <span
+                aria-hidden="true"
+                className={
+                  'absolute top-[2.4cqw] left-[2.4cqw] flex items-center gap-[0.45em] rounded-[32px] bg-[#151310a6] px-[0.74em] py-[0.28em] text-[clamp(11px,2.15cqw,14px)] text-white tabular-nums group-hover:[background:var(--button)] group-focus-visible:[background:var(--button)] ' +
+                  (offset ? 'invisible' : '')
+                }
+              >
+                <Play className="size-[0.82em]" fill="currentColor" />
                 {sample.length}
               </span>
             </button>
           )
         })}
       </div>
-      <div className="clip-detail" aria-live="polite" aria-atomic="true">
-        <div key={step + '-' + clip}>
+      <div
+        className="absolute bottom-0 left-1/2 z-2 w-[min(90%,max(60%,310px))] -translate-x-1/2 rounded-[clamp(15px,3.3cqw,22px)] bg-surface p-[clamp(16px,3.6cqw,24px)] text-left text-[clamp(15px,2.9cqw,18px)] tracking-[-0.025em] shadow-[0_3px_8px_#470e0009,0_14px_44px_#470e001c] max-sm:w-[min(95%,310px)]"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        <div key={step + '-' + clip} className="animate-arrive">
           {step === 0 ? (
             <>
-              <div className="clip-name">
-                <FileVideo />
+              <div className="flex items-center gap-[0.55em]">
+                <FileVideo className="size-[1.35em] text-action" />
                 <b>{current.place.toLowerCase().replaceAll(' ', '-')}.mp4</b>
-                <CircleCheck fill="var(--success)" stroke="var(--surface)" />
+                <CircleCheck
+                  className="ml-auto size-[1.4em] text-accent"
+                  fill="var(--success)"
+                  stroke="var(--surface)"
+                />
               </div>
-              <div className="clip-track" />
-              <div className="clip-ready">
-                <PlatformIcon name="instagram" />
-                <PlatformIcon name="youtube" />
+              <div className="my-[1em] h-1.25 origin-left animate-fill rounded-lg bg-action" />
+              <div className="flex items-center gap-[0.55em] text-[0.84em] font-[520] text-muted">
+                <PlatformIcon name="instagram" className="size-[1.4em]" />
+                <PlatformIcon
+                  name="youtube"
+                  className="ml-[-0.36em] size-[1.4em]"
+                />
                 Ready for both platforms
               </div>
             </>
           ) : (
-            <div className="clip-destinations">
+            <div className="text-[0.86em] leading-[1.32]">
               {destinations.map(({ name, field, text, platform, time }) => (
-                <div key={name}>
-                  <PlatformIcon name={name} />
+                <div
+                  key={name}
+                  className="flex items-center gap-[0.55em] not-first:mt-[0.75em] not-first:border-t not-first:border-line not-first:pt-[0.75em]"
+                >
+                  <PlatformIcon name={name} className="size-[1.95em]" />
                   <div>
-                    <small>{step === 1 ? field : platform}</small>
-                    <b>{step === 1 ? text : 'Today, ' + time}</b>
+                    <small className="mb-0.5 block">
+                      {step === 1 ? field : platform}
+                    </small>
+                    <b className="font-[620]">
+                      {step === 1 ? text : 'Today, ' + time}
+                    </b>
                   </div>
-                  {step === 2 && <Clock3 />}
+                  {step === 2 && (
+                    <Clock3 className="ml-auto size-[1.4em] text-accent" />
+                  )}
                 </div>
               ))}
             </div>
@@ -172,42 +245,50 @@ function ClipPreview({
     </div>
   )
 }
+const field =
+  'flex items-center gap-1.75 text-[0.9rem] font-[620] text-accent small:text-xs '
 function Example({ index, clip = 1 }: { index: number; clip?: number }) {
   const c = clips[clip]
   return (
-    <div className="example" key={index}>
-      <div className={'still photo' + clip} />
-      <div className="example-body">
+    <div
+      className="my-5.5 flex w-full animate-arrive items-center gap-[5%] rounded-[22px] bg-soft p-[4%] [animation-duration:0.4s] small:rounded-[15px]"
+      key={index}
+    >
+      <div
+        className={'still aspect-1/2 w-[33%] rounded-[14px] photo' + clip}
+      />
+      <div className="grid min-w-0 flex-1 gap-2.5 tracking-[-0.02em] small:gap-1.25 small:text-[0.8rem]">
         {index === 0 ? (
           <>
-            <CloudUpload size={32} />
+            <CloudUpload className="text-accent" />
             <b>{c.place.toLowerCase().replaceAll(' ', '-')}.mp4</b>
-            <span className="meter" />
-            <small>
+            <span className={field + 'mt-2.5 h-1.5 rounded-[5px] bg-accent'} />
+            <small className="flex items-center gap-1.75 text-[0.9rem] font-[620] text-success small:text-xs">
               <Check /> Ready for both platforms
             </small>
           </>
         ) : index === 1 ? (
           <>
-            <span>
-              <PlatformIcon name="instagram" /> Reel caption
+            <span className={field}>
+              <PlatformIcon name="instagram" className="size-6" /> Reel caption
             </span>
             <b>{c.caption}</b>
-            <span>
-              <PlatformIcon name="youtube" /> Short title
+            <span className={field + 'mt-2.5'}>
+              <PlatformIcon name="youtube" className="size-6" /> Short title
             </span>
             <b>{c.title}</b>
           </>
         ) : (
           <>
-            <TimeCard ig time={c.ig} />
-            <TimeCard time={c.yt} />
+            <TimeCard ig dense time={c.ig} />
+            <TimeCard dense time={c.yt} />
           </>
         )}
       </div>
     </div>
   )
 }
+const control = 'min-h-9 small:text-[14px] '
 function Tour({ close, clip }: { close: () => void; clip: number }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [step, go] = useState(0)
@@ -228,23 +309,29 @@ function Tour({ close, clip }: { close: () => void; clip: number }) {
     <dialog
       ref={ref}
       aria-label="Product tour"
+      className="m-auto w-[min(560px,94%)] rounded-[26px] bg-surface text-ink shadow-[0_15px_100px_#31090050] backdrop:bg-[#25080085] backdrop:[backdrop-filter:blur(8px)] dark:backdrop:bg-[#070403a8]"
       onClose={close}
       onClick={(e) => {
         if (e.target === ref.current) ref.current.close()
       }}
     >
-      <div className="tour">
-        <div className="bar">
+      <div className="p-[clamp(18px,4vw,32px)]">
+        <div className="bar small:gap-2">
           <b>PostDrop tour</b>
-          <button aria-label="Close tour" onClick={() => ref.current?.close()}>
+          <button
+            className={control}
+            aria-label="Close tour" onClick={() => ref.current?.close()}>
             <X />
           </button>
         </div>
         <Example index={step} clip={clip} />
-        <h2>{steps[step].title}</h2>
-        <p>{steps[step].text}</p>
-        <div className="bar">
+        <h2 className="text-[1.65rem] font-[530]">{steps[step].title}</h2>
+        <p className="mt-3 mb-5.5 min-h-[4.95em] leading-[1.65]">
+          {steps[step].text}
+        </p>
+        <div className="bar small:gap-2">
           <button
+            className={control}
             onClick={() => {
               if (!playing && step === 2) go(0)
               play(!playing)
@@ -253,10 +340,11 @@ function Tour({ close, clip }: { close: () => void; clip: number }) {
             {playing ? <Pause /> : <Play />}
             {playing ? 'Pause' : step === 2 ? 'Replay' : 'Play'}
           </button>
-          <div className="carousel">
+          <div className="carousel flex items-center justify-center gap-px">
             {steps.map((s, i) => (
               <button
                 key={i}
+                className="group h-8.5 min-h-9 w-4.5 text-muted hover:text-accent aria-pressed:w-7 small:text-[14px]"
                 aria-label={s.title}
                 aria-pressed={i === step}
                 onClick={() => {
@@ -264,16 +352,16 @@ function Tour({ close, clip }: { close: () => void; clip: number }) {
                   go(i)
                 }}
               >
-                <span />
+                <span className="size-1.75 rounded-md bg-[color-mix(in_srgb,var(--muted)_32%,transparent)] group-aria-pressed:w-5.5 group-aria-pressed:bg-accent" />
               </button>
             ))}
           </div>
           {step === 2 ? (
-            <a href="/sign-up">
+            <a className={control + 'text-accent'} href="/sign-up">
               Get started <ArrowRight />
             </a>
           ) : (
-            <button onClick={() => go(step + 1)}>
+            <button className={control} onClick={() => go(step + 1)}>
               Next <ArrowRight />
             </button>
           )}
@@ -304,6 +392,19 @@ const questions = [
     'Review the failed destination in History and retry just that post. If the outcome is unclear, check the platform before trying again.',
   ],
 ]
+const tab =
+  'rounded-full px-[1.2em] py-[0.66em] font-[440] tracking-[-0.035em] hover:bg-hover max-[1101px]:px-[0.9em] min-[761px]:max-[941px]:px-[0.8em]'
+const way =
+  'rounded-full bg-soft px-[1.34em] py-[0.7em] text-[length:inherit] font-[555] tracking-[-0.03em] max-[1101px]:px-[1em] compact:py-[0.66em] '
+// Beside or under its number, where a line leads on to the next one.
+const stepButton =
+  'group relative grid grid-cols-[var(--number)_1fr_auto] items-start gap-[clamp(14px,1.45vw,22px)] rounded-[10px] text-left not-last:before:absolute not-last:before:top-[calc(var(--number)+10px)] not-last:before:bottom-[calc(10px-var(--space))] not-last:before:left-[calc(var(--number)/2)] not-last:before:border-l not-last:before:border-line max-[901px]:flex max-[901px]:min-h-11 max-[901px]:items-center max-[901px]:gap-2.25 max-[901px]:px-1.25 max-[901px]:text-[clamp(13px,3.35vw,16px)] max-[901px]:tracking-[-0.03em] max-[901px]:not-last:before:hidden max-sm:w-[33.333%] max-sm:flex-col max-sm:not-last:before:top-[calc(var(--number)/2)] max-sm:not-last:before:left-[calc(50%+24px)] max-sm:not-last:before:block max-sm:not-last:before:w-[calc(100%-48px)] max-sm:not-last:before:border-t max-sm:not-last:before:border-l-0'
+const picture =
+  'flex min-h-65 flex-col items-center justify-center gap-2.5 rounded-[28px] bg-soft p-[6%]'
+const file = tile + 'w-[min(100%,280px)]'
+const outcome =
+  'ml-auto flex items-center gap-1.5 text-[0.85rem] font-bold '
+const benefit = 'mt-6 mb-2.5 text-[1.35rem]'
 function Landing({ signedIn }: { signedIn: boolean }) {
   const [tour, show] = useState<number | null>(null)
   const [step, setStep] = useState(0)
@@ -311,39 +412,52 @@ function Landing({ signedIn }: { signedIn: boolean }) {
   const [menu, toggle] = useState(false)
   return (
     <div className="landing">
-      <div className="cover">
-        <header className="wrap top">
-          <Brand />
+      <div className="cover relative isolate flex min-h-[min(100svh,68vw)] flex-col overflow-hidden">
+        <header className="top relative z-2 mx-auto flex w-[88%] items-center justify-center gap-[1.5em] py-[clamp(20px,1.85vw,38px)] text-[clamp(14px,1.04vw,20px)] max-[1101px]:gap-4 max-[1081px]:w-[91%] min-[761px]:max-[941px]:gap-[0.7em] min-[761px]:max-[941px]:text-[13px] compact:justify-between compact:gap-1 compact:py-5 compact:text-[15px]">
+          <Brand className="text-[1.35em] tiny:text-[1.16em]" />
           {/* Closes the menu after one of its links, which the keyboard clicks too. */}
           {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
           <nav
             id="site-nav"
-            className={menu ? 'shown' : ''}
+            className={
+              'flex items-center rounded-full bg-soft p-1 tracking-[-0.03em] text-muted backdrop-blur-[14px] ' +
+              (menu
+                ? 'compact:absolute compact:top-[90%] compact:right-0 compact:grid compact:w-[min(230px,92%)] compact:rounded-[20px] compact:p-2.5 compact:shadow-float'
+                : 'compact:hidden')
+            }
             onClick={() => toggle(false)}
           >
-            <button onClick={() => show(clip)}>Product tour</button>
-            <a href="#how">How it works</a>
-            <a href="#features">Features</a>
-            <a href="#faq">FAQ</a>
+            <button className={tab} onClick={() => show(clip)}>
+              Product tour
+            </button>
+            <a className={tab} href="#how">
+              How it works
+            </a>
+            <a className={tab} href="#features">
+              Features
+            </a>
+            <a className={tab} href="#faq">
+              FAQ
+            </a>
           </nav>
-          <div className="actions">
+          <div className="flex items-center gap-[0.72em] compact:gap-0.75">
             {signedIn ? (
-              <a className="join" href="/">
+              <a className={way + 'compact:hidden'} href="/">
                 Open studio
               </a>
             ) : (
               <>
-                <a className="login" href="/sign-in">
+                <a className={way} href="/sign-in">
                   Sign in
                 </a>
-                <a className="join" href="/sign-up">
+                <a className={way + 'compact:hidden'} href="/sign-up">
                   Join PostDrop
                 </a>
               </>
             )}
             <ThemeButton />
             <button
-              className="menu"
+              className="menu hidden text-ink hover:text-accent compact:inline-flex"
               aria-label="Menu"
               aria-expanded={menu}
               aria-controls="site-nav"
@@ -353,40 +467,46 @@ function Landing({ signedIn }: { signedIn: boolean }) {
             </button>
           </div>
         </header>
-        <section className="hero">
-          <div className="pitch">
-            <div className="eyeline">
-              <Clapperboard />
+        <section className="hero flex flex-1 flex-col items-center justify-center text-center tracking-[-0.03em]">
+          <div className="pitch mt-[clamp(24px,1.75vw,52px)] w-[96%] compact:mt-[clamp(18px,4svh,46px)]">
+            <div className="mb-[1.05em] flex items-center justify-center gap-2.25 text-[clamp(14px,1vw,20px)] text-muted stacked:mb-3">
+              <Clapperboard className="size-[1.44em] stroke-[2.6] text-action" />
               For short-form creators
             </div>
-            <h1>
+            <h1 className="text-[min(5.18vw,112px)] leading-[1.07] font-[515] tracking-[-0.06em] stacked:text-[6.65vw] compact:text-[7.7vw] small:text-[10.3vw] small:text-balance">
               One upload for Instagram
-              <br /> Reels and YouTube Shorts.
+              <br className="small:hidden" /> Reels and YouTube Shorts.
             </h1>
-            <p>
+            <p className="mx-auto mt-[1.18em] w-[min(41vw,23em)] text-[clamp(16px,1.36vw,26px)] leading-[1.46] tracking-[-0.028em] text-pretty text-muted stacked:w-[min(80%,23em)] compact:w-[min(90%,23em)] compact:text-balance">
               Customize each post, choose when it goes out, and track both from
               one dashboard.
             </p>
-            <div className="actions">
+            <div className="actions mt-[1.45em] justify-center gap-[0.92em] text-[clamp(16px,1.25vw,24px)] stacked:text-[clamp(15px,1.8vw,20px)] tiny:text-[14px]">
               <button
-                className="primary"
+                className="primary min-h-[3.12em] min-w-0 gap-[1.05em] py-[0.33em] pr-[0.4em] pl-[1.3em] text-[length:inherit] font-[530] tracking-[-0.028em] small:gap-[0.62em] small:pl-[1em]"
                 onClick={() => location.assign('/sign-up')}
               >
                 Get started{' '}
-                <span>
-                  <ArrowRight />
+                <span className="grid size-[2.38em] place-items-center rounded-full bg-white text-[#ee570d]">
+                  <ArrowRight className="size-[1.22em] stroke-3" />
                 </span>
               </button>
-              <button className="watch" onClick={() => show(clip)}>
+              <button
+                className="watch min-h-[3.12em] min-w-0 rounded-full bg-soft px-[1.55em] text-[length:inherit] font-[530] tracking-[-0.028em] hover:bg-hover hover:text-ink small:px-[1.1em]"
+                onClick={() => show(clip)}
+              >
                 Watch demo
               </button>
             </div>
           </div>
-          <div className="artwork" aria-hidden="true">
-            <div className="desk" />
+          <div
+            className="artwork pointer-events-none relative -z-1 mt-[max(-10vw,-194px)] mb-[2.2vw] aspect-[100/32] w-full [--camera-width:28%] [--print:url(#light-print)] before:absolute before:inset-0 before:z-1 before:[background:url('/slate.svg')_4%_100%/30%_auto_no-repeat] before:[filter:url(#day-print)] after:relative after:-mt-px after:mr-[3.6%] after:ml-auto after:block after:aspect-[1254/156] after:w-(--camera-width) after:[background:url('/tripod.svg')_center/100%_100%_no-repeat] after:[filter:var(--print)] dark:[--print:url(#night-print)] dark:before:[filter:none] stacked:mt-[1vw] compact:mt-9 compact:mb-8 compact:aspect-auto compact:[--camera-width:min(82%,420px)] compact:before:hidden compact:after:mx-auto small:[--camera-width:min(82%,36svh)]"
+            aria-hidden="true"
+          >
+            <div className="desk absolute inset-x-0 bottom-[-2vw] -z-2 h-[8vw] border-t border-action [background:radial-gradient(circle,#ff794c_21%,transparent_27%)_0_0/5px_5px,radial-gradient(circle,#ff794c_21%,transparent_27%)_2.5px_2.5px/5px_5px] [mask-image:linear-gradient(black,transparent_96%)] opacity-52 compact:-bottom-8 compact:h-20" />
             <Film />
             <img
-              className="camera"
+              className="camera relative mr-[3.6%] ml-auto block h-auto w-(--camera-width) max-w-none [filter:var(--print)] compact:mx-auto"
               alt=""
               width="1254"
               height="1254"
@@ -396,34 +516,58 @@ function Landing({ signedIn }: { signedIn: boolean }) {
           </div>
         </section>
       </div>
-      <section className="walk" id="how">
-        <div className="wrap walk-grid">
-          <div className="walk-copy">
-            <h2>How scheduling works</h2>
+      <section
+        className={section + 'overflow-clip bg-walk max-sm:py-13.5'}
+        id="how"
+      >
+        <div
+          className={
+            wrap +
+            'grid grid-cols-[45%_51%] items-center justify-between max-[901px]:max-w-137.5 max-[901px]:grid-cols-[1fr] max-[901px]:gap-6 max-[901px]:text-center'
+          }
+        >
+          <div>
+            <h2 className="mb-[clamp(34px,3.5vw,54px)] text-[clamp(34px,3.55vw,48px)] font-[530] tracking-[-0.052em] max-[901px]:mb-6.5 max-[901px]:text-[clamp(26px,6.95vw,41px)]">
+              How scheduling works
+            </h2>
             <div
-              className="step-list"
+              className="step-list grid gap-(--space) [--number:36px] [--space:clamp(26px,2.8vw,40px)] max-[901px]:flex max-[901px]:items-center max-[901px]:justify-between max-[901px]:gap-0 max-[901px]:[--number:26px]"
               role="group"
               aria-label="Scheduling steps"
             >
               {steps.map(({ title, label, summary }, i) => (
                 <button
                   key={label}
+                  className={stepButton}
                   onClick={() => setStep(i)}
                   aria-pressed={step === i}
                 >
-                  <span className="step-number">{i + 1}</span>
-                  <span className="step-copy">
-                    <b>{title}</b>
-                    <span>{summary}</span>
+                  <span className="grid size-(--number) place-items-center rounded-full bg-surface text-base text-headline shadow-[0_0_0_1px_var(--line)] transition-[background-color,box-shadow] group-hover:shadow-[0_0_0_1px_var(--action)] group-aria-pressed:bg-accent group-aria-pressed:text-paper group-aria-pressed:shadow-[0_0_0_5px_var(--tint)] max-[901px]:text-[0.9em]">
+                    {i + 1}
                   </span>
-                  <span className="step-label">{label}</span>
-                  <ChevronRight />
+                  <span className="max-[901px]:hidden">
+                    <b className="text-[clamp(19px,1.65vw,24px)] leading-(--number) font-[620] tracking-[-0.04em] text-ink">
+                      {title}
+                    </b>
+                    <span className="mt-1.25 block max-w-[37ch] text-[clamp(15px,1.2vw,17px)] leading-normal font-[420] tracking-[-0.015em] text-pretty text-muted">
+                      {summary}
+                    </span>
+                  </span>
+                  <span className="hidden max-[901px]:block">{label}</span>
+                  <ChevronRight className="h-(--number) w-5.5 text-action opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 group-aria-pressed:opacity-100 max-[901px]:hidden" />
                 </button>
               ))}
             </div>
-            <div className="step-summary" aria-live="polite">
+            <div
+              className="mx-auto mt-3.75 hidden max-w-[38ch] items-center text-[clamp(15px,3.6vw,17px)] tracking-[-0.015em] text-balance max-[901px]:grid"
+              aria-live="polite"
+            >
               {steps.map(({ label, summary }, i) => (
-                <p key={label} aria-hidden={i !== step}>
+                <p
+                  key={label}
+                  className="[grid-area:1/1] aria-hidden:invisible"
+                  aria-hidden={i !== step}
+                >
                   {summary}
                 </p>
               ))}
@@ -437,91 +581,103 @@ function Landing({ signedIn }: { signedIn: boolean }) {
           />
         </div>
       </section>
-      <section id="features" className="wrap benefits">
-        <h2>Control each destination</h2>
-        <div className="benefits-grid">
+      <section id="features" className={wrap + section}>
+        <h2 className={title + 'mb-13 text-center max-[901px]:mb-8'}>
+          Control each destination
+        </h2>
+        <div className="grid grid-cols-3 gap-6.5 max-[901px]:m-auto max-[901px]:max-w-147.5 max-[901px]:grid-cols-[1fr] max-[901px]:gap-11">
           <article>
-            <div className="visual">
-              <div className="file">
-                <div className="still photo0" />
+            <div className={picture}>
+              <div className={file}>
+                <div className="still h-11.5 w-7.5 rounded-md photo0" />
                 <div>
-                  <b>amalfi.mp4</b>
-                  <small>Original video</small>
+                  <b className={tileName}>amalfi.mp4</b>
+                  <small className={tileNote}>Original video</small>
                 </div>
-                <PlatformIcon name="youtube" />
+                <PlatformIcon name="youtube" className="ml-auto" />
               </div>
-              <div className="file">
-                <div className="still photo0" />
+              <div className={file}>
+                <div className="still h-11.5 w-7.5 rounded-md photo0" />
                 <div>
-                  <b>amalfi-small.mp4</b>
-                  <small>Alternate export</small>
+                  <b className={tileName}>amalfi-small.mp4</b>
+                  <small className={tileNote}>Alternate export</small>
                 </div>
-                <PlatformIcon name="instagram" />
+                <PlatformIcon name="instagram" className="ml-auto" />
               </div>
             </div>
-            <h3>Use a different export</h3>
-            <p>
+            <h3 className={benefit}>Use a different export</h3>
+            <p className="leading-[1.65]">
               Attach a smaller file just for Instagram and keep the original for
               YouTube.
             </p>
           </article>
           <article>
-            <div className="visual">
+            <div className={picture}>
               <TimeCard ig time="10:00 AM" />
               <TimeCard time="7:30 PM" />
             </div>
-            <h3>Change your plans</h3>
-            <p>
+            <h3 className={benefit}>Change your plans</h3>
+            <p className="leading-[1.65]">
               See your local time zone, move a waiting post, or cancel it before
               publishing starts.
             </p>
           </article>
           <article>
-            <div className="visual">
-              <div className="file">
+            <div className={picture}>
+              <div className={file}>
                 <PlatformIcon name="instagram" />
-                <b>Reel</b>
-                <span className="success">
+                <b className={tileName}>Reel</b>
+                <span className={outcome + 'text-success'}>
                   <Check /> Published
                 </span>
               </div>
-              <div className="file">
+              <div className={file}>
                 <PlatformIcon name="youtube" />
-                <b>Short</b>
-                <span className="warning">
+                <b className={tileName}>Short</b>
+                <span className={outcome + 'text-danger'}>
                   <RefreshCw /> Retry
                 </span>
               </div>
             </div>
-            <h3>Retry only what failed</h3>
-            <p>
+            <h3 className={benefit}>Retry only what failed</h3>
+            <p className="leading-[1.65]">
               Check each result and retry a failed post without duplicating the
               one that succeeded.
             </p>
           </article>
         </div>
       </section>
-      <section className="wrap faq" id="faq">
-        <h2>Common questions</h2>
+      <section
+        className={
+          wrap +
+          section +
+          'grid grid-cols-[41%_53%] justify-between border-t border-line max-[901px]:max-w-147.5 max-[901px]:grid-cols-[1fr] max-[901px]:gap-7.5'
+        }
+        id="faq"
+      >
+        <h2 className={title}>Common questions</h2>
         <div>
           {questions.map(([q, a]) => (
-            <details key={q}>
-              <summary>
+            <details
+              key={q}
+              className="group border-b border-line py-5 first:pt-1"
+            >
+              <summary className="flex items-center justify-between gap-3.75 text-[1.1rem] font-[650] tracking-[-0.02em]">
                 {q}
-                <Plus />
+                <Plus className="group-open:rotate-45" />
               </summary>
-              <p>{a}</p>
+              <p className="mt-3 leading-[1.65]">{a}</p>
             </details>
           ))}
         </div>
       </section>
-      <footer className="wrap bar">
+      <footer className={wrap + 'bar border-t border-line py-10'}>
         <Brand />
         <nav className="actions">
           <a href="/privacy">Privacy</a>
           <a href="/terms">Terms</a>
         </nav>
-        <a href="/sign-up" className="primary">
+        <a href="/sign-up" className="primary tiny:px-3.75 tiny:text-[0.86rem]">
           Get started <ArrowRight />
         </a>
       </footer>

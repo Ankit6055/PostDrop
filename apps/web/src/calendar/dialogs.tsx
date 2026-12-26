@@ -61,9 +61,12 @@ export function Details({
       <p>{when(slot.due)}</p>
       <div className="review-list">
         {jobs.map((j) => (
-          <div key={j.id} className="outcome">
+          <div
+            key={j.id}
+            className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5 max-md:grid-cols-[auto_minmax(0,1fr)]"
+          >
             <PlatformIcon name={j.provider} />
-            <div>
+            <div className="grid justify-items-start gap-0.75">
               <bdi>{j.label.trim() || 'Disconnected account'}</bdi>
               {j.reason && <small>{j.reason}</small>}
               <Stuck job={j} accounts={accounts} />
@@ -84,13 +87,20 @@ export function Details({
                 </a>
               )}
             </div>
-            <strong className={'status ' + j.status}>{status(j)}</strong>
+            {/* Below on a phone, so that names keep the width. */}
+            <strong
+              className={
+                'status max-md:col-start-2 max-md:justify-self-start ' + j.status
+              }
+            >
+              {status(j)}
+            </strong>
           </div>
         ))}
       </div>
       {jobs[0].gone ? <p>The draft was deleted.</p> : null}
       {waiting && (
-        <div className="changes">
+        <div className="mt-3 flex flex-wrap gap-1">
           <button
             type="button"
             className="secondary"
@@ -154,6 +164,10 @@ function TimeField({
   )
 }
 
+// Its padding is room for the focus ring.
+export const dayList =
+  'day-list mt-3 grid max-h-[45svh] grid-cols-1 gap-1.5 overflow-y-auto p-0.75'
+
 // What to put in a free slot.
 export function Fill({
   at,
@@ -182,12 +196,12 @@ export function Fill({
       {posts.length > 0 && (
         <>
           <h3>Use a draft</h3>
-          <div className="day-list">
+          <div className={dayList}>
             {posts.map((p) => (
               <button
                 key={p.id}
                 type="button"
-                className="secondary"
+                className="secondary min-w-0 justify-start gap-2"
                 title={p.draft.title.trim() || p.name}
                 disabled={blocked}
                 onClick={() => {
@@ -195,8 +209,8 @@ export function Fill({
                   open(p.id, due)
                 }}
               >
-                <FileVideo />
-                <span dir="auto">{p.draft.title.trim() || p.name}</span>
+                <FileVideo className="text-muted" />
+                <span className="truncate" dir="auto">{p.draft.title.trim() || p.name}</span>
               </button>
             ))}
           </div>
