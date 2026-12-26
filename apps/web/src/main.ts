@@ -111,8 +111,9 @@ async function route() {
   mountLanding(app)
 }
 
-// Made-up data for finding layout problems. Built sites leave it out.
-if (import.meta.env.DEV) (await import('./worst')).start()
+// Made-up data for finding layout problems. The live site leaves it out.
+if (import.meta.env.DEV || import.meta.env.PREVIEW)
+  (await import('./worst')).start()
 void route()
 
 // A restored snapshot may predate a sign-out in a different tab.
