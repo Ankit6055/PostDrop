@@ -3,8 +3,8 @@
   // The web app and the API ship together as this one Worker.
   "name": "postdrop-web",
   "workers_dev": true,
-  // A preview would use the real database.
-  "preview_urls": false,
+  // Every pull request gets its own address. See `previews` below.
+  "preview_urls": true,
   "account_id": "bdab9167c7f97add23d40b501600e3f0",
   "main": "apps/api/src/index.ts",
   "minify": true,
@@ -37,5 +37,24 @@
   "triggers":{"crons":["*/5 * * * *"]},
   // Changes one creator can make per minute.
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "6055", "simple": { "limit": 60, "period": 60 } }],
-  "r2_buckets" : [{"binding":"MEDIA","bucket_name":"postdrop-media"}]
+  "r2_buckets" : [{"binding":"MEDIA","bucket_name":"postdrop-media"}],
+  // Previews get only what is listed here, and never the real data. There is no
+  // PUBLISH, because it would run the live workflow against the live database.
+  // Google can't return to an address that changes, so nobody can sign in.
+  "previews": {
+    "vars": {
+      "MODE": "demo",
+      "BETTER_AUTH_URL": "https://preview.invalid",
+      "TRUSTED_ORIGINS": "https://preview.invalid"
+    },
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "postdrop-preview",
+        "database_id": "9d15e770-74e7-417a-bfa6-f322f5cfd764"
+      }
+    ],
+    "ratelimits": [{ "name": "LIMITER", "namespace_id": "6056", "simple": { "limit": 60, "period": 60 } }],
+    "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "postdrop-media-preview" }]
+  }
 }

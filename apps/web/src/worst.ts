@@ -1,4 +1,4 @@
-// Development only: feeds the studio made-up data at the network boundary, to
+// Development and previews only: feeds the studio made-up data at the network boundary, to
 // see what real people's data does to it. Open /?data=worst to start.
 import type { User } from './studio/account'
 import type { Account, Accounts } from './accounts/accounts'

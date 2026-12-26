@@ -109,6 +109,12 @@ To let Cloudflare build on every push instead, connect the repository to `postdr
 with the root directory `/`, the build command `pnpm run build` and the deploy command
 `npx wrangler deploy`. Migrations stay a separate step, before the push that needs them.
 
+Every pull request gets a preview, and Cloudflare comments its address. Add
+`/?data=demo` to see the studio with made-up data; Google sign-in can't work
+there. All previews share the database `postdrop-preview` and the bucket
+`postdrop-media-preview`, never the live ones. After adding a migration, also run
+`pnpm db:migrate:preview`.
+
 Existing configuration to preserve and verify before any deployment
 
 - D1 database `postdrop` — id in `wrangler.jsonc`.
@@ -286,7 +292,7 @@ migration 0011 before deploying this code.
 #### Worst-case data
 `pnpm dev`, then `/?data=worst`, fills the studio with long names, missing
 fields and every status, with a switch for the other sets. It needs no backend and is left
-out of builds. `pnpm test:worst` opens every screen and dialog with it and is part of `check.sh`.
+out of the live site. `pnpm test:worst` opens every screen and dialog with it and is part of `check.sh`.
 
 #### Several accounts per platform
 A creator can connect any number of Instagram accounts and YouTube channels. A

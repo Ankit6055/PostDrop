@@ -52,8 +52,19 @@ test('the Worker has what the code asks for', async () => {
   // Without these, scheduled posts wait forever and the API is a web page.
   assert.ok(config.triggers.crons.length)
   assert.deepEqual(config.assets.run_worker_first, ['/api/*'])
-  // A preview would change the real database.
-  assert.equal(config.preview_urls, false)
+})
+test('previews never touch the real data', () => {
+  const config = readConfig({ config: join(root, 'wrangler.jsonc') })
+  const migrated = readConfig({ config: join(root, 'wrangler.previews.jsonc') })
+  const { d1_databases: [db], r2_buckets: [bucket], ratelimits: [limit], ...rest } = config.previews
+  assert.notEqual(db.database_id, config.d1_databases[0].database_id)
+  assert.notEqual(bucket.bucket_name, config.r2_buckets[0].bucket_name)
+  assert.notEqual(limit.namespace_id, config.ratelimits[0].namespace_id)
+  // A workflow or service listed here would be the live one.
+  assert.deepEqual(Object.keys(rest), ['vars'])
+  assert.equal(rest.vars.MODE, 'demo')
+  assert.equal(migrated.d1_databases[0].database_id, db.database_id)
+  assert.equal(migrated.d1_databases[0].migrations_dir, config.d1_databases[0].migrations_dir)
 })
 test('www leads to the same page on the main domain, and nowhere else', async () => {
   await fc.assert(

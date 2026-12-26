@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Only for `pnpm db:migrate:preview`, since Wrangler can't migrate a database
+  // named under `previews`. The ID has to match the one in wrangler.jsonc.
+  "account_id": "bdab9167c7f97add23d40b501600e3f0",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "postdrop-preview",
+      "database_id": "9d15e770-74e7-417a-bfa6-f322f5cfd764",
+      "migrations_dir": "apps/api/migrations"
+    }
+  ]
+}
