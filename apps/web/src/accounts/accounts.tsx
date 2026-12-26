@@ -313,7 +313,7 @@ export function Connections({
             className="primary danger"
             onClick={() => {
               dialog.current?.close()
-              if (leaving) act('/accounts/' + leaving.id, undefined, 'DELETE')
+              if (leaving) void act('/accounts/' + leaving.id, undefined, 'DELETE')
             }}
           >
             Disconnect

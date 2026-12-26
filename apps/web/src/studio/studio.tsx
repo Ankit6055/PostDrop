@@ -133,7 +133,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     refresh().catch((e) => warn(e.message))
     load().catch((e) => warn(e.message))
     if (restored) say('Your unsaved changes are back.')
-  }, [])
+  }, [restored])
   // Where the last click was, and in which dialog, if any.
   const last = useRef({ layer: null as Element | null, x: 0, y: 0 })
   // Locking the composer takes the focus from the button that was pressed.
@@ -210,7 +210,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     }
     // It's already open, along with its unsaved changes.
     if (key === id && unsaved) return show()
-    replace(async () => {
+    void replace(async () => {
       await open(key)
       show()
     })
@@ -221,7 +221,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       if (time) plan(time)
       return go('create')
     }
-    run(async () => {
+    void run(async () => {
       await open()
       plan(time)
       go('create')
@@ -252,7 +252,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     if (unsaved)
       remember({ user: user.id, id, d, video, extra, kept, base, slot })
     else forget()
-  }, [unsaved, id, d, video, extra, kept, base, slot])
+  }, [unsaved, user.id, id, d, video, extra, kept, base, slot])
   useEffect(() => {
     if (!unsaved && !uploading) return
     addEventListener('beforeunload', askToClose)
@@ -308,7 +308,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       !/\.(mp4|mov)$/i.test(f.name)
     )
       return warn('Choose an MP4 or MOV video.')
-    run(async () => {
+    void run(async () => {
       const url = URL.createObjectURL(f)
       showPreview({ url, alt })
       if (alt) setLook({ p: 'instagram', id: target.id })
@@ -507,6 +507,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 run={run}
               />
             </fieldset>
+            {/* The file button inside does the same without a drag. */}
+            {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
             <aside
               className={dragging ? 'dragging' : ''}
               onDragOver={(e) => {

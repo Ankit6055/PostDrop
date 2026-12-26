@@ -5,7 +5,7 @@ import { api } from '../shared/api'
 import { platformName, type Cover, type Text } from './draft'
 
 // What each platform calls the still image it shows for a video.
-export const coverName = { instagram: 'Cover', youtube: 'Thumbnail' } as const
+const coverName = { instagram: 'Cover', youtube: 'Thumbnail' } as const
 export const coverOf = (p: Platform, t: Partial<Text>) =>
   p === 'instagram' ? t.cover : t.thumbnail
 export const coverText = (p: Platform, cover: Cover | null) =>

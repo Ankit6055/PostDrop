@@ -4,7 +4,7 @@ import { database } from './d1.mjs'
 import { db as local } from './identity.mjs'
 import { setup, until } from './publish.mjs'
 import { api } from './media.mjs'
-import { creator, request } from './session.mjs'
+import { request } from './session.mjs'
 import { removeUser } from '../src/accounts/remove.ts'
 const tables = [
   'posts',

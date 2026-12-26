@@ -248,6 +248,8 @@ export function Phone({
         aria-label={'Preview as ' + target.label}
       >
         <div className="screen">
+          {/* The buttons on top of it do the same from the keyboard. */}
+          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
           <div
             className="feed"
             onClick={(e) => {

@@ -94,8 +94,10 @@ export function Calendar({
   const crowded = jobs.length >= 500
   const [older, setOlder] = useState<{ from: number; to: number; jobs: Job[] }>()
   const [problem, setProblem] = useState('')
+  // New posts can change the others too, so they are asked for again.
+  const latest = crowded && jobs
   useEffect(() => {
-    if (!crowded) return
+    if (!latest) return
     let stale = false
     api(`/jobs?from=${from}&to=${to}`).then(
       (jobs) => {
@@ -108,7 +110,7 @@ export function Calendar({
     return () => {
       stale = true
     }
-  }, [crowded && jobs, from, to])
+  }, [latest, from, to])
   // Until then, an empty week may only look like one.
   const complete =
     loaded &&
@@ -137,10 +139,11 @@ export function Calendar({
   const [change, setChange] = useState<{ slot: Slot; to?: number }>()
   const opened =
     detail && slots.find((s) => s.jobs.some((j) => j.id === detail))
+  const gone = !opened
   useEffect(() => {
     // It left this week, and shouldn't open again when that one is shown.
-    if (!opened) setDetail(undefined)
-  }, [!opened])
+    if (gone) setDetail(undefined)
+  }, [gone])
   // A post that moves to another day or is canceled takes the focus with it.
   const page = useRef<HTMLElement>(null)
   const changed = useRef(false)

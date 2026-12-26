@@ -325,7 +325,7 @@ const checkCovers = async () => {
       )
       set.call(el, 1)
       el.dispatchEvent(new Event('input', { bubbles: true }))
-      await null
+      await Promise.resolve()
       return document.querySelector('.frame-picker .primary').disabled
     }),
     true,
@@ -1139,7 +1139,9 @@ try {
     'Chrome demo passed, including interrupted multipart resume and retry',
   )
 } catch (e) {
-  console.log(await p.locator('body').innerText())
+  // The page can be gone too, which mustn't hide what went wrong first.
+  console.error(e)
+  console.log(await p.locator('body').innerText().catch(String))
   throw e
 } finally {
   await b.close()

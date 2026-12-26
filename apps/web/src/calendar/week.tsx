@@ -65,6 +65,8 @@ export function Week({
     el.scrollTop =
       (minutes / dayLength) * el.lastElementChild!.clientHeight -
       el.clientHeight / 3
+    // Only once. Later on, the reader decides where it is.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   // Built from its parts, so days on which the clocks change stay right.
   const at = (d: Date, minutes: number) =>
@@ -134,6 +136,8 @@ export function Week({
         {shown.map((d) => {
           const aiming = aim !== undefined && sameDay(aim, d)
           return (
+            // Every day has a button for this too.
+            // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
             <div
               key={dayKey(d)}
               className={

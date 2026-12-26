@@ -48,7 +48,7 @@ test('several accounts per platform, renewing and removing only one', async () =
   // Two consents can wait at once, and confirming one keeps the other.
   await api('/connect/youtube', cookie, {})
   await api('/connect/youtube', cookie, {})
-  let { pending } = await api('/accounts', cookie)
+  const { pending } = await api('/accounts', cookie)
   assert.equal(new Set(pending.map((a) => a.external)).size, 2)
   await api('/confirm', cookie, { id: pending[0].id })
   assert.equal((await api('/accounts', cookie)).pending.length, 1)

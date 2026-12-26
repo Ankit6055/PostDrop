@@ -1,0 +1,65 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // What a type checker doesn't see: promises nobody waits for, broken React
+  // hooks, controls without a name, and code that can't mean what it says.
+  "plugins": ["typescript", "react", "jsx-a11y", "import", "promise", "unicorn", "oxc"],
+  "options": {
+    "typeAware": true,
+    // An exception that is no longer needed has to go.
+    "reportUnusedDisableDirectives": "error"
+  },
+  "categories": { "correctness": "error" },
+  "env": { "builtin": true, "es2024": true },
+  "ignorePatterns": ["**/dist", "apps/api/worker-configuration.d.ts", ".claude"],
+  "rules": {
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "no-console": ["error", { "allow": ["error"] }],
+    "no-var": "error",
+    "prefer-const": ["error", { "destructuring": "all" }],
+    "no-unused-vars": ["error", { "ignoreRestSiblings": true, "varsIgnorePattern": "^_" }],
+    "import/no-duplicates": "error",
+    "promise/no-multiple-resolved": "error",
+    "typescript/await-thenable": "error",
+    "typescript/no-floating-promises": [
+      "error",
+      { "allowForKnownSafeCalls": [{ "from": "package", "name": "test", "package": "node:test" }] }
+    ],
+    // React ignores what a handler returns.
+    "typescript/no-misused-promises": ["error", { "checksVoidReturn": false }],
+    "typescript/only-throw-error": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    // These are for React's compiler, which PostDrop doesn't use.
+    "react/immutability": "off",
+    "react/purity": "off",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    // The names of accounts are in a <bdi>, a few levels down.
+    "jsx-a11y/label-has-associated-control": ["error", { "depth": 5 }],
+    // Also takes the empty corner of a table for a control. The accessibility
+    // scan in apps/web/test/worst.mjs checks names on the real page.
+    "jsx-a11y/control-has-associated-label": "off",
+    // Focus moves to the button that replaces the one that was pressed.
+    "jsx-a11y/no-autofocus": "off",
+    // Anything that scrolls has to be reachable from the keyboard.
+    "jsx-a11y/no-noninteractive-tabindex": "off",
+    // A group of buttons is no <fieldset>, and a live region no <output>.
+    "jsx-a11y/prefer-tag-over-role": "off",
+    // The creator's own video, which has no captions yet.
+    "jsx-a11y/media-has-caption": "off"
+  },
+  "overrides": [
+    {
+      "files": ["**/*.mjs"],
+      "env": { "node": true, "browser": true },
+      "rules": {
+        "no-undef": "error",
+        "no-console": "off",
+        "typescript/require-array-sort-compare": "off",
+        "typescript/unbound-method": "off",
+        "unicorn/no-useless-spread": "off"
+      }
+    }
+  ]
+}

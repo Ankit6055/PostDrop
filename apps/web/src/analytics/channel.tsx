@@ -283,7 +283,7 @@ const sources: Record<string, string> = {
   VIDEO_REMIXES: 'Remixes',
 }
 // A new kind still gets a readable name.
-export const sourceName = (key: string) =>
+const sourceName = (key: string) =>
   sources[key] ??
   key.charAt(0).toUpperCase() + key.slice(1).toLowerCase().replaceAll('_', ' ')
 const regions = new Intl.DisplayNames(undefined, { type: 'region' })

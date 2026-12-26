@@ -34,7 +34,7 @@ export function useStats<T>(account: string, days: string, rest = '') {
     return () => {
       left = true
     }
-  }, [path, tries])
+  }, [account, path, tries])
   // Another period of the same account stays up until its answer is in.
   const shown = kept.has(path)
     ? path

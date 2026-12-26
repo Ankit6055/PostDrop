@@ -223,6 +223,8 @@ function Tour({ close, clip }: { close: () => void; clip: number }) {
     return () => clearTimeout(id)
   }, [step, playing])
   return (
+    // A click beside it closes it, as Escape and its button do.
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
     <dialog
       ref={ref}
       aria-label="Product tour"
@@ -312,6 +314,8 @@ function Landing({ signedIn }: { signedIn: boolean }) {
       <div className="cover">
         <header className="wrap top">
           <Brand />
+          {/* Closes the menu after one of its links, which the keyboard clicks too. */}
+          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
           <nav
             id="site-nav"
             className={menu ? 'shown' : ''}

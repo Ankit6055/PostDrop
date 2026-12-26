@@ -73,7 +73,7 @@ const spent: Outcome = {
 }
 // Each request to start an upload uses up one of the project's day, so an outage
 // ends a post's tries long before it could take them all.
-export const startTries = 3
+const startTries = 3
 // Two minutes, then ten.
 const startWait = (n: number) => 120000 * 5 ** (n - 1)
 // The longest that a provider's Retry-After is waited for.
@@ -190,7 +190,12 @@ export async function advance(
   const d: Content = JSON.parse(j.metadata)
   const cover = coverOf(j.provider, d)
   const headers = { Authorization: 'Bearer ' + token }
-  const get = (url: string, init: RequestInit = {}) =>
+  const get = (
+    url: string,
+    init: Omit<RequestInit, 'headers'> & {
+      headers?: Record<string, string>
+    } = {},
+  ) =>
     fetch(url, {
       ...init,
       headers: { ...headers, ...init.headers },
