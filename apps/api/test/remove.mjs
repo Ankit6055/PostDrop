@@ -5,7 +5,7 @@ import { db as local } from './identity.mjs'
 import { setup, until } from './publish.mjs'
 import { api } from './media.mjs'
 import { creator, request } from './session.mjs'
-import { removeUser } from '../src/remove.ts'
+import { removeUser } from '../src/accounts/remove.ts'
 const tables = [
   'posts',
   'media_assets',

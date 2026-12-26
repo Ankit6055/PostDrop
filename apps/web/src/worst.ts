@@ -1,12 +1,12 @@
 // Development only: feeds the studio made-up data at the network boundary, to
 // see what real people's data does to it. Open /?data=worst to start.
-import type { User } from './account'
-import type { Account, Accounts } from './accounts'
-import type { Job } from './delivery'
-import { empty, type Draft, type Post } from './draft'
-import type { Video } from './studio'
-import { sampleOverview, samplePosts } from '../../api/src/sample'
-import type { Overview, Posts } from '../../api/src/statistics'
+import type { User } from './studio/account'
+import type { Account, Accounts } from './accounts/accounts'
+import type { Job } from './publishing/delivery'
+import { empty, type Draft, type Post } from './compose/draft'
+import type { Video } from './studio/studio'
+import { sampleOverview, samplePosts } from '../../api/src/insights/sample'
+import type { Overview, Posts } from '../../api/src/insights/statistics'
 
 const states = {
   demo: 'Demo data',

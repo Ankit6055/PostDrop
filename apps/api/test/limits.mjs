@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { database } from './d1.mjs'
-import { mediaRoutes } from '../src/media.ts'
-import { cleanup } from '../src/cleanup.ts'
+import { mediaRoutes } from '../src/media/media.ts'
+import { cleanup } from '../src/media/cleanup.ts'
 import { video } from './video.mjs'
 
 const mb = 1024 ** 2

@@ -1,7 +1,7 @@
 import { setup, until } from './publish.mjs'
 import { api } from './media.mjs'
 import { creator, request } from './session.mjs'
-import { recover } from '../src/dispatch.ts'
+import { recover } from '../src/publishing/dispatch.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 test('browser-independent scheduled versions, stale edits, owner checks, cancel', async () => {

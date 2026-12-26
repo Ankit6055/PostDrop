@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { creator, request } from './session.mjs'
 import { api, draft, video, upload } from './media.mjs'
 import { connect } from './accounts.mjs'
-import { advance } from '../src/providers.ts'
-import { seal, professional, unseal } from '../src/accounts.ts'
+import { advance } from '../src/publishing/providers.ts'
+import { seal, professional, unseal } from '../src/accounts/accounts.ts'
 export async function setup(seconds = 4) {
   const { cookie } = await creator()
   const post = crypto.randomUUID()

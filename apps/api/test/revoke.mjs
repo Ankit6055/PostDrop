@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { day, live } from './live.mjs'
-import { removeUser } from '../src/remove.ts'
-import { retain } from '../src/retention.ts'
-import { revoke } from '../src/revoke.ts'
+import { removeUser } from '../src/accounts/remove.ts'
+import { retain } from '../src/accounts/retention.ts'
+import { revoke } from '../src/accounts/revoke.ts'
 
 const google = (reply) => (u) =>
   u.pathname === '/revoke' ? reply(u) : Response.json({})
