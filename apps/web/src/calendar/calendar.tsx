@@ -8,6 +8,7 @@ import type { Post } from '../compose/draft'
 import {
   calendar,
   Head,
+  page,
   Segments,
   toHeading,
   usePhone,
@@ -23,12 +24,11 @@ import {
   type Slot,
 } from '../shared/dates'
 import { Agenda } from './agenda'
-import { Dialog, Details, Fill, Change } from './dialogs'
+import { Change, dayList, Details, Dialog, Fill } from './dialogs'
 import { Chip } from './entry'
 import { Month } from './month'
 import { endOf, longDay } from './time'
 import { Week } from './week'
-import './calendar.css'
 
 const range = (from: Date, to: Date) =>
   new Intl.DateTimeFormat(undefined, {
@@ -145,12 +145,12 @@ export function Calendar({
     if (gone) setDetail(undefined)
   }, [gone])
   // A post that moves to another day or is canceled takes the focus with it.
-  const page = useRef<HTMLElement>(null)
+  const root = useRef<HTMLElement>(null)
   const changed = useRef(false)
   useEffect(() => {
     if (busy || !changed.current) return
     changed.current = false
-    if (document.activeElement === document.body) toHeading(page.current!)
+    if (document.activeElement === document.body) toHeading(root.current!)
   }, [busy])
   const ask = (slot: Slot, to?: number) => {
     setDetail(undefined)
@@ -189,7 +189,7 @@ export function Calendar({
     drop: ask,
   }
   return (
-    <section ref={page}>
+    <section ref={root} className={page + 'pb-6!'}>
       <Head title="Calendar">
         <ChannelFilter jobs={all} value={current} choose={choose} />
         {!phone && (
@@ -199,29 +199,40 @@ export function Calendar({
           </button>
         )}
       </Head>
-      <div className="calendar">
-        <div className="calendar-bar">
-          <div className="steps">
+      <div className="calendar relative grid grid-cols-1 gap-3.5 [--room:calc(100svh-170px)]">
+        {/* --room is what the window leaves for the grid below the bars. */}
+        <div className="calendar-bar flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex gap-1">
             <button
-              className="secondary"
+              className="secondary w-8.5 px-0 max-md:min-w-10.5"
               aria-label={month ? 'Previous month' : 'Previous week'}
               onClick={() => step(-1)}
             >
               <ChevronLeft />
             </button>
-            <button className="secondary" onClick={() => go(new Date())}>
+            <button
+              className="secondary max-md:min-w-10.5"
+              onClick={() => go(new Date())}
+            >
               Today
             </button>
             <button
-              className="secondary"
+              className="secondary w-8.5 px-0 max-md:min-w-10.5"
               aria-label={month ? 'Next month' : 'Next week'}
               onClick={() => step(1)}
             >
               <ChevronRight />
             </button>
           </div>
-          <h2 aria-live="polite">{title}</h2>
-          <small title="Times are in this time zone">
+          <h2
+            className="max-md:-order-1 max-md:flex-[1_1_120px]"
+            aria-live="polite"
+          >
+            {title}
+          </h2>
+          <small
+            className="min-w-0 max-md:flex-[1_1_100%]"
+            title="Times are in this time zone">
             {zone.replaceAll('_', ' ')}
           </small>
           <Segments
@@ -242,7 +253,8 @@ export function Calendar({
           <Week key={from} {...view} />
         )}
         {complete && !slots.length && (
-          <p className="nothing">
+          // Sits over an empty grid without covering what can be clicked.
+          <p className="nothing pointer-events-none absolute bottom-4.5 left-1/2 z-2 w-max max-w-[calc(100%-32px)] -translate-x-1/2 rounded-control bg-control px-3.5 py-2 text-center text-ink shadow-float max-md:static max-md:w-auto max-md:max-w-none max-md:translate-none max-md:bg-transparent max-md:px-0 max-md:py-1 max-md:text-muted max-md:shadow-none">
             {to <= now
               ? 'Nothing was posted here.'
               : 'Nothing planned yet. Pick a day to add a post.'}
@@ -273,7 +285,7 @@ export function Calendar({
           {(close) => (
             <>
               <h2>{longDay(listed)}</h2>
-              <div className="day-list">
+              <div className={dayList}>
                 {on(listed).map((s) => (
                   <Chip
                     key={s.key}

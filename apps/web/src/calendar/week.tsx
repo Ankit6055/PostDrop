@@ -7,7 +7,7 @@ import {
   type MouseEvent,
 } from 'react'
 import { dayKey, lanes, nextFree, sameDay, type Slot } from '../shared/dates'
-import { Chip } from './entry'
+import { Chip, chip, today } from './entry'
 import {
   dayLength,
   tall,
@@ -32,6 +32,7 @@ export type View = {
   pick: (at: number) => void
   drop: (s: Slot, to: number) => void
 }
+const columns = 'grid grid-cols-[3.625rem_repeat(7,minmax(0,1fr))] '
 export function Week({
   shown,
   now,
@@ -97,22 +98,28 @@ export function Week({
     if (free(t)) return t
   }
   return (
-    <div className="card week" ref={scroller}>
-      <div className="week-head">
+    <div className="week card max-h-[max(420px,var(--room))] overflow-y-auto" ref={scroller}>
+      <div className={columns + 'sticky top-0 z-2 border-b border-line bg-surface'}>
         <i />
         {shown.map((d) => (
           <div
             key={dayKey(d)}
-            className={sameDay(now, d) ? 'today' : endOf(d) <= now ? 'past' : ''}
+            className={
+              'flex min-h-10.5 min-w-0 flex-wrap content-center items-center gap-x-1.5 pr-1 pl-2.5 whitespace-nowrap max-lg:gap-1 max-lg:pr-0.5 max-lg:pl-1.5 ' +
+              (endOf(d) <= now ? 'text-muted' : '')
+            }
           >
             <small>{d.toLocaleDateString(undefined, { weekday: 'short' })}</small>
-            <b aria-current={sameDay(now, d) ? 'date' : undefined}>
+            <b
+              className={today}
+              aria-current={sameDay(now, d) ? 'date' : undefined}>
               {d.getDate()}
             </b>
             {endOf(d) > now && (
               <button
                 type="button"
-                className="menu"
+                // Narrow days leave it no more than its icon.
+                className="menu ml-auto h-6.5 w-6.5 max-w-6.5 flex-[1_1_16px] rounded-[7px]"
                 aria-label={'Add a post on ' + longDay(d)}
                 disabled={busy}
                 onClick={() => pick(nextFree(d, now))}
@@ -123,10 +130,14 @@ export function Week({
           </div>
         ))}
       </div>
-      <div className="week-body">
-        <div className="hours" aria-hidden>
+      {/* Three rem an hour, so that larger text gets more room. */}
+      <div className={columns + 'relative h-[72rem]'}>
+        <div className="hours relative" aria-hidden>
           {Array.from({ length: 23 }, (_, i) => (
-            <small key={i} style={{ top: down((i + 1) * 60) }}>
+            <small
+              key={i}
+              className="absolute right-2 -translate-y-1/2 text-2xs leading-none whitespace-nowrap"
+              style={{ top: down((i + 1) * 60) }}>
               {new Date(2026, 0, 1, i + 1).toLocaleTimeString(undefined, {
                 hour: 'numeric',
               })}
@@ -141,9 +152,9 @@ export function Week({
             <div
               key={dayKey(d)}
               className={
-                'day' +
-                (sameDay(now, d) ? ' today' : '') +
-                (endOf(d) <= now ? ' past' : '')
+                // A line for every hour.
+                'day relative border-l border-line bg-[repeating-linear-gradient(#0000_0_calc(3rem-1px),color-mix(in_srgb,var(--line)_60%,transparent)_calc(3rem-1px)_3rem)] ' +
+                (endOf(d) <= now ? 'bg-main' : '')
               }
               onMouseMove={(e) => setAim(gap(e, d))}
               onMouseLeave={() => setAim(undefined)}
@@ -169,18 +180,23 @@ export function Week({
             >
               {sameDay(now, d) && (
                 <i
-                  className="now-line"
+                  className="pointer-events-none absolute inset-x-0 z-1 h-0.5 bg-action before:absolute before:-top-0.75 before:-left-1 before:size-2 before:rounded-full before:bg-action"
                   style={{ top: down(top(now)) }}
                   aria-hidden
                 />
               )}
               {aiming && (
                 <span
-                  className={dragged ? 'aim dropping' : 'aim'}
+                  className={
+                    'aim pointer-events-none absolute inset-x-0.5 flex items-center gap-1 overflow-hidden rounded-[7px] border border-dashed px-1.5 text-xs whitespace-nowrap ' +
+                    (dragged
+                      ? 'z-1 h-[2.5rem] border-accent bg-tint text-ink'
+                      : 'h-[1.5rem] border-muted text-muted')
+                  }
                   style={{ top: down(dragged ? place(aim) : top(aim)) }}
                   aria-hidden
                 >
-                  <Plus />
+                  <Plus className="size-3" />
                   {time(aim)}
                 </span>
               )}
@@ -188,7 +204,7 @@ export function Week({
                 ({ slot, lane, of, hidden }) => (
                   <div
                     key={slot.key}
-                    className="event"
+                    className="event @container absolute h-[2.5rem] px-0.5 py-px"
                     style={{
                       top: down(place(slot.due)),
                       left: `${(100 * lane) / of}%`,
@@ -198,11 +214,14 @@ export function Week({
                     {hidden ? (
                       <button
                         type="button"
-                        className="chip more"
+                        className={
+                          chip +
+                          'more grid place-content-center border-line px-0 text-center wrap-normal whitespace-normal text-muted hover:text-ink'
+                        }
                         aria-label={hidden + ' more'}
                         onClick={() => list(d)}
                       >
-                        {hidden} <em>more</em>
+                        {hidden} <em className="not-italic @max-[2.2rem]:hidden">more</em>
                       </button>
                     ) : (
                       <Chip slot={slot} open={open} drag={drag} busy={busy} />

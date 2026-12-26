@@ -5,12 +5,12 @@ import type { Account, Accounts } from '../accounts/accounts'
 import { PlatformIcon } from '../shared/brand'
 import { Spark } from './chart'
 import { platformName, platforms } from '../compose/draft'
-import { Empty, Head, Segments, useSaved } from '../shared/page'
+import { Empty, Head, page, Segments, useSaved } from '../shared/page'
 import { Channel } from './channel'
 import { metrics, labelOf, amount } from './metrics'
 import { Problem, Change } from './parts'
 import { useStats } from './stats'
-import './analytics.css'
+import { bone, fading, term, value } from './table'
 
 const periods = { '7': '7 days', '30': '30 days', '90': '90 days' }
 
@@ -36,10 +36,11 @@ export function Analytics({
       ? accounts[0]
       : accounts.find((a) => a.id === chosen)
   return (
-    <section>
+    <section className={page}>
       <Head title="Analytics">
         {accounts.length > 1 && (
           <select
+            className="w-auto max-w-[min(50%,260px)] text-ellipsis"
             aria-label="Account"
             value={account?.id ?? ''}
             onChange={(e) => {
@@ -100,7 +101,7 @@ export function Analytics({
         />
       ) : (
         accounts.length > 0 && (
-          <div className="analytics">
+          <div className="grid grid-cols-1 gap-4">
             {platforms.map((p) => {
               const mine = accounts.filter((a) => a.provider === p)
               return (
@@ -128,7 +129,7 @@ export function Analytics({
                 )
               )
             })}
-            <small className="source">
+            <small>
               Each account has its own numbers. They aren’t added together, since
               the same person can follow several.
             </small>
@@ -156,10 +157,14 @@ function Row({
 }) {
   const { data, error, waiting, retry } = useStats<Overview>(a.id, days)
   return (
-    <div className={waiting ? 'channel-row waiting' : 'channel-row'}>
+    <div className={
+        'channel-row relative grid min-h-16.5 grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)_120px_16px] items-center gap-x-5 gap-y-2.5 px-4 py-2.5 hover:bg-soft max-lg:grid-cols-[minmax(0,1fr)_16px] ' +
+        (waiting ? fading : '')
+      }>
       <button
         type="button"
-        className="channel-name"
+        // The whole row opens the account.
+        className="grid min-w-0 grid-cols-1 justify-stretch gap-0 rounded-md text-left after:absolute after:inset-0"
         autoFocus={focused}
         onClick={open}
       >
@@ -176,11 +181,11 @@ function Row({
       </button>
       {data ? (
         <>
-          <dl>
+          <dl className="grid grid-cols-3 gap-x-3.5 gap-y-2 max-lg:[grid-area:2/1]">
             {firstMetrics[a.provider].map((key) => (
               <div key={key}>
-                <dt>{labelOf(key, a)}</dt>
-                <dd>
+                <dt className={term}>{labelOf(key, a)}</dt>
+                <dd className={value}>
                   {amount(data.totals[key]?.now, metrics[key].kind)}{' '}
                   <Change account={a} total={data.totals[key]} metric={key} />
                 </dd>
@@ -192,9 +197,9 @@ function Row({
       ) : error ? (
         <Problem error={error} account={a} retry={retry} />
       ) : (
-        <div className="bone" />
+        <div className={bone + 'min-h-6 rounded-md max-lg:[grid-area:2/1]'} />
       )}
-      <ChevronRight className="go" aria-hidden />
+      <ChevronRight className="text-muted" aria-hidden />
     </div>
   )
 }

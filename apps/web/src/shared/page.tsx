@@ -75,6 +75,15 @@ export const toHeading = (el: Element) =>
   el.closest('section')!.querySelector('h1')!.focus({ preventScroll: true })
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
+// A name above its field.
+export const field = 'grid min-w-0 grid-cols-1 gap-1.5 font-[520]'
+
+// Everything in a view but its header stays in the middle of a wide window.
+export const page =
+  'px-6 pb-16 max-md:px-4 max-md:pb-[calc(88px+env(safe-area-inset-bottom))] *:not-[.head]:mx-auto *:not-[.head]:max-w-(--content) '
+
+// Under the tabs that phones have for the calendar and the lists, which already
+// name the view, the title is only for screen readers.
 export function Head({
   title,
   children,
@@ -83,8 +92,14 @@ export function Head({
   children?: ReactNode
 }) {
   return (
-    <header className="head">
-      <h1 tabIndex={-1}>{title}</h1>
+    <header
+      // The title and actions line up with the content below them.
+      className="head sticky top-0 z-3 -mx-6 mb-6 flex min-h-13 flex-wrap items-center gap-2 border-b border-line bg-main px-[max(24px,calc(50%-var(--content)/2+24px))] py-2 max-md:-mx-4 max-md:mb-4 max-md:px-4 max-md:in-[.planning~section]:static max-md:in-[.planning~section]:mb-3 max-md:in-[.planning~section]:min-h-0 max-md:in-[.planning~section]:border-0 max-md:in-[.planning~section]:pt-3 max-md:in-[.planning~section]:pb-0"
+    >
+      <h1
+        className="mr-auto wrap-normal max-md:in-[.planning~section]:absolute max-md:in-[.planning~section]:size-px max-md:in-[.planning~section]:overflow-hidden max-md:in-[.planning~section]:[clip-path:inset(50%)]"
+        tabIndex={-1}
+      >{title}</h1>
       {children}
     </header>
   )
@@ -101,11 +116,11 @@ export function Empty({
   children: ReactNode
 }) {
   return (
-    <div className="card empty">
-      <Icon />
+    <div className="card grid justify-items-center gap-1 px-6 py-14 text-center">
+      <Icon className="mb-2.5 size-5.5 text-muted" />
       <h2>{title}</h2>
       <p>{children}</p>
-      <a className="secondary" href={action.href}>
+      <a className="secondary mt-3.5" href={action.href}>
         {action.label}
       </a>
     </div>
@@ -124,11 +139,16 @@ export function Segments({
   choose: (key: string) => void
 }) {
   return (
-    <div className="segments" role="group" aria-label={label}>
+    <div
+      className="inline-flex gap-0.5 rounded-control bg-soft p-0.5 in-[.calendar-bar]:ml-auto in-[.panel]:flex-wrap max-md:in-[.calendar-bar]:m-0 max-md:in-[.calendar-bar]:flex-[1_1_100%] max-md:in-[.head]:w-full"
+      role="group"
+      aria-label={label}
+    >
       {Object.entries(choices).map(([key, name]) => (
         <button
           key={key}
           type="button"
+          className="min-h-7.5 rounded-lg px-3 text-caption font-[520] whitespace-nowrap text-muted hover:text-ink aria-pressed:bg-control aria-pressed:text-ink aria-pressed:shadow-[0_0_0_1px_var(--line),var(--lift)] max-md:min-h-9.5 max-md:in-[.calendar-bar]:flex-1 max-md:in-[.head]:flex-1"
           aria-pressed={value === key}
           onClick={() => choose(key)}
         >

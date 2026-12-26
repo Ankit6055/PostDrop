@@ -6,7 +6,7 @@ import { go, Planning, Sidebar, toTop, useView } from './sidebar'
 import { Calendar } from '../calendar/calendar'
 import { Analytics } from '../analytics/analytics'
 import { Profile } from './profile'
-import { Empty, Head, toHeading, when } from '../shared/page'
+import { Empty, Head, page, toHeading, when } from '../shared/page'
 import { DraftRow } from '../compose/drafts'
 import { isActive, Publishing, startsSoon, type Job } from '../publishing/delivery'
 import {
@@ -31,7 +31,6 @@ import { createRoot } from 'react-dom/client'
 import { useState, useEffect, useRef } from 'react'
 import { api, endSession, upload } from '../shared/api'
 import { ask as askToClose, forget, recall, remember } from '../shared/keep'
-import './studio.css'
 export type Video = {
   id: string
   name: string
@@ -343,8 +342,13 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   function picker(alt = false) {
     const current = alt ? extra : video
     return (
-      <label className={current || alt ? 'picker secondary' : 'picker primary'}>
-        <CloudUpload />
+      <label
+        className={
+          'picker in-[.channel]:text-start in-[.channel]:whitespace-normal in-[.prompt]:mt-2.25 ' +
+          (current || alt ? 'secondary' : 'primary')
+        }
+      >
+        <CloudUpload className="in-[.screen]:stroke-[1.9]" />
         {current
           ? 'Replace video'
           : alt
@@ -397,7 +401,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   }
   return (
     <div
-      className="studio"
+      className="studio flex h-svh bg-paper text-sm leading-[1.45] tracking-[-0.006em] wrap-anywhere max-md:block max-md:h-auto max-md:min-h-svh max-md:bg-main"
       onClickCapture={(e) => {
         // The rest of a double click that opened or closed a dialog isn't meant
         // for whatever is under the pointer now. Clicks on something locked
@@ -421,9 +425,9 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           warn={warn}
         />
       </Sidebar>
-      <div className="view">
+      <div className="view my-2 mr-2 min-w-0 flex-1 overflow-y-auto rounded-card border border-line bg-main [--content:1400px] max-md:m-0 max-md:overflow-visible max-md:rounded-none max-md:border-0">
         <Planning view={view} badges={badges} />
-        <section hidden={view !== 'create'}>
+        <section className={page} hidden={view !== 'create'}>
           <Head
             title={posts.some((p) => p.id === id) ? 'Edit draft' : 'Create'}
           >
@@ -444,9 +448,9 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             </button>
           </Head>
           {slot && (
-            <p className="planned">
-              <CalendarClock />
-              <span>
+            <p className="planned mb-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-control border border-line bg-surface p-1.5 pl-3.5 text-ink">
+              <CalendarClock className="text-accent" />
+              <span className="flex-[1_1_220px]">
                 Planned for <b>{when(slot)}</b>.{' '}
                 {slot <= Date.now()
                   ? 'That time has passed.'
@@ -466,9 +470,9 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               </button>
             </p>
           )}
-          <div className="composer">
+          <div className="composer grid min-w-0 grid-cols-[minmax(0,1fr)_296px] items-start gap-5 md:max-lg:grid-cols-[minmax(0,1fr)_248px] md:max-lg:gap-4 max-md:grid-cols-1">
             {/* The preview stays usable while a video uploads. */}
-            <fieldset className="editor" disabled={busy}>
+            <fieldset className="editor grid min-w-0 gap-4" disabled={busy}>
               <ChannelCard
                 key={id + 'instagram'}
                 p="instagram"
@@ -481,7 +485,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 run={run}
               >
                 {video && (
-                  <div>
+                  <div className="flex flex-wrap items-center gap-2">
                     {picker(true)}{' '}
                     {extra && (
                       <>
@@ -510,7 +514,12 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             {/* The file button inside does the same without a drag. */}
             {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
             <aside
-              className={dragging ? 'dragging' : ''}
+              // In one column, the video still comes first. Beside a long form it
+              // stays in view, where all of it fits.
+              className={
+                (dragging ? 'dragging ' : '') +
+                'isolate grid min-w-0 justify-items-center gap-3 text-center max-md:-order-1 md:[@media(min-height:880px)]:sticky md:[@media(min-height:880px)]:top-19'
+              }
               onDragOver={(e) => {
                 e.preventDefault()
                 if (!busy) drag(true)
@@ -528,9 +537,13 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 selectFile(e.dataTransfer.files[0])
               }}
             >
-              <div className="look">
-                <PlatformIcon name={target.p} />
+              <div className="relative w-full">
+                <PlatformIcon
+                  name={target.p}
+                  className="pointer-events-none absolute top-1/2 left-2.5 size-4.5 -translate-y-1/2"
+                />
                 <select
+                  className="pl-9.25 font-[520] text-ellipsis"
                   aria-label="Preview as"
                   value={target.value}
                   onChange={(e) =>
@@ -556,9 +569,11 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                   return true
                 }}
               >
-                <FileVideo />
-                <h2>{dragging ? 'Drop to upload' : 'Add your video'}</h2>
-                <p>Drop an MP4 or MOV here</p>
+                <FileVideo className="mb-1.25 size-7.5 stroke-[1.6]" />
+                <h2 className="text-white">
+                  {dragging ? 'Drop to upload' : 'Add your video'}
+                </h2>
+                <p className="text-balance text-white opacity-72">Drop an MP4 or MOV here</p>
                 {picker()}
               </Phone>
               {!d[target.p] && (
@@ -567,8 +582,10 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 </small>
               )}
               {progress >= 0 ? (
-                <div className="upload">
-                  <progress value={progress} max={100} />
+                <div className="w-full">
+                  <progress
+                    className="w-full"
+                    value={progress} max={100} />
                   <small>
                     {progress === 100
                       ? 'Checking video…'
@@ -577,7 +594,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 </div>
               ) : playing ? (
                 <>
-                  <div>
+                  <div className="grid max-w-full">
                     <b dir="auto">{playing.name}</b>
                     <small>
                       {playing.width} × {playing.height} ·{' '}
@@ -593,7 +610,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             </aside>
           </div>
           {accounts && video && (
-            <fieldset className="publishing" disabled={busy}>
+            <fieldset className="publishing mt-5 min-w-0" disabled={busy}>
               <Publishing
                 key={id}
                 post={id}
@@ -675,7 +692,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           />
         )}
         {view === 'drafts' && (
-          <section>
+          <section className={page}>
             <Head title="Drafts" />
             {posts.length ? (
               <div className="card list">
@@ -706,7 +723,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         )}
         {view === 'analytics' && <Analytics data={accounts} plan={compose} />}
         {view === 'connections' && (
-          <section>
+          <section className={page}>
             <Head title="Connected accounts" />
             {accounts && (
               <Connections
@@ -718,7 +735,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           </section>
         )}
         {view === 'account' && (
-          <section>
+          <section className={page}>
             <Head title="Your account" />
             <AccountPage user={user} leaving={leaving} signOut={askToLeave} />
           </section>
@@ -752,11 +769,18 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         </div>
       </dialog>
       {/* Always present, since a region added with its text isn't announced. */}
-      <div role="status">
+      <div
+        className="fixed right-5 bottom-5 z-5 flex max-h-[50svh] max-w-[min(calc(100vw-32px),420px)] items-center gap-3 overflow-y-auto rounded-control bg-control py-2 pr-2 pl-3.5 font-[520] text-ink shadow-float empty:hidden max-md:right-4 max-md:bottom-[calc(72px+env(safe-area-inset-bottom))]"
+        role="status"
+      >
         {message.text && (
           <>
             {message.text}
-            <button aria-label="Dismiss message" onClick={() => say('')}>
+            <button
+              className="size-7 flex-none rounded-md text-muted hover:bg-soft hover:text-ink"
+              aria-label="Dismiss message"
+              onClick={() => say('')}
+            >
               <X />
             </button>
           </>

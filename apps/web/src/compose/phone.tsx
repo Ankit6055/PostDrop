@@ -23,6 +23,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Account, Platform } from '../accounts/accounts'
 import { initial } from '../shared/page'
+import { slider } from './cover'
 import { channelsFor, platforms, type Draft, type Text } from './draft'
 
 // What the preview shows: a platform, and one of its accounts when they differ.
@@ -57,8 +58,28 @@ export const targetFor = (targets: Target[], look: Look) =>
   targets.find((t) => t.p === look.p && t.id === look.id) ??
   targets.find((t) => t.p === look.p)!
 
+// The phone is a black device in both themes, and so are the apps on it. Sizes
+// inside follow its width. The app steps back until there's a video to show.
+const app = 'in-[.vacant]:opacity-45 max-md:in-[.vacant]:hidden '
+const icon = 'size-[1.95em] stroke-[1.9]'
+const tabIcon = 'size-[2.4em] stroke-[1.9]'
+const face =
+  'grid size-[2.2em] flex-none place-items-center rounded-full bg-[#6b6c73] font-semibold uppercase not-italic'
+const follow =
+  'flex-none border px-[0.75em] py-[0.25em] text-[0.92em] font-semibold '
+const words = 'm-0 overflow-hidden text-left text-[1em] font-[450] text-white '
+const sound =
+  'size-[2em] rounded-[0.5em] border-[0.14em] border-white bg-[linear-gradient(135deg,#7a7b82,#35363a)]'
+const top =
+  app +
+  'pointer-events-none absolute inset-x-[1.1em] top-[3.8em] flex items-center gap-[1.1em] '
+const rail =
+  app +
+  'rail pointer-events-none absolute right-[0.8em] bottom-[6em] grid justify-items-center gap-[1.35em]'
+const byline =
+  app + 'absolute right-[4.2em] bottom-[5.4em] left-[1em] isolate grid gap-[0.6em] '
 const shorts = (
-  <svg viewBox="0 0 32 32" className="lucide">
+  <svg viewBox="0 0 32 32" className={'lucide ' + tabIcon}>
     <path
       fill="currentColor"
       stroke="none"
@@ -68,10 +89,10 @@ const shorts = (
   </svg>
 )
 const status = (
-  <div className="status-bar">
+  <div className="pointer-events-none absolute top-[1em] right-[1.7em] left-[2em] flex items-center justify-between font-semibold max-md:in-[.vacant]:hidden">
     <span>9:41</span>
-    <i />
-    <svg viewBox="0 0 46 12" fill="currentColor">
+    <i className="absolute left-1/2 h-[1.95em] w-[6.6em] translate-x-[calc(-50%-0.15em)] rounded-[1em] bg-black" />
+    <svg className="w-[3.7em]" viewBox="0 0 46 12" fill="currentColor">
       <path d="M0 8h3v4H0zM4.5 5.5h3V12h-3zM9 3h3v9H9zM13.5 0h3v12h-3z" />
       <rect x="22" y=".5" width="20" height="11" rx="3" opacity=".45" />
       <rect x="23.5" y="2" width="17" height="8" rx="1.8" />
@@ -88,27 +109,31 @@ function Overlay({ target }: { target: Target }) {
     const channel = target.name || 'Your channel'
     return (
       <>
-        <div className="app-top" aria-hidden="true">
-          <Search />
-          <EllipsisVertical />
+        <div className={top + 'justify-end'} aria-hidden="true">
+          <Search className={icon} />
+          <EllipsisVertical className={icon} />
         </div>
-        <div className="rail" aria-hidden="true">
-          <Heart fill="currentColor" />
-          <MessageSquareText />
-          <Forward />
-          <span>
-            <RefreshCw />
+        <div className={rail} aria-hidden="true">
+          <Heart className={icon} fill="currentColor" />
+          <MessageSquareText className={icon} />
+          <Forward className={icon} />
+          <span className="grid justify-items-center text-[0.8em] font-semibold">
+            <RefreshCw className="size-[2.4em] stroke-[1.9]" />
             Remix
           </span>
-          <i className="sound" />
+          <i className={sound} />
         </div>
-        <div className="byline">
-          <div>
-            <i className="face">{initial(channel)}</i>
-            <b dir="auto">{channel}</b>
-            <span className="follow">Subscribe</span>
+        <div className={byline}>
+          <div className="flex min-w-0 items-center gap-[0.6em]">
+            <i className={face}>{initial(channel)}</i>
+            <b className="min-w-0 truncate" dir="auto">{channel}</b>
+            <span className={follow + 'rounded-[2em] border-white bg-white text-[#0f0f0f]'}>Subscribe</span>
           </div>
-          <p className={text.title.trim() ? 'words' : 'words unset'} dir="auto">
+          <p className={
+              words +
+              'line-clamp-2 ' +
+              (text.title.trim() ? '' : 'opacity-65')
+            } dir="auto">
             {text.title.trim() || 'Your title appears here'}
           </p>
         </div>
@@ -119,35 +144,48 @@ function Overlay({ target }: { target: Target }) {
   const caption = text.caption.trim()
   return (
     <>
-      <div className="app-top" aria-hidden="true">
-        <Plus />
-        <b>
-          Reels <span>Friends</span>
+      <div className={top} aria-hidden="true">
+        <Plus className={icon} />
+        <b className="mx-auto pr-[2em] text-[1.25em]">
+          Reels <span className="ml-[0.5em] opacity-60">Friends</span>
         </b>
       </div>
-      <div className="rail" aria-hidden="true">
-        <Heart />
-        <MessageCircle />
-        <Repeat2 />
-        <Send />
-        <Ellipsis />
-        <i className="sound" />
+      <div className={rail} aria-hidden="true">
+        <Heart className={icon} />
+        <MessageCircle className={icon} />
+        <Repeat2 className={icon} />
+        <Send className={icon} />
+        <Ellipsis className={icon} />
+        <i className={sound} />
       </div>
-      <div className={open && caption ? 'byline open' : 'byline'}>
-        <div>
-          <i className="face">{initial(name)}</i>
-          <span className="who">
-            <b>{name}</b>
-            <span>
-              <Music2 /> Original audio
+      <div
+        className={
+          byline +
+          (open && caption
+            ? 'open before:pointer-events-none before:absolute before:inset-[-4em_-5em_-1em_-1em] before:-z-1 before:bg-[linear-gradient(#0000,#000b_4em)]'
+            : '')
+        }
+      >
+        <div className="flex min-w-0 items-center gap-[0.6em]">
+          <i className={face}>{initial(name)}</i>
+          <span className="grid min-w-0 leading-tight">
+            <b className="min-w-0 truncate">{name}</b>
+            <span className="flex items-center gap-[0.25em] text-[0.82em] whitespace-nowrap">
+              <Music2 className="size-[1.05em] stroke-[1.9]" /> Original audio
             </span>
           </span>
-          <span className="follow">Follow</span>
+          <span className={follow + 'rounded-[0.6em] border-[#ffffffa6]'}>Follow</span>
         </div>
         {caption ? (
           <button
             type="button"
-            className="words"
+            className={
+              words +
+              'block hover:text-white ' +
+              (open
+                ? 'max-h-[16em] overflow-y-auto whitespace-pre-wrap'
+                : 'text-ellipsis whitespace-nowrap')
+            }
             dir="auto"
             aria-expanded={open}
             title={open ? 'Show less' : 'Show the full caption'}
@@ -156,49 +194,60 @@ function Overlay({ target }: { target: Target }) {
             {caption}
           </button>
         ) : (
-          <p className="words unset">Your caption appears here</p>
+          <p className={words + 'block text-ellipsis whitespace-nowrap opacity-65'}>Your caption appears here</p>
         )}
       </div>
     </>
   )
 }
 
+const tab =
+  'grid w-[4.4em] justify-items-center text-[0.7em] tracking-[-0.02em] whitespace-nowrap'
 function Tabs({ p }: { p: Platform }) {
   return (
-    <div className="tabs" aria-hidden="true">
+    <div
+      className={
+        app +
+        'relative flex h-[4.6em] items-start justify-around px-[0.4em] after:absolute after:bottom-[0.45em] after:left-1/2 after:h-[0.3em] after:w-[8.5em] after:-translate-x-1/2 after:rounded-[1em] after:bg-white ' +
+        (p === 'youtube' ? 'bg-[#0f0f0f] pt-[0.55em]' : 'pt-[0.75em]')
+      }
+      aria-hidden="true"
+    >
       {p === 'youtube' ? (
         <>
-          <span>
-            <House />
+          <span className={tab}>
+            <House className={tabIcon} />
             Home
           </span>
-          <span>
+          <span className={tab}>
             {shorts}
             Shorts
           </span>
-          <Plus className="lucide add" />
-          <span>
-            <ListVideo />
+          <Plus className="size-[2.2em] rounded-full bg-[#ffffff26] stroke-[1.9] p-[0.3em]" />
+          <span className={tab}>
+            <ListVideo className={tabIcon} />
             Subscriptions
           </span>
-          <span>
-            <CircleUserRound />
+          <span className={tab}>
+            <CircleUserRound className={tabIcon} />
             You
           </span>
         </>
       ) : (
         <>
-          <House />
-          <SquarePlay className="lucide here" />
-          <Send />
-          <Search />
-          <CircleUserRound />
+          <House className={icon} />
+          <SquarePlay className={icon + ' fill-white stroke-black'} />
+          <Send className={icon} />
+          <Search className={icon} />
+          <CircleUserRound className={icon} />
         </>
       )}
     </div>
   )
 }
 
+const control =
+  'size-8 flex-none rounded-control text-muted hover:bg-soft hover:text-ink max-md:size-10.5'
 const clock = (s: number) =>
   Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0')
 
@@ -243,15 +292,22 @@ export function Phone({
   return (
     <>
       <div
-        className={'phone ' + target.p + (src ? '' : ' vacant')}
+        // The buttons on its sides are drawn behind it. Before there's a video,
+        // a whole phone would only push the form away on a small screen.
+        className={
+          'phone @container relative w-full rounded-[46px] bg-[#050506] p-2.25 text-left text-white shadow-[inset_0_0_0_1px_#000,inset_0_0_0_3px_#55565b,inset_0_0_0_4px_#1d1d20,0_0_0_1px_#ffffff1f,0_14px_30px_-12px_#00000059] before:absolute before:top-[19%] before:-left-0.75 before:-z-1 before:h-[7%] before:w-1 before:rounded-xs before:bg-[#55565b] before:shadow-[0_54px_#55565b] after:absolute after:top-[23%] after:-right-0.75 after:-z-1 after:h-[12%] after:w-1 after:rounded-xs after:bg-[#55565b] ' +
+          (src
+            ? 'max-md:max-w-68'
+            : 'vacant max-md:rounded-[14px] max-md:p-0 max-md:before:hidden max-md:after:hidden')
+        }
         role="group"
         aria-label={'Preview as ' + target.label}
       >
-        <div className="screen">
+        <div className="screen relative flex aspect-[9/19.3] flex-col overflow-hidden rounded-[37px] bg-black text-[4.25cqw] leading-[1.35] in-[.dragging]:shadow-[0_0_0_2px_var(--accent)] max-md:in-[.vacant]:aspect-auto max-md:in-[.vacant]:h-57.5 max-md:in-[.vacant]:rounded-[inherit]">
           {/* The buttons on top of it do the same from the keyboard. */}
           {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
           <div
-            className="feed"
+            className="feed relative min-h-0 flex-1 cursor-pointer after:pointer-events-none after:absolute after:inset-0 after:bg-[linear-gradient(#0006,#0000_17%_62%,#000a)] in-[.vacant]:bg-[linear-gradient(#2a2b2f,#17181a)]"
             onClick={(e) => {
               if (src) return play()
               // All of the empty screen opens the file picker.
@@ -267,7 +323,10 @@ export function Phone({
                 src={src + '#t=0.001'}
                 /* Phones are a bit taller than 9:16, so the apps fill the
                    screen. Other shapes keep black bars. */
-                className={ratio > 0.5 && ratio < 0.6 ? 'fills' : ''}
+                className={
+                  'absolute inset-0 size-full ' +
+                  (ratio > 0.5 && ratio < 0.6 ? 'object-cover' : 'object-contain')
+                }
                 playsInline
                 loop
                 muted={muted}
@@ -292,27 +351,38 @@ export function Phone({
               />
             )}
             {failed && (
-              <p className="unplayable" aria-live="polite">
+              <p className="unplayable absolute inset-x-[2em] top-[30%] text-center text-[max(1em,12px)] text-white" aria-live="polite">
                 This browser can’t play this video. You can still save and
                 publish it.
               </p>
             )}
             {src && !failed && !playing && ratio > 0 && (
-              <Play className="lucide paused" fill="currentColor" />
+              <Play className="pointer-events-none absolute top-[46%] left-1/2 size-[3.8em] -translate-1/2 stroke-[1.9] opacity-85" fill="currentColor" />
             )}
           </div>
-          {!src && <div className="prompt">{children}</div>}
+          {!src && (
+            // In the middle of the video, above the app's tab bar.
+            <div className="prompt absolute inset-x-[3.6em] top-[44%] z-1 grid -translate-y-1/2 justify-items-center gap-1.25 text-center text-sm max-md:top-1/2">
+              {children}
+            </div>
+          )}
           {status}
           <Overlay key={target.value} target={target} />
-          <div className="line">
-            <i style={{ width: length ? (100 * time) / length + '%' : 0 }} />
+          <div className="h-[0.2em] bg-[#ffffff40] max-md:in-[.vacant]:hidden">
+            <i
+              className={
+                'block h-full ' +
+                (target.p === 'youtube' ? 'bg-[#f03]' : 'bg-white')
+              }
+              style={{ width: length ? (100 * time) / length + '%' : 0 }} />
           </div>
           <Tabs p={target.p} />
         </div>
       </div>
       {src && !failed && (
-        <div className="playback">
+        <div className="flex w-full items-center gap-1.5">
           <button
+            className={control}
             type="button"
             aria-label={playing ? 'Pause video' : 'Play video'}
             onClick={play}
@@ -320,6 +390,7 @@ export function Phone({
             {playing ? <Pause /> : <Play />}
           </button>
           <input
+            className={slider}
             type="range"
             aria-label="Position in the video"
             aria-valuetext={clock(time) + ' of ' + clock(length)}
@@ -333,8 +404,9 @@ export function Phone({
               setTime(to)
             }}
           />
-          <small>{clock(time)}</small>
+          <small className="tabular-nums">{clock(time)}</small>
           <button
+            className={control}
             type="button"
             aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
             onClick={() => mute(!muted)}

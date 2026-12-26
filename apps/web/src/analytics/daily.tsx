@@ -11,7 +11,10 @@ import { Chart } from './chart'
 import { Segments } from '../shared/page'
 import { metrics, labelOf, unitOf, compact, amount, dayName } from './metrics'
 import { Panel } from './parts'
+import { cell, first, grid, line } from './table'
 
+// A number never breaks. The table scrolls instead, under its days.
+const head = cell + 'sticky top-0 bg-surface wrap-normal text-muted '
 export function Daily({
   account: a,
   data,
@@ -66,16 +69,18 @@ export function Daily({
       }
     >
       {empty && !table ? (
-        <p className="none">No daily numbers for this period yet.</p>
+        <p className="py-2.5">No daily numbers for this period yet.</p>
       ) : table ? (
         // Scrolls on its own, so it takes the focus to scroll by keyboard.
-        <div className="days" tabIndex={0} role="group" aria-label="Every day">
-          <table>
+        <div className="days max-h-85 overflow-auto" tabIndex={0} role="group" aria-label="Every day">
+          <table className={grid}>
             <thead>
               <tr>
-                <th scope="col">Day</th>
+                <th className={head + first + 'z-2'} scope="col">
+                  Day
+                </th>
                 {names.map((key) => (
-                  <th key={key} scope="col">
+                  <th key={key} className={head + 'z-1'} scope="col">
                     {labelOf(key, a)}
                   </th>
                 ))}
@@ -84,10 +89,10 @@ export function Daily({
             <tbody>
               {days
                 .map((day, i) => (
-                  <tr key={day}>
-                    <th scope="row">{dayName(day)}</th>
+                  <tr key={day} className={line}>
+                    <th className={cell + first + 'sticky bg-surface whitespace-nowrap'} scope="row">{dayName(day)}</th>
                     {names.map((key) => (
-                      <td key={key}>
+                      <td key={key} className={cell + 'whitespace-nowrap'}>
                         {amount(data.daily[key][i], metrics[key].kind, true)}
                       </td>
                     ))}
@@ -117,8 +122,8 @@ export function Daily({
       {!table &&
         !empty &&
         posts.some((p) => days.includes(dayOf(p.at))) && (
-          <small className="key">
-            <i /> A day you posted
+          <small className="flex items-center gap-1.75">
+            <i className="size-2.25 flex-none rounded-full border-2 border-muted" /> A day you posted
           </small>
         )}
     </Panel>

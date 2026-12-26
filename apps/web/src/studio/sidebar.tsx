@@ -67,27 +67,79 @@ export function useView() {
 const planning: View[] = ['calendar', 'scheduled', 'history']
 type Badge = { text: string; label: string; alert?: boolean }
 type Badges = Partial<Record<View, Badge | false | 0>>
+// Names appear beside the icons of a collapsed sidebar. Fixed, so the rail
+// can't cut them off.
+const name =
+  'in-[.narrow]:pointer-events-none in-[.narrow]:fixed in-[.narrow]:left-18 in-[.narrow]:z-5 in-[.narrow]:hidden in-[.narrow]:rounded-lg in-[.narrow]:bg-control in-[.narrow]:px-2.5 in-[.narrow]:py-1.25 in-[.narrow]:text-caption in-[.narrow]:font-[510] in-[.narrow]:whitespace-nowrap in-[.narrow]:text-ink in-[.narrow]:shadow-float in-[.narrow]:data-note:after:ml-2 in-[.narrow]:data-note:after:text-muted in-[.narrow]:data-note:after:content-[attr(data-note)] in-[.narrow]:group-focus-visible:block mouse:in-[.narrow]:group-hover:block'
+// A link in the sidebar, in its rail of icons, and in the tab bar of phones.
+// Five labels have to fit there, however large the text is set.
+const side = {
+  tab: 'relative min-h-10 justify-start gap-3 rounded-control px-3 text-md font-[510] text-muted last:mt-auto hover:bg-soft hover:text-ink in-[.narrow]:size-11 in-[.narrow]:flex-none in-[.narrow]:justify-center in-[.narrow]:rounded-card in-[.narrow]:p-0 in-[.narrow]:first:mt-auto aria-[current=page]:bg-transparent aria-[current=page]:text-ink max-md:m-0 max-md:min-h-12.5 max-md:flex-col max-md:justify-center max-md:gap-0.75 max-md:p-0 max-md:text-[min(0.6875rem,max(11px,3vw))] max-md:whitespace-nowrap max-md:hover:bg-transparent short:in-[.narrow]:h-10',
+  pill: 'group-aria-[current=page]:shadow-[var(--lift),inset_0_0_0_1px_var(--line)] max-md:hidden',
+  icon: 'size-5',
+  name,
+  badge:
+    'ml-auto max-md:absolute max-md:top-0.5 max-md:left-[calc(50%+9px)] max-md:m-0 max-md:text-[0.625rem]',
+  // A count would cover its icon, so it's with the name instead.
+  count: 'in-[.narrow]:hidden ',
+  alert:
+    'in-[.narrow]:absolute in-[.narrow]:top-1 in-[.narrow]:right-0.75 in-[.narrow]:min-w-4 in-[.narrow]:rounded-lg in-[.narrow]:px-1 in-[.narrow]:text-[10px] in-[.narrow]:leading-4 in-[.narrow]:shadow-[0_0_0_2px_var(--paper)] max-md:min-w-3.75 max-md:px-1 max-md:leading-[15px] ',
+}
+// The same links in the switcher that phones have under Calendar.
+const switcher: typeof side = {
+  tab: 'relative min-h-10 min-w-0 flex-[1_1_0] gap-1.25 rounded-lg text-caption font-[520] text-muted hover:text-ink aria-[current=page]:text-ink',
+  pill: 'group-aria-[current=page]:shadow-lift',
+  icon: 'hidden',
+  name: '',
+  badge: '',
+  count: '',
+  alert: '',
+}
 function Tab({
   to,
   current,
+  look,
   badge,
 }: {
   to: View
   current: boolean
+  look: typeof side
   badge?: Badge | false | 0
 }) {
   const Icon = icons[to]!
   return (
     <a
       href={'#' + to}
+      className={'group ' + look.tab}
       aria-current={current ? 'page' : undefined}
       aria-label={views[to] + (badge ? ', ' + badge.label : '')}
     >
-      <i className="pill" />
-      <Icon />
-      <span data-note={badge ? badge.label : undefined}>{views[to]}</span>
+      <i
+        className={
+          'pill pointer-events-none absolute inset-0 -z-1 rounded-[inherit] group-aria-[current=page]:bg-control ' +
+          look.pill
+        }
+      />
+      <Icon className={look.icon} />
+      <span
+        className={look.name}
+        data-note={badge ? badge.label : undefined}
+      >
+        {views[to]}
+      </span>
       {!!badge && (
-        <i className={badge.alert ? 'badge alert' : 'badge'}>{badge.text}</i>
+        <i
+          className={
+            'badge text-xs font-[510] tabular-nums not-italic ' +
+            (badge.alert
+              ? 'alert min-w-4.5 rounded-[9px] bg-alarm px-1.25 text-center leading-[18px] text-white ' +
+                look.alert
+              : 'text-muted ' + look.count) +
+            look.badge
+          }
+        >
+          {badge.text}
+        </i>
       )}
     </a>
   )
@@ -131,9 +183,15 @@ export function Planning({ view, badges }: { view: View; badges: Badges }) {
   const nav = useSlide(view, shown)
   if (!shown) return null
   return (
-    <nav ref={nav} className="planning" aria-label="Calendar and lists">
+    <nav ref={nav} className="planning isolate mx-4 mt-3 flex gap-0.5 rounded-control bg-soft p-0.5" aria-label="Calendar and lists">
       {planning.map((key) => (
-        <Tab key={key} to={key} current={view === key} badge={badges[key]} />
+        <Tab
+          key={key}
+          to={key}
+          look={switcher}
+          current={view === key}
+          badge={badges[key]}
+        />
       ))}
     </nav>
   )
@@ -172,6 +230,7 @@ export function Sidebar({
     <Tab
       key={key}
       to={key}
+      look={side}
       current={view === key}
       badge={badges[key]}
     />
@@ -180,30 +239,51 @@ export function Sidebar({
   const collapse = !phone && !tablet && (
     <button
       type="button"
-      className="menu collapse"
+      className="group menu size-9 in-[.narrow]:size-11 in-[.narrow]:flex-none in-[.narrow]:rounded-card short:in-[.narrow]:h-10"
       aria-label={label}
       title={rail ? undefined : label}
       onClick={toggle}
     >
-      {narrow ? <PanelLeftOpen /> : <PanelLeftClose />}
-      {rail && <span>{label}</span>}
+      {narrow ? (
+        <PanelLeftOpen className="size-5" />
+      ) : (
+        <PanelLeftClose className="size-5" />
+      )}
+      {rail && <span className={name}>{label}</span>}
     </button>
   )
   return (
-    <div className={rail ? 'sidebar narrow' : 'sidebar'}>
-      <div className="side-top">
-        <a className="brand" href="#create" aria-label="PostDrop">
+    // The icons share one column with the logo and the photo, and stay in it when
+    // the sidebar collapses. The screens come first, the rest is at the bottom.
+    // On phones it's a bar at the top, and its links are another at the bottom.
+    <div
+      className={
+        'sidebar flex flex-none flex-col overflow-y-auto pt-2 ' +
+        (rail
+          ? 'narrow w-17 items-center gap-1.5 pb-3.5 short:gap-0.5 short:pb-2'
+          : 'w-59 gap-1 px-3 pb-2.5 max-md:w-auto max-md:flex-row max-md:items-center max-md:overflow-visible max-md:pb-0 max-md:pl-2')
+      }
+    >
+      {/* As high as the header beside it. */}
+      <div className="side-top flex h-13 flex-none items-center justify-between pr-1 pl-2.75 in-[.narrow]:h-auto in-[.narrow]:flex-col in-[.narrow]:p-0 max-md:mr-auto max-md:h-auto max-md:pr-0 max-md:pl-1">
+        <a className="brand in-[.narrow]:h-13" href="#create" aria-label="PostDrop">
           <img width="36" height="36" src="/favicon.svg" alt="" />
-          <span>PostDrop</span>
+          <span className="in-[.narrow]:hidden">PostDrop</span>
         </a>
         {collapse}
       </div>
-      <nav ref={nav} aria-label="Studio">
+      <nav
+        ref={nav}
+        // Above the view, for the names that appear beside the icons.
+        className="relative z-5 flex flex-[1_0_auto] flex-col gap-1 pt-2 in-[.narrow]:gap-1.5 in-[.narrow]:p-0 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:z-4 max-md:grid max-md:grid-cols-5 max-md:gap-0 max-md:border-t max-md:border-line max-md:bg-paper max-md:px-1.5 max-md:pt-1 max-md:pb-[calc(4px+env(safe-area-inset-bottom))] short:in-[.narrow]:gap-0.5"
+        aria-label="Studio"
+      >
         {phone ? (
           <>
             {link('create')}
             <Tab
               to="calendar"
+              look={side}
               current={planning.includes(view)}
               badge={badges.history || badges.scheduled}
             />

@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react'
 import { PlatformIcon } from '../shared/brand'
 import { CoverField, coverOf, coverText, type Footage } from './cover'
-import { capitalize } from '../shared/page'
+import { capitalize, field } from '../shared/page'
 import { expired, type Account, type Platform } from '../accounts/accounts'
 import { CaptionCount, ReelOptions, ShortOptions } from './options'
 import {
@@ -43,7 +43,7 @@ function Fields({
   if (p === 'instagram')
     return (
       <>
-        <label>
+        <label className={field}>
           Caption
           <textarea
             dir="auto"
@@ -61,7 +61,7 @@ function Fields({
     )
   return (
     <>
-      <label>
+      <label className={field}>
         Title
         <input
           dir="auto"
@@ -71,7 +71,7 @@ function Fields({
           onChange={(e) => edit({ title: e.target.value })}
         />
       </label>
-      <label>
+      <label className={field}>
         Description
         <textarea
           dir="auto"
@@ -82,8 +82,8 @@ function Fields({
           onChange={(e) => edit({ description: e.target.value })}
         />
       </label>
-      <div className="choices">
-        <label>
+      <div className="grid min-w-0 grid-cols-2 gap-3.5 max-sm:grid-cols-1">
+        <label className={field}>
           Visibility
           <select
             value={value.privacy}
@@ -97,7 +97,7 @@ function Fields({
             ))}
           </select>
         </label>
-        <label>
+        <label className={field}>
           Made for kids?
           <select
             value={value.audience}
@@ -115,6 +115,10 @@ function Fields({
   )
 }
 
+const pickRow =
+  'flex min-h-10 flex-wrap items-center gap-x-2.5 gap-y-0.5 py-0.75 pr-1.25 pl-3 '
+const pickName =
+  'check min-h-8.5 min-w-0 flex-[1_1_150px] cursor-pointer text-ink'
 // One platform in the composer: whether to post there, to which accounts, and
 // with what text.
 export function ChannelCard({
@@ -183,9 +187,11 @@ export function ChannelCard({
   }
   return (
     <section className="card channel">
-      <label className="strip destination">
+      <label className="group strip cursor-pointer has-[input:not(:checked)]:text-muted">
         <input
           type="checkbox"
+          // Looks like a switch, at the end of the line.
+          className="order-1 ml-auto h-5 w-8.5 flex-none cursor-pointer appearance-none rounded-[10px] bg-[color-mix(in_srgb,var(--ink)_26%,transparent)] p-0.5 transition-[background-color] duration-160 before:block before:size-4 before:rounded-full before:bg-white before:shadow-[0_1px_2px_#0000004d] before:transition-transform before:duration-160 checked:bg-ink checked:before:translate-x-3.5 checked:before:bg-paper"
           checked={d[p]}
           onChange={(e) => edit({ [p]: e.target.checked })}
         />{' '}
@@ -196,16 +202,16 @@ export function ChannelCard({
         )}
       </label>
       {d[p] && (
-        <div className="body">
+        <div className="grid grid-cols-1 gap-3.5 p-4">
           <strong role="alert">{problem}</strong>
           {!problem && advice && <small>{advice}</small>}
           {listed && (
             <div
-              className="picks"
+              className="picks rounded-control border border-line"
               role="group"
               aria-label={platformName[p] + ' accounts'}
             >
-              <div>
+              <div className={pickRow + 'justify-between font-[520]'}>
                 <span>Post to</span>
                 {mine.length > 2 && (
                   <button
@@ -233,31 +239,31 @@ export function ChannelCard({
               {mine.map((a) => {
                 const c = picked.find((c) => c.id === a.id)
                 return (
-                  <div key={a.id} className="pick">
-                    <div>
+                  <div key={a.id} className="border-t border-line">
+                    <div className={pickRow}>
                       {only ? (
-                        <span className="check">
+                        <span className={pickName}>
                           <bdi>{a.label}</bdi>
                         </span>
                       ) : (
-                        <label className="check">
+                        <label className={pickName}>
                           <input
                             type="checkbox"
                             checked={!!c}
                             onChange={(e) => toggle(a.id, e.target.checked)}
                           />
-                          <span>
+                          <span className="min-w-0 wrap-anywhere">
                             <bdi>{a.label}</bdi>
                           </span>
                         </label>
                       )}
                       {expired(a) && (
-                        <small className="error">Reconnect needed</small>
+                        <small className="error last:pr-1.75">Reconnect needed</small>
                       )}
                       {c && (
                         <button
                           type="button"
-                          className="quiet"
+                          className="quiet ml-auto"
                           aria-label={
                             (c.custom ? 'Use shared text for ' : 'Customize ') +
                             a.label
@@ -279,7 +285,7 @@ export function ChannelCard({
                     </div>
                     {c?.custom && (
                       <div
-                        className="own"
+                        className="grid gap-3.5 pt-1 pr-3 pb-3.5 pl-8.75 max-md:pl-3"
                         role="group"
                         aria-label={'Text for ' + a.label}
                       >
@@ -297,9 +303,9 @@ export function ChannelCard({
                 )
               })}
               {lost.length > 0 && (
-                <div className="pick">
-                  <div>
-                    <small className="error">
+                <div className="border-t border-line">
+                  <div className={pickRow}>
+                    <small className="error last:pr-1.75">
                       {lost.length === 1
                         ? 'An account chosen for this draft is no longer connected.'
                         : lost.length +
@@ -307,7 +313,7 @@ export function ChannelCard({
                     </small>
                     <button
                       type="button"
-                      className="quiet"
+                      className="quiet ml-auto"
                       onClick={() =>
                         change(picked.filter((c) => !lost.includes(c)))
                       }

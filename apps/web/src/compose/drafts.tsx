@@ -20,11 +20,11 @@ export function DraftRow({
   const dialog = useRef<HTMLDialogElement>(null)
   const title = post.draft.title.trim() || post.name
   return (
-    <div className="draft">
-      <button className="row" disabled={busy} onClick={open}>
-        <FileVideo />
+    <div className="draft flex items-center pr-2.5 hover:bg-soft">
+      <button className="row min-h-12 min-w-0 flex-1 justify-start gap-2.5 py-2 pr-1.5 pl-4 text-left font-[520] max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-0.5 max-md:py-3" disabled={busy} onClick={open}>
+        <FileVideo className="text-muted max-md:hidden" />
         <span dir="auto">{title}</span>
-        <span className="targets">
+        <span className="flex flex-none gap-2">
           {platforms
             .filter((p) => post.draft[p])
             .map((p) => {
@@ -32,17 +32,17 @@ export function DraftRow({
                 (c) => c.provider === p,
               ).length
               return (
-                <span key={p}>
-                  <PlatformIcon name={p} />
+                <span key={p} className="flex items-center gap-0.75">
+                  <PlatformIcon name={p} className="size-4" />
                   {n > 1 && <small>{n}</small>}
                 </span>
               )
             })}
         </span>
-        <small>Edited {when(post.updated)}</small>
+        <small className="ml-auto flex-none font-[420] max-md:m-0 max-md:w-full max-md:flex-auto">Edited {when(post.updated)}</small>
       </button>
       <button
-        className="menu"
+        className="menu hover:enabled:text-danger max-md:size-10"
         aria-label={'Delete ' + title}
         disabled={busy}
         onClick={() => dialog.current?.showModal()}

@@ -6,9 +6,10 @@ import { Bars, type Bar } from './chart'
 import { calendar, when } from '../shared/page'
 import { Daily } from './daily'
 import { metrics, amount, date, share } from './metrics'
-import { Problem, Notice, Tile, Panel } from './parts'
+import { change, figure, Notice, Panel, Problem, Tile, tile } from './parts'
 import { PostList } from './posts'
 import { useStats } from './stats'
+import { bone, fading, tiles } from './table'
 import { BestTimes } from './times'
 
 export function Channel({
@@ -28,11 +29,11 @@ export function Channel({
   const { data, error, waiting, retry } = useStats<Overview>(a.id, days)
   const posts = useStats<Posts>(a.id, days, '/posts')
   const top = (
-    <div className="channel-head">
+    <div className="channel-head flex min-w-0 items-center gap-2.5">
       {back && (
         <button
           type="button"
-          className="menu"
+          className="menu -ml-2 flex-none"
           aria-label="Back to all accounts"
           autoFocus={focused}
           onClick={back}
@@ -41,7 +42,7 @@ export function Channel({
         </button>
       )}
       <PlatformIcon name={a.provider} />
-      <div>
+      <div className="grid min-w-0">
         <h2>
           <bdi>{a.label}</bdi>
         </h2>
@@ -58,18 +59,18 @@ export function Channel({
   )
   if (!data)
     return (
-      <div className="analytics">
+      <div className="grid grid-cols-1 gap-4">
         {top}
         {error ? (
           <div className="card">
             <Problem error={error} account={a} retry={retry} />
           </div>
         ) : (
-          <div className="tiles" role="img" aria-label="Loading statistics">
+          <div className={tiles} role="img" aria-label="Loading statistics">
             {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className="card tile bone" />
+              <div key={i} className={tile + bone + 'max-md:min-h-6'} />
             ))}
-            <div className="card bone tall" />
+            <div className={'card h-75 flex-[1_1_100%] ' + bone} />
           </div>
         )}
       </div>
@@ -93,7 +94,7 @@ export function Channel({
     !Object.values(data.daily).some((list) => list.some((v) => v)) &&
     !parts.some((key) => totals[key].now)
   return (
-    <div className={waiting ? 'analytics waiting' : 'analytics'}>
+    <div className={'grid grid-cols-1 gap-4 ' + (waiting ? fading : '')}>
       {top}
       {stuck ? (
         <Notice
@@ -107,14 +108,14 @@ export function Channel({
       ) : (
         data.sample && <Notice>Demo · These numbers are made up.</Notice>
       )}
-      <div className="tiles">
-        <div className="card tile">
+      <div className={tiles}>
+        <div className={tile}>
           <small>{ig ? 'Followers' : 'Subscribers'}</small>
-          <b title={amount(data.followers, undefined, true)}>
+          <b className={figure} title={amount(data.followers, undefined, true)}>
             {amount(data.followers)}
           </b>
           {totals.gained?.now != null && (
-            <small className="change">
+            <small className={'change ' + change}>
               {amount(totals.gained.now)} joined
               {totals.lost?.now != null && `, ${amount(totals.lost.now)} left`}
             </small>
@@ -125,7 +126,7 @@ export function Channel({
           <>
             <Tile account={a} metric="reach" total={totals.reach}>
               {totals.reach?.now == null && (
-                <small className="change">
+                <small className={'change ' + change}>
                   Instagram counts people for up to 30 days
                 </small>
               )}
@@ -137,7 +138,7 @@ export function Channel({
             />
             <Tile account={a} metric="rate" total={rate}>
               {rate.now === null && (
-                <small className="change">Needs reach to work it out</small>
+                <small className={'change ' + change}>Needs reach to work it out</small>
               )}
             </Tile>
           </>
@@ -150,12 +151,12 @@ export function Channel({
         )}
       </div>
       {quiet && (
-        <p className="card none">
+        <p className="card px-5 py-7 text-center">
           Nothing to show for this period yet. New numbers can take up to three
           days to arrive.
         </p>
       )}
-      <div className="panels" hidden={quiet}>
+      <div className="flex flex-wrap gap-4" hidden={quiet}>
         <Daily account={a} data={data} posts={posts.data?.posts ?? []} />
         <Panel title={ig ? 'Who you reached' : 'How people found you'}>
           <Breakdown
@@ -225,7 +226,7 @@ export function Channel({
         </Panel>
       </div>
       <PostList account={a} posts={posts} days={days} known={!!stuck} />
-      <small className="source">
+      <small>
         {ig
           ? 'Numbers from Instagram. PostDrop works out the engagement rate, comparisons and best times from them.'
           : 'Numbers from YouTube Analytics, which takes up to three days to count a day.'}{' '}
@@ -253,7 +254,7 @@ function Breakdown({
   return rows.some((r) => r.value > 0) ? (
     <Bars rows={rows} whole={whole} />
   ) : (
-    <p className="none">{none ?? 'No numbers for this period yet.'}</p>
+    <p className="py-2.5">{none ?? 'No numbers for this period yet.'}</p>
   )
 }
 const sources: Record<string, string> = {

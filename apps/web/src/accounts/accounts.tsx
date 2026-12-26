@@ -46,6 +46,9 @@ export async function reconnect(a: Account) {
   location.reload()
 }
 
+const row = 'bar min-h-15 gap-x-4 gap-y-2.5 px-4 py-2.5 '
+const about = 'grid min-w-0 flex-[1_1_240px] wrap-anywhere'
+
 const problems: Record<string, string> = {
   denied: 'The connection was canceled. No account was added.',
   expired: 'The connection took too long. Connect again.',
@@ -127,7 +130,7 @@ export function Connections({
   return (
     <div id="connections">
       {data.mode === 'demo' && (
-        <p className="note">
+        <p className="mb-3.5">
           Demo — no live publishing. These connect sample accounts, and nothing
           is posted.
         </p>
@@ -135,15 +138,15 @@ export function Connections({
       {platforms.map((p) => {
         const mine = data.accounts.filter((a) => a.provider === p)
         return (
-          <section key={p} className="card" aria-label={platformName[p]}>
-            <div className="strip">
+          <section key={p} className="card [.card+&]:mt-4" aria-label={platformName[p]}>
+            <div className="strip flex-wrap">
               <PlatformIcon name={p} />
-              <b>{platformName[p]}</b>
+              <b className="flex-none">{platformName[p]}</b>
               <small>
                 {mine.length ? mine.length + ' connected' : 'Not connected'}
               </small>
               <button
-                className="secondary"
+                className="secondary ml-auto"
                 disabled={busy}
                 aria-label={
                   mine.length
@@ -159,9 +162,9 @@ export function Connections({
               {data.pending
                 .filter((a) => a.provider === p)
                 .map((a) => (
-                  <div key={a.id} className="bar pending">
-                    <span>{question(a, data.accounts)}</span>
-                    <div>
+                  <div key={a.id} className={row + 'bg-tint'}>
+                    <span className={about}>{question(a, data.accounts)}</span>
+                    <div className="flex flex-wrap gap-1">
                       <button
                         className="primary"
                         disabled={busy}
@@ -183,8 +186,8 @@ export function Connections({
                   </div>
                 ))}
               {mine.map((a) => (
-                <div key={a.id} className="bar">
-                  <span>
+                <div key={a.id} className={row}>
+                  <span className={about}>
                     <b>
                       <bdi>{a.label}</bdi>
                     </b>
@@ -206,7 +209,7 @@ export function Connections({
                       </small>
                     )}
                   </span>
-                  <div>
+                  <div className="flex flex-wrap gap-1">
                     <button
                       className={expired(a) || ending(a) ? 'primary' : 'quiet'}
                       disabled={busy}
@@ -233,13 +236,15 @@ export function Connections({
           </section>
         )
       })}
-      <p className="note">
+      <p className="mb-3.5">
         By connecting an account, you agree to PostDrop’s <PolicyLinks />.
         PostDrop asks to post for you. Reading statistics is optional.
       </p>
-      <span role="alert">{error}</span>
+      <span className="mt-3 block empty:hidden" role="alert">
+        {error}
+      </span>
       {access && (
-        <p className="note" role="alert">
+        <p className="mt-3 mb-3.5 block" role="alert">
           The channel is disconnected, but Google hasn’t confirmed yet that
           PostDrop’s access has ended.{' '}
           {access === 'retrying'

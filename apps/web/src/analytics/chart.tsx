@@ -43,13 +43,17 @@ export function Spark({ values }: { values: (number | null)[] }) {
   ]
   return (
     <svg
-      className="spark"
+      className="h-7 w-full fill-none stroke-action stroke-[1.5] max-lg:hidden"
       viewBox="0 0 100 28"
       preserveAspectRatio="none"
       aria-hidden
     >
       {runs(values).map((run) => (
-        <path key={run[0][0]} d={line(run.map(at))} />
+        <path
+          key={run[0][0]}
+          className="[vector-effect:non-scaling-stroke]"
+          d={line(run.map(at))}
+        />
       ))}
     </svg>
   )
@@ -125,7 +129,7 @@ export function Chart({
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
       ref={box}
-      className="chart"
+      className="chart relative min-w-0 touch-pan-y rounded-md"
       style={{ height }}
       tabIndex={0}
       role="group"
@@ -138,11 +142,17 @@ export function Chart({
       onPointerLeave={(e) => e.pointerType === 'touch' || pick(undefined)}
     >
       {width > 0 && (
-        <svg width={width} height={height} aria-hidden>
+        <svg
+          // The width is set from the box, which must not grow with it.
+          className="absolute block [&_text]:fill-muted [&_text]:text-[11px] [&_text]:tabular-nums"
+          width={width}
+          height={height}
+          aria-hidden
+        >
           {steps.map((v) => (
             <g key={v}>
               <line
-                className={v ? 'grid' : 'grid base'}
+                className="stroke-line"
                 x1={left}
                 x2={width - pad.right}
                 y1={y(v)}
@@ -172,17 +182,17 @@ export function Chart({
               {run.length > 1 ? (
                 <>
                   <path
-                    className="wash"
+                    className="fill-[color-mix(in_srgb,var(--action)_10%,transparent)]"
                     d={
                       line(run.map(at)) +
                       `L${x(run.at(-1)![0])},${y(0)}L${x(run[0][0])},${y(0)}Z`
                     }
                   />
-                  <path className="series" d={line(run.map(at))} />
+                  <path className="fill-none stroke-action stroke-2 [stroke-linecap:round] [stroke-linejoin:round]" d={line(run.map(at))} />
                 </>
               ) : (
                 // Between two days without numbers, a line has no length.
-                <circle className="dot" cx={x(run[0][0])} cy={y(run[0][1])} r="3" />
+                <circle className="fill-action stroke-surface stroke-2" cx={x(run[0][0])} cy={y(run[0][1])} r="3" />
               )}
             </g>
           ))}
@@ -191,7 +201,7 @@ export function Chart({
               posted(day).length > 0 && (
                 <circle
                   key={day}
-                  className="posted"
+                  className="fill-surface stroke-muted stroke-2"
                   cx={x(n)}
                   cy={y(0)}
                   r="4"
@@ -201,21 +211,21 @@ export function Chart({
           {i !== undefined && (
             <>
               <line
-                className="cross"
+                className="stroke-muted"
                 x1={x(i)}
                 x2={x(i)}
                 y1={pad.top}
                 y2={y(0)}
               />
               {values[i] !== null && (
-                <circle className="dot" cx={x(i)} cy={y(values[i])} r="4.5" />
+                <circle className="fill-action stroke-surface stroke-2" cx={x(i)} cy={y(values[i])} r="4.5" />
               )}
             </>
           )}
         </svg>
       )}
       <div
-        className="tip"
+        className="tip pointer-events-none absolute top-0 z-1 grid w-max max-w-46 gap-px rounded-[9px] bg-control px-2.75 py-1.75 text-caption shadow-float"
         aria-live="polite"
         hidden={i === undefined}
         style={
@@ -236,7 +246,7 @@ export function Chart({
             {posted(days[i])
               .slice(0, 2)
               .map((m, n) => (
-                <span key={n} dir="auto">
+                <span key={n} className="truncate text-muted" dir="auto">
                   {m.title}
                 </span>
               ))}
@@ -258,13 +268,18 @@ export function Bars({ rows, whole }: { rows: Bar[]; whole?: boolean }) {
     ? rows.reduce((sum, r) => sum + r.value, 0)
     : Math.max(0, ...rows.map((r) => r.value))
   return (
-    <ul className="bars">
+    <ul className="grid gap-2.75">
       {rows.map((r) => (
-        <li key={r.key}>
+        <li
+          key={r.key}
+          className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.25"
+        >
           <span>{r.label}</span>
-          <b>{r.text}</b>
-          <i>
-            <i style={{ width: max ? `${(100 * r.value) / max}%` : 0 }} />
+          <b className="tabular-nums">{r.text}</b>
+          <i className="col-span-full h-1.5 rounded-[3px] bg-soft">
+            <i
+              className="block h-full min-w-0.5 rounded-r-[3px] bg-action"
+              style={{ width: max ? `${(100 * r.value) / max}%` : 0 }} />
           </i>
         </li>
       ))}

@@ -29,7 +29,9 @@ function strip(a: number, b: number, top: number, bottom: number) {
 export function Film() {
   const count = 15
   return (
-    <svg viewBox="0 0 1140 400" className="film" aria-hidden>
+    <svg viewBox="0 0 1140 400" 
+      className="film absolute top-1/2 left-[29%] h-auto w-[53%] -scale-y-100 [mask-image:linear-gradient(to_right,black_78%,transparent_100%)] compact:top-[5%] compact:-left-[22%] compact:w-[150%] compact:scale-none compact:opacity-45"
+      aria-hidden>
       <defs>
         {/* Separate the orange ink from the white stock in the camera print. */}
         <filter id="night-print" colorInterpolationFilters="sRGB">
@@ -71,7 +73,7 @@ export function Film() {
           />
         </filter>
       </defs>
-      <g className="frames">
+      <g className="stroke-action stroke-[1.4] dark:stroke-[#ff8359]">
         {Array.from({ length: count }, (_, i) => (
           <path
             key={i}

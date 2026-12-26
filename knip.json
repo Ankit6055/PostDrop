@@ -5,9 +5,9 @@
     "apps/www-redirect/index.mjs",
     "apps/*/test/*.mjs"
   ],
-  "project": ["apps/**/*.{ts,tsx,mjs}"],
+  "project": ["apps/**/*.{ts,tsx,mjs,css}"],
   "ignoreUnresolved": ["./worker-configuration.d.ts"],
   "ignoreBinaries": ["ffmpeg"],
-  "ignoreDependencies": ["axe-core"],
+  "ignoreDependencies": ["axe-core", "@ui-sdk/react"],
   "ignoreExportsUsedInFile": { "interface": true, "type": true }
 }

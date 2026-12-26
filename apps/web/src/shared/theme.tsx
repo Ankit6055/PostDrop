@@ -49,18 +49,25 @@ export const toggleTheme = () => setTheme(isDark() ? 'light' : 'dark')
 const useDark = () => useSyncExternalStore(subscribe, isDark)
 export const useTheme = () => useSyncExternalStore(subscribe, () => choice)
 
-export function ThemeButton() {
+export function ThemeButton({
+  className = 'text-muted hover:bg-soft',
+}: {
+  className?: string
+}) {
   const dark = useDark()
   const label = dark ? 'Switch to light mode' : 'Switch to dark mode'
   return (
     <button
       type="button"
-      className="theme-button"
+      className={
+        'theme-button size-10.5 flex-none rounded-full hover:rotate-15 hover:text-accent ' +
+        className
+      }
       onClick={toggleTheme}
       aria-label={label}
       title={label}
     >
-      {dark ? <Sun /> : <Moon />}
+      {dark ? <Sun className="size-5" /> : <Moon className="size-5" />}
     </button>
   )
 }
