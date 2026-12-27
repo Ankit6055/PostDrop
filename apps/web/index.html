@@ -19,6 +19,13 @@
       } catch {}
       document.documentElement.dataset.theme = theme
     </script>
+    <style>
+      /* The script above ran, so the app will draw the page. Without this, the
+         text for crawlers would flash first on every page. */
+      [data-theme] .crawlable {
+        display: none;
+      }
+    </style>
     <title>PostDrop • Schedule Instagram Reels and YouTube Shorts</title>
     <meta
       name="description"
@@ -140,7 +147,7 @@
   </head>
   <body>
     <main id="app">
-      <div class="landing">
+      <div class="crawlable">
         <header>
           <a href="/">PostDrop</a>
           <nav aria-label="Primary">
@@ -161,8 +168,8 @@
             track both from one dashboard.
           </p>
           <p>
-            Currently deployed as V1 in interactive demo mode with simulated
-            publishing while live Meta and YouTube approvals are pending.
+            PostDrop is currently an interactive demo. Publishing is simulated,
+            so nothing is posted to real accounts yet.
             PostDrop (postdrop.stream) is a video scheduler for creators and is
             not affiliated with Postdrop.io (HTML email tester), post-drop.app,
             PostDrop AI (dealer listings), or the Postfix postdrop command.

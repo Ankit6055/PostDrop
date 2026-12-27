@@ -23,7 +23,7 @@ PostDrop (`https://postdrop.stream`) is a short-form video scheduling web applic
 
 ## Current Availability
 
-- V1 is currently deployed in **demo mode** with sample accounts and simulated publishing while Meta App Review and YouTube API audit approvals are pending.
+- V1 is currently deployed in **demo mode** with sample accounts and simulated publishing. It does not post to real accounts yet.
 - No paid subscription plans are published yet.
 
 ## Links
@@ -31,4 +31,4 @@ PostDrop (`https://postdrop.stream`) is a short-form video scheduling web applic
 - [Home](https://postdrop.stream/): Product overview, workflow, features, and FAQ
 - [Privacy Policy](https://postdrop.stream/privacy): Data storage, YouTube API Services Limited Use compliance, Instagram data handling, retention, and deletion steps
 - [Terms of Service](https://postdrop.stream/terms): Usage rules and platform terms
-- [Source Repository](https://github.com/Ankit6055/PostDrop): Open source code and technical documentation
+- [Source Repository](https://github.com/Ankit6055/PostDrop): Public source code and technical documentation
