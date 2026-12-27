@@ -16,6 +16,8 @@ const offline = () => ({
 })
 
 const app = document.querySelector<HTMLElement>('#app')!
+// Only crawlers and browsers without JavaScript need the text in index.html.
+app.replaceChildren()
 
 const wordmark = `<a class="brand mb-7 text-[1.9rem]" href="/"><img src="/favicon.svg" alt="" width="36" height="36">PostDrop</a>`
 
@@ -83,8 +85,12 @@ function renderUnavailable() {
 
 async function route() {
   // Policies stay readable without a session or a working API.
-  if (['/privacy', '/terms'].includes(location.pathname))
+  if (['/privacy', '/terms'].includes(location.pathname)) {
+    // index.html names the home page, which would hide these from search.
+    document.querySelector<HTMLLinkElement>('link[rel=canonical]')!.href =
+      'https://postdrop.stream' + location.pathname
     return mountLegal(app, location.pathname)
+  }
   const { data, error } = await authClient
     .getSession()
     .catch(() => ({ data: null, error: true }))

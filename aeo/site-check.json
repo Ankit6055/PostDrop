@@ -1,0 +1,126 @@
+{
+  "domain": "postdrop.stream",
+  "homepage": {
+    "status": 200,
+    "final_url": "https://postdrop.stream/",
+    "raw_html_text_chars": 36,
+    "schema_types": [],
+    "canonical": null
+  },
+  "robots_txt": {
+    "status": 200,
+    "paths_checked": [
+      "/",
+      "/blog/",
+      "/docs/",
+      "/pricing"
+    ],
+    "blocked_paths": {}
+  },
+  "crawler_fetch": {
+    "OAI-SearchBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "ChatGPT-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "GPTBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "PerplexityBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Perplexity-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "ClaudeBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Claude-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "Googlebot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Bingbot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Meta-ExternalAgent": {
+      "status": 200,
+      "challenged": false
+    },
+    "Amazonbot": {
+      "status": 200,
+      "challenged": false
+    },
+    "DuckAssistBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "MistralAI-User": {
+      "status": 200,
+      "challenged": false
+    }
+  },
+  "crawler_fetch_caveat": "The CDN test sends each crawler's user agent from your own IP address. Cloudflare and other CDNs verify real bots by their IP addresses, so this can be wrong both ways: a CDN may block the fake bot while letting the real one in (common for Googlebot and Bingbot), or let the fake one in while blocking the real one. Confirm a block in the CDN's bot settings or server logs before fixing it.",
+  "llms_txt": {
+    "status": 200,
+    "present": false,
+    "lines": 0
+  },
+  "pricing_page": {
+    "url": "https://postdrop.stream/pricing",
+    "status": 200,
+    "raw_html_text_chars": 36,
+    "prices_in_raw_html": []
+  },
+  "sitemap": {
+    "sitemaps_found": [
+      "https://postdrop.stream/sitemap.xml"
+    ],
+    "fetch_errors": [],
+    "urls_counted": 0,
+    "urls_with_lastmod": 0,
+    "newest_lastmod": null,
+    "distinct_lastmod_dates": 0,
+    "note": ""
+  },
+  "subdomain_robots_txt": {},
+  "crawl": [
+    {
+      "url": "https://postdrop.stream/",
+      "status": 200,
+      "text_chars": 36,
+      "canonical": null,
+      "noindex": false
+    },
+    {
+      "url": "https://postdrop.stream/pricing",
+      "status": 200,
+      "text_chars": 36,
+      "canonical": null,
+      "noindex": false
+    }
+  ],
+  "problems": [
+    "Homepage raw HTML has only 36 characters of text. AI crawlers that don't run JavaScript see an almost empty page.",
+    "No JSON-LD schema on the homepage (Organization / SoftwareApplication).",
+    "No canonical tag on the homepage.",
+    "No prices found in the raw HTML of /pricing. If the page shows prices, they're in images or JavaScript, so AI can't quote them.",
+    "No sitemap found (checked robots.txt and /sitemap.xml).",
+    "https://postdrop.stream/ has no canonical tag.",
+    "https://postdrop.stream/ has only 36 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://postdrop.stream/pricing has no canonical tag.",
+    "https://postdrop.stream/pricing has only 36 characters of text in its raw HTML (needs JavaScript to show content)."
+  ],
+  "could_not_fetch": []
+}

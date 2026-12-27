@@ -1,0 +1,86 @@
+{
+  "brand": "PostDrop",
+  "aliases": ["postdrop.stream", "PostDrop Studio"],
+  "domain": "postdrop.stream",
+  "sells": "short-form video scheduling and publishing web app for Instagram Reels and YouTube Shorts",
+  "description": "PostDrop (postdrop.stream) is a focused short-form video scheduler for creators publishing to Instagram Reels and YouTube Shorts. Upload one MP4 or MOV, customize the Reel caption and Short title/description/options separately, attach an alternate smaller export for Instagram when needed, pick custom covers per platform, schedule each destination independently, and retry a failed destination without duplicating the post that succeeded.",
+  "buyers": "solo short-form video creators, YouTubers cross-posting Shorts to Instagram Reels, social media managers handling multiple creator channels, and small creator studios",
+  "market": "US",
+  "secondary_markets": ["IN", "UK"],
+  "devtool": false,
+  "status": "V1 deployed in demo mode (social publishing simulated until Meta App Review and YouTube API audit approvals complete)",
+  "audiences": [
+    {
+      "title": "Solo short-form creators",
+      "blurb": "creators filming vertical videos who publish to both Instagram Reels and YouTube Shorts and want one upload with platform-native captions, titles, and separate schedules"
+    },
+    {
+      "title": "YouTube Shorts & Reels cross-posters",
+      "blurb": "YouTubers who want high-quality originals on YouTube Shorts while keeping Instagram Reels under Meta's 300 MB / 25 Mbps limits"
+    },
+    {
+      "title": "Multi-channel creator managers & small studios",
+      "blurb": "managers scheduling across multiple Instagram accounts and YouTube channels who need per-account overrides, reliable retries, and a single calendar"
+    }
+  ],
+  "not_confused_with": [
+    {
+      "name": "Postdrop.io",
+      "domain": "postdrop.io",
+      "terms": ["html email", "email template", "email preview", "mailgun", "onesignal", "inlined html", "esp", "inbox renders"]
+    },
+    {
+      "name": "PostDrop (post-drop.app)",
+      "domain": "post-drop.app",
+      "terms": ["post-drop.app", "publish everywhere in 30 seconds", "zero copy-paste across platforms"]
+    },
+    {
+      "name": "PostDrop AI",
+      "domain": "postdrop.ai",
+      "terms": ["postdrop.ai", "facebook marketplace", "dealership", "dealers", "vin", "chrome extension", "inventory", "dms"]
+    },
+    {
+      "name": "Postfix postdrop(1)",
+      "domain": "postfix.org",
+      "terms": ["postfix", "maildrop", "linux command", "unix", "wietse venema", "sendmail", "mta", "postdrop(1)"]
+    }
+  ],
+  "competitors": {
+    "Buffer": {
+      "domain": "buffer.com",
+      "aliases": ["Buffer.com"]
+    },
+    "Metricool": {
+      "domain": "metricool.com",
+      "aliases": ["Metricool.com"]
+    },
+    "Publer": {
+      "domain": "publer.com",
+      "aliases": ["publer.io"]
+    },
+    "Later": {
+      "domain": "later.com",
+      "aliases": ["Later Social"]
+    },
+    "Repurpose.io": {
+      "domain": "repurpose.io",
+      "aliases": ["Repurpose"]
+    },
+    "OpusClip": {
+      "domain": "opus.pro",
+      "aliases": ["Opus Clip", "Opus Pro"]
+    },
+    "Hootsuite": {
+      "domain": "hootsuite.com",
+      "aliases": []
+    },
+    "ShortSync": {
+      "domain": "shortsync.app",
+      "aliases": []
+    },
+    "OneUp": {
+      "domain": "oneupapp.io",
+      "aliases": ["OneUpApp"]
+    }
+  }
+}

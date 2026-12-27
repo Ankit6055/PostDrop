@@ -19,14 +19,260 @@
       } catch {}
       document.documentElement.dataset.theme = theme
     </script>
-    <title>PostDrop • Schedule Reels and Shorts</title>
+    <style>
+      /* The script above ran, so the app will draw the page. Without this, the
+         text for crawlers would flash first on every page. */
+      [data-theme] .crawlable {
+        display: none;
+      }
+    </style>
+    <title>PostDrop • Schedule Instagram Reels and YouTube Shorts</title>
     <meta
       name="description"
-      content="Upload one video, tailor your Instagram Reel and YouTube Short, and schedule each destination separately."
+      content="PostDrop (postdrop.stream) lets creators upload one MP4 or MOV, tailor Instagram Reels and YouTube Shorts separately with alternate exports and custom covers, and schedule or retry each destination independently."
     />
+    <link rel="canonical" href="https://postdrop.stream/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PostDrop" />
+    <meta
+      property="og:title"
+      content="PostDrop • Schedule Instagram Reels and YouTube Shorts"
+    />
+    <meta
+      property="og:description"
+      content="Upload one video, tailor your Instagram Reel and YouTube Short separately, attach an alternate export for Instagram when needed, and schedule or retry each destination independently."
+    />
+    <meta property="og:url" content="https://postdrop.stream/" />
+    <meta name="twitter:card" content="summary" />
+    <meta
+      name="twitter:title"
+      content="PostDrop • Schedule Instagram Reels and YouTube Shorts"
+    />
+    <meta
+      name="twitter:description"
+      content="Upload one video, customize your Instagram Reel and YouTube Short separately, and schedule or retry each destination independently."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://postdrop.stream/#organization",
+            "name": "PostDrop",
+            "alternateName": "postdrop.stream",
+            "url": "https://postdrop.stream/",
+            "logo": "https://postdrop.stream/favicon.svg",
+            "sameAs": ["https://github.com/Ankit6055/PostDrop"],
+            "description": "PostDrop (postdrop.stream) builds a dedicated short-form video scheduling and publishing web app for Instagram Reels and YouTube Shorts. It is not affiliated with Postdrop.io (HTML email tester), post-drop.app, PostDrop AI (automotive listings), or the Postfix postdrop(1) command."
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://postdrop.stream/#website",
+            "name": "PostDrop",
+            "url": "https://postdrop.stream/",
+            "publisher": { "@id": "https://postdrop.stream/#organization" }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://postdrop.stream/#app",
+            "name": "PostDrop",
+            "url": "https://postdrop.stream/",
+            "applicationCategory": "MultimediaApplication",
+            "operatingSystem": "Web",
+            "publisher": { "@id": "https://postdrop.stream/#organization" },
+            "description": "Short-form video scheduler for Instagram Reels and YouTube Shorts. Upload an MP4 or MOV once, customize Reel captions and Short titles separately, attach an alternate export for Instagram, pick custom covers, schedule each destination independently, and retry a failed destination without duplicating the one that succeeded.",
+            "featureList": [
+              "Single MP4 or MOV upload for Instagram Reels and YouTube Shorts",
+              "Separate Instagram Reel captions, Trial Reels, collaborator invites, and AI labels",
+              "Separate YouTube Shorts titles, descriptions, tags, visibility, audience, and altered content labels",
+              "Alternate smaller video export for Instagram Reels (up to 300 MB, 25 Mbps H.264/HEVC) alongside the original for YouTube Shorts",
+              "Client-side video container, codec, bitrate, and audio validation",
+              "Custom cover frame or uploaded JPEG per platform and per account",
+              "Independent destination scheduling in local time zone with week, month, and agenda calendar",
+              "Checkpointed single-destination retry without duplicating the succeeded post",
+              "Multiple Instagram accounts and YouTube channels with per-account overrides and analytics",
+              "Zero third-party site trackers and no AI training on creator videos"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://postdrop.stream/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Will the demo post to my accounts?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. The demo uses sample accounts and simulated publishing. You can practice scheduling and retries without posting to a real audience."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I use just one platform?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Select Instagram Reels, YouTube Shorts, or both in the composer. You can save your draft before connecting an account."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which videos can I upload?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Choose MP4 or MOV. For Shorts, use a square or vertical video up to three minutes. PostDrop checks your export and flags issues separately for each destination."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I change a scheduled post?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes, while it’s still waiting. Open the draft, make your edits and choose Update schedule. Once publishing starts, cancellation is unavailable."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What happens if one post fails?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Review the failed destination in History and retry just that post. If the outcome is unclear, check the platform before trying again."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
-    <main id="app"></main>
+    <main id="app">
+      <div class="crawlable">
+        <header>
+          <a href="/">PostDrop</a>
+          <nav aria-label="Primary">
+            <a href="#how">How it works</a>
+            <a href="#features">Features</a>
+            <a href="#faq">FAQ</a>
+            <a href="/sign-in">Sign in</a>
+            <a href="/sign-up">Join PostDrop</a>
+          </nav>
+        </header>
+        <section>
+          <p>For short-form creators</p>
+          <h1>PostDrop — Schedule Instagram Reels and YouTube Shorts</h1>
+          <p>
+            Upload one video for Instagram Reels and YouTube Shorts. PostDrop
+            (postdrop.stream) is a focused short-form video scheduling studio
+            that lets you customize each post, choose when it goes out, and
+            track both from one dashboard.
+          </p>
+          <p>
+            PostDrop is currently an interactive demo. Publishing is simulated,
+            so nothing is posted to real accounts yet.
+            PostDrop (postdrop.stream) is a video scheduler for creators and is
+            not affiliated with Postdrop.io (HTML email tester), post-drop.app,
+            PostDrop AI (dealer listings), or the Postfix postdrop command.
+          </p>
+        </section>
+        <section id="how">
+          <h2>How scheduling works</h2>
+          <ol>
+            <li>
+              <h3>Upload your video once</h3>
+              <p>
+                Choose an MP4 or MOV and preview it in your browser. Save a
+                draft for Instagram Reels, YouTube Shorts, or both.
+              </p>
+            </li>
+            <li>
+              <h3>Make each post its own</h3>
+              <p>
+                Write a Reel caption with optional Trial Reels, collaborators,
+                and AI label. Give your Short a separate title, description,
+                tags, visibility, audience, and custom cover or thumbnail.
+              </p>
+            </li>
+            <li>
+              <h3>Choose two start times</h3>
+              <p>
+                Publish now or schedule each platform separately in your local
+                time zone. Follow every destination from one calendar and
+                dashboard.
+              </p>
+            </li>
+          </ol>
+        </section>
+        <section id="features">
+          <h2>Control each destination</h2>
+          <article>
+            <h3>Use a different export</h3>
+            <p>
+              Keep your high-quality original video for YouTube Shorts (up to 4
+              GB in live mode) and attach a separate Instagram-compliant export
+              (up to 300 MB, H.264 or HEVC, 4:2:0, progressive, 25 Mbps average
+              bitrate, AAC audio up to 48 kHz) inside the same draft.
+            </p>
+          </article>
+          <article>
+            <h3>Change your plans</h3>
+            <p>
+              See your local time zone across a week, month, or agenda calendar,
+              move a waiting post, or cancel it before publishing starts.
+              Connect multiple Instagram accounts and YouTube channels with
+              per-account overrides and platform-compliant analytics.
+            </p>
+          </article>
+          <article>
+            <h3>Retry only what failed</h3>
+            <p>
+              Check each destination independently in History and retry a failed
+              post without duplicating the one that succeeded. PostDrop uses no
+              third-party site trackers and never trains AI models on creator
+              videos.
+            </p>
+          </article>
+        </section>
+        <section id="faq">
+          <h2>Common questions</h2>
+          <dl>
+            <dt>Will the demo post to my accounts?</dt>
+            <dd>
+              No. The demo uses sample accounts and simulated publishing. You
+              can practice scheduling and retries without posting to a real
+              audience.
+            </dd>
+            <dt>Can I use just one platform?</dt>
+            <dd>
+              Yes. Select Instagram Reels, YouTube Shorts, or both in the
+              composer. You can save your draft before connecting an account.
+            </dd>
+            <dt>Which videos can I upload?</dt>
+            <dd>
+              Choose MP4 or MOV. For Shorts, use a square or vertical video up
+              to three minutes. PostDrop checks your export and flags issues
+              separately for each destination.
+            </dd>
+            <dt>Can I change a scheduled post?</dt>
+            <dd>
+              Yes, while it’s still waiting. Open the draft, make your edits and
+              choose Update schedule. Once publishing starts, cancellation is
+              unavailable.
+            </dd>
+            <dt>What happens if one post fails?</dt>
+            <dd>
+              Review the failed destination in History and retry just that post.
+              If the outcome is unclear, check the platform before trying again.
+            </dd>
+          </dl>
+        </section>
+        <footer>
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+          <a href="/llms.txt">LLMs.txt</a>
+        </footer>
+      </div>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
