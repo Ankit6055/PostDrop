@@ -27,8 +27,8 @@
   // BETTER_AUTH_SECRET is a secret: `npx wrangler secret put BETTER_AUTH_SECRET`.
   "vars": {
     "MODE": "demo",
-    "BETTER_AUTH_URL": "https://postdrop-web.ankit-kumarrrrr6055.workers.dev",
-    "TRUSTED_ORIGINS": "https://postdrop-web.ankit-kumarrrrr6055.workers.dev"
+    "BETTER_AUTH_URL": "https://postdrop.stream",
+    "TRUSTED_ORIGINS": "https://postdrop.stream"
   },
   "observability": {
     "enabled": true
