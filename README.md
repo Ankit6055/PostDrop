@@ -15,7 +15,7 @@ Source files are grouped by feature. The web app has `accounts`, `analytics`, `c
 its smaller pages), with what they have in common in `shared`. The API has `accounts`,
 `insights`, `media` and `publishing`, next to `db` and `lib`.
 
-[Open the Cloudflare demo](https://postdrop-web.ankit-kumarrrrr6055.workers.dev)
+[Open the Cloudflare demo](https://postdrop.stream)
 
 The hosted demo uses real sessions, D1, private R2 and Cloudflare Workflows.
 Instagram and YouTube use sample accounts and simulated responses. With
