@@ -16,6 +16,8 @@ const offline = () => ({
 })
 
 const app = document.querySelector<HTMLElement>('#app')!
+// Remove static non-JS landing markup before routing decides between Landing and Studio.
+app.replaceChildren()
 
 const wordmark = `<a class="brand mb-7 text-[1.9rem]" href="/"><img src="/favicon.svg" alt="" width="36" height="36">PostDrop</a>`
 

@@ -1,0 +1,34 @@
+# PostDrop (postdrop.stream)
+
+> PostDrop (`https://postdrop.stream`) is a focused short-form video scheduling and publishing web app for creators who publish to Instagram Reels and YouTube Shorts. Upload one MP4 or MOV, customize the Reel caption and Short title/description separately, attach an alternate smaller export for Instagram when needed, pick custom covers per platform, schedule each destination independently, and retry a failed destination without duplicating the post that succeeded.
+
+## Disambiguation
+
+PostDrop (`https://postdrop.stream`) is a short-form video scheduling web application for Instagram Reels and YouTube Shorts. It is **not** affiliated with:
+- **Postdrop.io** (`postdrop.io`), an HTML email template preview and testing tool.
+- **PostDrop** (`post-drop.app`), a separate multi-network social media tool.
+- **PostDrop AI** (`postdrop.ai`), a Facebook Marketplace vehicle listing extension for auto dealerships.
+- **`postdrop(1)`**, the Unix/Postfix mail-posting command-line utility.
+
+## Core Capabilities
+
+- **One upload, two tailored destinations:** Upload an MP4 or MOV once and save it as a draft for Instagram Reels, YouTube Shorts, or both.
+- **Separate platform metadata:** Write an Instagram Reel caption (with optional Trial Reel mode, hide-from-feed toggle, up to 3 collaborators, and AI label) and a distinct YouTube Short title, description, tags, visibility, audience setting, and altered/synthetic content label.
+- **Alternate export per destination:** Keep a larger high-quality original for YouTube Shorts (up to 4 GB in live mode; 64 MB per file in the hosted demo) while attaching a smaller Instagram-compliant export (up to 300 MB, H.264 or HEVC, 4:2:0, progressive, ≤25 Mbps average bitrate, AAC mono/stereo ≤48 kHz) inside the same draft.
+- **Client-side media inspection:** Validates file size, container, and video/audio track metadata before publishing and flags destination-specific issues separately.
+- **Custom covers and thumbnails:** Pick a frame from the video or upload a JPG, PNG, or WebP per platform (and per account when customized).
+- **Independent scheduling and safe retries:** Schedule each destination for a different time in your local time zone, move or cancel waiting posts before publishing starts, and retry a failed destination from History without duplicating the destination that succeeded.
+- **Multiple accounts, calendar, and analytics:** Connect multiple Instagram accounts and YouTube channels with per-account text and option overrides, manage waiting posts in a week/month/agenda calendar, and view platform-compliant per-account statistics.
+- **Privacy:** Zero third-party site trackers, no ad tracking, encrypted OAuth tokens, private video storage, and creator media is never used to train AI models.
+
+## Current Availability
+
+- V1 is currently deployed in **demo mode** with sample accounts and simulated publishing while Meta App Review and YouTube API audit approvals are pending.
+- No paid subscription plans are published yet.
+
+## Links
+
+- [Home](https://postdrop.stream/): Product overview, workflow, features, and FAQ
+- [Privacy Policy](https://postdrop.stream/privacy): Data storage, YouTube API Services Limited Use compliance, Instagram data handling, retention, and deletion steps
+- [Terms of Service](https://postdrop.stream/terms): Usage rules and platform terms
+- [Source Repository](https://github.com/Ankit6055/PostDrop): Open source code and technical documentation
