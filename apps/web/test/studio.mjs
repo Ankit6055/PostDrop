@@ -249,7 +249,17 @@ const checkProfile = async () => {
   await shot('photo')
   assert.equal(await menu.getByText(/@example.org/).count(), 0)
   await click('Hide email')
+  // Nothing is removed until it's confirmed.
   await click('Remove photo')
+  const removal = p.getByRole('dialog', { name: 'Remove photo' })
+  await removal.waitFor()
+  await shot('remove-photo')
+  await click('Keep photo')
+  await removal.waitFor({ state: 'hidden' })
+  assert.equal(await photo.count(), 1)
+  await profile().click()
+  await click('Remove photo')
+  await removal.getByRole('button', { name: 'Remove photo' }).click()
   await photo.waitFor({ state: 'detached' })
   await p.reload()
   await profile().waitFor()
@@ -299,8 +309,8 @@ const checkGutters = async () => {
 }
 // A still from the video or an image of one's own, for each platform.
 const checkCovers = async () => {
-  const cover = p.getByRole('group', { name: 'Cover', exact: true })
-  const thumbnail = p.getByRole('group', { name: 'Thumbnail', exact: true })
+  const cover = p.getByRole('group', { name: 'Instagram cover', exact: true })
+  const thumbnail = p.getByRole('group', { name: 'YouTube thumbnail', exact: true })
   const frames = p.locator('dialog.frame-picker')
   const use = frames.getByRole('button', { name: 'Use this frame' })
   const drawn = (field) =>
@@ -308,6 +318,71 @@ const checkCovers = async () => {
   const shot = (name) =>
     process.env.SCREENSHOT_COVER &&
     p.screenshot({ path: process.env.SCREENSHOT_COVER + name + '.png' })
+  // One image is enough for both platforms, and is only uploaded once.
+  const one = p.getByRole('group', { name: 'Image for both platforms' })
+  const same = p.getByRole('checkbox', { name: 'Same for both platforms' })
+  const instagram = p.getByRole('checkbox', { name: 'Instagram Reel' })
+  const youtube = p.getByRole('checkbox', { name: 'YouTube Short' })
+  const src = (field) => field.locator('img').getAttribute('src')
+  let uploads = 0
+  const count = (r) => {
+    if (r.url().endsWith('/api/images')) uploads++
+  }
+  p.on('request', count)
+  const add = async (field, color) => {
+    const saved = p.waitForResponse('**/api/images')
+    await field.locator('input[type=file]').setInputFiles({
+      name: color + '.png',
+      mimeType: 'image/png',
+      buffer: execFileSync('ffmpeg', [
+        ...['-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=${color}:s=900x1600`],
+        ...['-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe', 'pipe:1'],
+      ]),
+    })
+    const { id } = await (await saved).json()
+    await field.locator(`img[src$="${id}"]`).waitFor()
+    return '/api/media/' + id
+  }
+  assert.ok(await same.isChecked())
+  await one.getByText('Instagram shows the first frame, and YouTube picks one.').waitFor()
+  const red = await add(one, 'red')
+  assert.equal(uploads, 1)
+  await shot('same')
+  await same.uncheck()
+  assert.deepEqual([await src(cover), await src(thumbnail)], [red, red])
+  // Changing one leaves the other alone, also when both end up the same.
+  const blue = await add(thumbnail, 'blue')
+  assert.deepEqual([await src(cover), await src(thumbnail)], [red, blue])
+  await shot('separate')
+  await thumbnail.getByRole('button', { name: 'Use Instagram cover' }).click()
+  assert.deepEqual([await src(cover), await src(thumbnail)], [red, red])
+  const green = await add(thumbnail, 'green')
+  // Sharing one by mistake can be undone, until another one is chosen.
+  await same.check()
+  assert.equal(await src(one), red)
+  await same.uncheck()
+  assert.deepEqual([await src(cover), await src(thumbnail)], [red, green])
+  await same.check()
+  const gray = await add(one, 'gray')
+  await same.uncheck()
+  assert.deepEqual([await src(cover), await src(thumbnail)], [gray, gray])
+  await same.check()
+  // A platform that's off still gets the image chosen before it's turned on.
+  await youtube.uncheck()
+  assert.equal(await same.count(), 0)
+  const pink = await add(cover, 'pink')
+  await youtube.check()
+  assert.equal(await src(one), pink)
+  await instagram.uncheck()
+  assert.equal(await src(thumbnail), pink)
+  await youtube.uncheck()
+  assert.equal(await p.locator('.covers').count(), 0)
+  await instagram.check()
+  await youtube.check()
+  await one.getByRole('button', { name: 'Remove cover image' }).click()
+  await one.getByText('Instagram shows the first frame, and YouTube picks one.').waitFor()
+  p.off('request', count)
+  await same.uncheck()
   await cover.getByText('Instagram shows the first frame.').waitFor()
   await cover.getByRole('button', { name: 'Choose frame' }).click()
   await use.waitFor()
@@ -418,13 +493,13 @@ const checkCovers = async () => {
   await p.waitForFunction(
     () => document.querySelectorAll('.cover-field img')[1]?.naturalWidth === 1920,
   )
-  const src = await thumbnail.locator('img').getAttribute('src')
+  const stored = await src(thumbnail)
   const { type, size } = await p.evaluate(
     async (src) => {
       const { type, size } = await (await fetch(src)).blob()
       return { type, size }
     },
-    src,
+    stored,
   )
   assert.equal(type, 'image/jpeg')
   assert.ok(size > 5e5 && size <= 2 * 1024 ** 2, 'Stored ' + size)
@@ -793,7 +868,7 @@ try {
   await p.getByText('Your unsaved changes are back.').waitFor()
   assert.equal(await p.getByLabel('Title').inputValue(), 'Unsaved title')
   await p
-    .getByRole('group', { name: 'Cover', exact: true })
+    .getByRole('group', { name: 'Instagram cover', exact: true })
     .getByRole('img', { name: /^Frame at 0:00/ })
     .evaluate((img) => img.decode())
   // A saved video can be large, so it waits for a tap.

@@ -104,12 +104,17 @@ export const settle = (d: Draft, accounts?: Account[]): Draft =>
         ),
       }
     : d
+const connected = (d: Draft, p: Platform, accounts: Account[]) =>
+  channelsFor(d, p, accounts).filter((c) => accounts.some((a) => a.id === c.id))
+// Whether every account of a platform has its own text, so none uses the shared.
+export function allOwn(d: Draft, p: Platform, accounts: Account[]) {
+  const live = connected(d, p, accounts)
+  return live.length > 0 && live.every((c) => c.custom)
+}
 // The text in a platform's card. When all its accounts have their own, the
 // shared one isn't shown, so what it still holds shouldn't turn up elsewhere.
 export function shownText(d: Draft, p: Platform, accounts: Account[]) {
-  const live = channelsFor(d, p, accounts).filter((c) =>
-    accounts.some((a) => a.id === c.id),
-  )
+  const live = connected(d, p, accounts)
   return (live.every((c) => c.custom) && live[0]?.custom) || d
 }
 // Drops frames of videos the draft no longer uses. Uploaded images stay.
