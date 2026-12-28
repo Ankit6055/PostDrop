@@ -265,6 +265,29 @@ async function back() {
   if (focused !== name) problems.push(`The focus went to ${focused}`)
   await p.close()
 }
+// A long file name takes one line until it's clicked, wherever it's listed.
+async function names() {
+  const p = await b.newPage({ viewport: { width: 375, height: 700 } })
+  await p.route('**/api/media/**', (route) => route.fulfill({ status: 404 }))
+  for (const view of ['drafts', 'history']) {
+    await p.goto('about:blank')
+    await p.goto('http://localhost:5199/?data=worst#' + view)
+    if (view === 'drafts') await p.locator('.row').first().click()
+    const name = p.locator('.file-name:visible').first()
+    await name.waitFor()
+    const short = await name.innerText()
+    const height = async () => (await name.boundingBox()).height
+    const line = await height()
+    if (line > 30) problems.push(`A file name wraps in ${view}`)
+    await name.click()
+    if (!(await name.innerText()).endsWith('_export-for-instagram.mov') || (await height()) <= line)
+      problems.push(`A file name can’t be read in ${view}`)
+    await name.press('Enter')
+    if ((await name.innerText()) !== short)
+      problems.push(`A file name stays open in ${view}`)
+  }
+  await p.close()
+}
 async function outside(path) {
   const p = await b.newPage()
   await p.route('http://localhost:5199/api/**', (route) =>
@@ -295,6 +318,7 @@ try {
   await first.close()
   await Promise.all([
     back(),
+    names(),
     outside('/'),
     outside('/sign-in'),
     outside('/privacy'),

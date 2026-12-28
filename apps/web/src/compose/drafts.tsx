@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { FileVideo, Trash2 } from 'lucide-react'
 import { PlatformIcon } from '../shared/brand'
 import { platforms, type Post } from './draft'
+import { brief } from '../shared/brief'
 import { when } from '../shared/page'
 
 export function DraftRow({
@@ -23,7 +24,7 @@ export function DraftRow({
     <div className="draft flex items-center pr-2.5 hover:bg-soft">
       <button className="row min-h-12 min-w-0 flex-1 justify-start gap-2.5 py-2 pr-1.5 pl-4 text-left font-[520] max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-0.5 max-md:py-3" disabled={busy} onClick={open}>
         <FileVideo className="text-muted max-md:hidden" />
-        <span dir="auto">{title}</span>
+        <span dir="auto" title={title}>{brief(title)}</span>
         <span className="flex flex-none gap-2">
           {platforms
             .filter((p) => post.draft[p])
