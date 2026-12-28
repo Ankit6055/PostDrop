@@ -4,8 +4,9 @@ import { useState } from 'react'
 import type { Account } from '../accounts/accounts'
 import { api } from '../shared/api'
 import { Stuck } from '../studio/dashboard'
-import { count, local, status, zone } from '../publishing/delivery'
+import { count, local, status } from '../publishing/delivery'
 import type { Post } from '../compose/draft'
+import { MomentField } from '../shared/moment'
 import { when } from '../shared/page'
 import type { Slot } from '../shared/dates'
 import { isAhead } from './time'
@@ -117,28 +118,6 @@ export function Details({
   )
 }
 
-function TimeField({
-  label,
-  value,
-  set,
-}: {
-  label: string
-  value: string
-  set: (value: string) => void
-}) {
-  return (
-    <label>
-      {label} · {zone}
-      <input
-        type="datetime-local"
-        value={value}
-        onChange={(e) => set(e.target.value)}
-      />
-      {!isAhead(value) && <small>Choose a future time.</small>}
-    </label>
-  )
-}
-
 // Its padding is room for the focus ring.
 export const dayList =
   'day-list mt-3 grid max-h-[45svh] grid-cols-1 gap-1.5 overflow-y-auto p-0.75'
@@ -167,7 +146,12 @@ export function Fill({
   return (
     <>
       <h2>Plan a post</h2>
-      <TimeField label="Goes out" value={value} set={set} />
+      <MomentField
+        label="Goes out"
+        value={value}
+        set={set}
+        late={!isAhead(value)}
+      />
       {posts.length > 0 && (
         <>
           <h3>Use a draft</h3>
@@ -270,7 +254,12 @@ export function Change({
           : 'The draft stays, so you can schedule it again.'}
       </p>
       {to && (
-        <TimeField label="Publishing starts" value={value} set={set} />
+        <MomentField
+          label="Publishing starts"
+          value={value}
+          set={set}
+          late={!isAhead(value)}
+        />
       )}
       <div className="bar">
         <button type="button" className="secondary" onClick={close}>

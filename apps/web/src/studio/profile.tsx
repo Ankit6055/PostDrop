@@ -305,14 +305,12 @@ export function Profile({
               <button
                 key={name}
                 type="button"
-                className={
-                  item +
-                  ' before:size-1.5 before:rounded-full aria-pressed:before:bg-current'
-                }
+                className={item}
                 aria-pressed={theme === name}
                 onClick={() => setTheme(name)}
               >
                 {name[0].toUpperCase() + name.slice(1)}
+                <Check className="ml-auto text-ink opacity-0 in-aria-pressed:opacity-100" />
               </button>
             ))}
           </div>

@@ -8,6 +8,6 @@
   "project": ["apps/**/*.{ts,tsx,mjs,css}"],
   "ignoreUnresolved": ["./worker-configuration.d.ts"],
   "ignoreBinaries": ["ffmpeg"],
-  "ignoreDependencies": ["axe-core", "@ui-sdk/react"],
+  "ignoreDependencies": ["axe-core"],
   "ignoreExportsUsedInFile": { "interface": true, "type": true }
 }

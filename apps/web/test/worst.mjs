@@ -24,7 +24,7 @@ const views = [
 ]
 // With data, these are screens of their own.
 const dialogs = ['plan', 'post', 'day', 'confirm', 'reconnect', 'disconnect']
-const more = ['channel', 'table', ...dialogs]
+const more = ['channel', 'table', 'choice', 'moment', ...dialogs]
 // Only the worst data has a connection to confirm.
 const most = [...more, 'connect']
 // Where to begin for the ones that have no address.
@@ -32,11 +32,13 @@ const on = {
   create: 'drafts',
   month: 'calendar',
   plan: 'calendar',
+  moment: 'calendar',
   post: 'calendar',
   day: 'calendar',
   statistics: 'analytics',
   channel: 'analytics',
   table: 'analytics',
+  choice: 'analytics',
   confirm: 'drafts',
   connect: 'connections',
   reconnect: 'connections',
@@ -68,7 +70,7 @@ async function sweep(views, state, large = false) {
     await p.locator('.studio').waitFor()
     if (view === 'month' || view === 'day') await press('Month')
     if (view === 'day') await press(/\d posts?$/)
-    if (view === 'plan') {
+    if (view === 'plan' || view === 'moment') {
       await press('Next week')
       await press(/^Add a post on /)
     }
@@ -83,17 +85,13 @@ async function sweep(views, state, large = false) {
     // Numbers arrive a moment after the page does.
     if (view === 'analytics' && !['empty', 'one'].includes(state))
       await p.locator('.channel-row dl').first().waitFor()
-    if (on[view] === 'analytics' && state !== 'empty') {
+    if (on[view] === 'analytics' && view !== 'choice' && state !== 'empty') {
       const group = view === 'statistics' ? 'Instagram' : 'YouTube'
-      if (state !== 'one')
-        await p
-          .getByLabel('Account', { exact: true })
-          .selectOption(
-            await p
-              .locator(`optgroup[label="${group}"] option`)
-              .first()
-              .getAttribute('value'),
-          )
+      if (state !== 'one') {
+        await p.getByLabel('Account', { exact: true }).click()
+        const names = p.getByRole('group', { name: group })
+        await names.getByRole('option').first().click()
+      }
       await p.locator('.about').first().waitFor()
       if (view === 'table') await press('Table')
       else {
@@ -113,6 +111,14 @@ async function sweep(views, state, large = false) {
         await p.getByText('This image can’t be shown.').first().waitFor()
         await p.getByText(/may look blurry/).first().waitFor()
       }
+    }
+    if (view === 'moment') {
+      await press('Choose date and time')
+      await p.getByRole('listbox', { name: 'Time' }).waitFor()
+    }
+    if (view === 'choice') {
+      await p.getByLabel('Account', { exact: true }).click()
+      await p.getByRole('listbox').waitFor()
     }
     if (view === 'confirm') await press('Simulate now')
     if ((on[view] ?? view) === 'connections' && state === 'worst') {
@@ -165,9 +171,9 @@ async function sweep(views, state, large = false) {
             if (inner.right > box.right + 1 || inner.left < box.left - 1)
               found.add('cut off: ' + name)
           }
-          // Nothing sticks out of its own card or dialog either, unless it is
-          // in something that scrolls.
-          const card = el.closest('.card, .panel, dialog')
+          // Nothing sticks out of its own card, dialog or popover either, unless
+          // it is in something that scrolls. A popover floats above the rest.
+          const card = el.closest('.card, .panel, dialog, [popover]')
           let up = el.parentElement
           while (card && card !== up && card.contains(up)) {
             if (getComputedStyle(up).overflowX !== 'visible') break

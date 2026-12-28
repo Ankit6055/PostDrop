@@ -19,6 +19,7 @@ import {
 import { ChannelCard } from '../compose/channel'
 import { CoverCard } from '../compose/cover'
 import { Phone, targetFor, targetsFor, type Look } from '../compose/phone'
+import { Choice } from '../shared/choice'
 import { PlatformIcon } from '../shared/brand'
 import {
   currentFrames,
@@ -603,26 +604,21 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                   selectFile(e.dataTransfer.files[0])
                 }}
               >
-                <div className="relative w-full">
-                  <PlatformIcon
-                    name={target.p}
-                    className="pointer-events-none absolute top-1/2 left-2.5 size-4.5 -translate-y-1/2"
-                  />
-                  <select
-                    className="pl-9.25 font-[520] text-ellipsis"
-                    aria-label="Preview as"
-                    value={target.value}
-                    onChange={(e) =>
-                      setLook(targets.find((t) => t.value === e.target.value)!)
-                    }
-                  >
-                    {targets.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <Choice
+                  label="Preview as"
+                  groups={[
+                    {
+                      options: targets.map((t) => ({
+                        ...t,
+                        icon: <PlatformIcon name={t.p} />,
+                      })),
+                    },
+                  ]}
+                  value={target.value}
+                  choose={(value) =>
+                    setLook(targets.find((t) => t.value === value)!)
+                  }
+                />
                 <Phone
                   key={source}
                   target={target}

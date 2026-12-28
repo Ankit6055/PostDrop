@@ -14,6 +14,7 @@ import { api } from '../shared/api'
 import { CoverNote } from '../compose/cover'
 import { go } from '../studio/sidebar'
 import { capitalize, when } from '../shared/page'
+import { MomentField } from '../shared/moment'
 import { soon } from '../shared/dates'
 import { chosenOptions } from '../compose/options'
 import { crowded, tagLength } from '../../../api/src/publishing/text'
@@ -554,15 +555,12 @@ export function Publishing({
           </div>
         )}
         {action === 'schedule' && (
-          <label>
-            Publishing starts · {zone}
-            <input
-              type="datetime-local"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-            />
-            {time && late && <small>Choose a future time.</small>}
-          </label>
+          <MomentField
+            label="Publishing starts"
+            value={time}
+            set={setTime}
+            late={!!time && late}
+          />
         )}
         <div className="review-list">
           {review.rows.map((r) => (

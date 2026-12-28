@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUpRight, Film } from 'lucide-react'
 import { useState } from 'react'
 import type { Post, Posts } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'
+import { Choice } from '../shared/choice'
 import { median } from '../shared/dates'
 import { useNarrow, when } from '../shared/page'
 import { metrics, labelOf, decimal, amount, share } from './metrics'
@@ -113,18 +114,21 @@ export function PostList({
       tools={
         rows.length > 1 &&
         cards && (
-          <select
+          <Choice
             className="w-auto max-w-full"
-            aria-label="Sort by"
+            label="Sort by"
+            align="end"
+            groups={[
+              {
+                options: Object.entries(names).map(([value, label]) => ({
+                  value,
+                  label,
+                })),
+              },
+            ]}
             value={sort}
-            onChange={(e) => setSort(e.target.value)}
-          >
-            {Object.entries(names).map(([key, name]) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
-          </select>
+            choose={setSort}
+          />
         )
       }
     >

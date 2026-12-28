@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from 'react'
+import { Choice } from '../shared/choice'
 import { PlatformIcon } from '../shared/brand'
 import {
   CoverField,
@@ -91,31 +92,36 @@ function Fields({
         />
       </label>
       <div className="grid min-w-0 grid-cols-2 gap-3.5 max-sm:grid-cols-1">
-        <label className={field}>
-          Visibility
-          <select
-            value={value.privacy}
-            onChange={(e) => edit({ privacy: e.target.value })}
-          >
-            <option value="">Choose visibility</option>
-            {['private', 'unlisted', 'public'].map((v) => (
-              <option key={v} value={v}>
-                {capitalize(v)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={field}>
-          Made for kids?
-          <select
-            value={value.audience}
-            onChange={(e) => edit({ audience: e.target.value })}
-          >
-            <option value="">Choose audience</option>
-            <option value="kids">Yes</option>
-            <option value="general">No</option>
-          </select>
-        </label>
+        <Choice
+          titled
+          label="Visibility"
+          placeholder="Choose visibility"
+          groups={[
+            {
+              options: ['private', 'unlisted', 'public'].map((v) => ({
+                value: v,
+                label: capitalize(v),
+              })),
+            },
+          ]}
+          value={value.privacy}
+          choose={(privacy) => edit({ privacy })}
+        />
+        <Choice
+          titled
+          label="Made for kids?"
+          placeholder="Choose audience"
+          groups={[
+            {
+              options: [
+                { value: 'kids', label: 'Yes' },
+                { value: 'general', label: 'No' },
+              ],
+            },
+          ]}
+          value={value.audience}
+          choose={(audience) => edit({ audience })}
+        />
       </div>
       {still}
       <ShortOptions value={value} edit={edit} />
