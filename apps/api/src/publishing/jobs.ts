@@ -1,6 +1,9 @@
 import { start } from './dispatch'
 import type { Hono } from 'hono'
 import { z } from 'zod'
+import { and, desc, eq, inArray, lte } from 'drizzle-orm'
+import { createDb } from '../db'
+import { attempts, connections, jobs } from '../db/schema'
 import type { AppEnv } from '../index'
 import { mode, provider, connection, access } from '../accounts/accounts'
 import {
@@ -9,6 +12,7 @@ import {
   contentFor,
   coverOf,
   draft,
+  openDraft,
   type Content,
   type Draft,
   verdict,
@@ -148,11 +152,18 @@ const begun = (checkpoint: string) =>
 // Starts a due job. Resolves to whether it runs, or to how long it's early.
 export async function begin(e: Env, id: string, version: number) {
   if (await claim(e, id, version)) return true
-  const j = await e.DB.prepare(
-    "SELECT status,due FROM publish_jobs WHERE id=? AND version=? AND mode=? AND status IN ('scheduled','uploading','processing')",
-  )
-    .bind(id, version, mode(e))
-    .first<Pick<Job, 'status' | 'due'>>()
+  const j = await createDb(e.DB)
+    .select({ status: jobs.status, due: jobs.due })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.id, id),
+        eq(jobs.version, version),
+        eq(jobs.mode, mode(e)),
+        inArray(jobs.status, ['scheduled', 'uploading', 'processing']),
+      ),
+    )
+    .get()
   if (!j) return false
   // A step can replay after D1 committed but before its result was recorded.
   if (j.status !== 'scheduled') return true
@@ -167,11 +178,19 @@ export async function claim(e: Env, id: string, version: number) {
 }
 // Takes one step. Resolves to how long to wait for the next, or to false.
 export async function tick(e: Env, id: string, version: number) {
-  const j = await e.DB.prepare(
-    "SELECT * FROM publish_jobs WHERE id=? AND version=? AND mode=? AND status IN ('uploading','processing')",
-  )
-    .bind(id, version, mode(e))
-    .first<Job>()
+  const db = createDb(e.DB)
+  const j = await db
+    .select()
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.id, id),
+        eq(jobs.version, version),
+        eq(jobs.mode, mode(e)),
+        inArray(jobs.status, ['uploading', 'processing']),
+      ),
+    )
+    .get()
   if (!j) return false
   const cp: Checkpoint = JSON.parse(j.checkpoint)
   const before = { ...cp }
@@ -215,11 +234,18 @@ export async function tick(e: Env, id: string, version: number) {
       previous = next
       return true
     }
-    const same = await e.DB.prepare(
-      'SELECT 1 AS ok FROM publish_jobs WHERE id=? AND version=? AND status=? AND checkpoint=?',
-    )
-      .bind(id, version, j.status, previous)
-      .first('ok')
+    const same = await db
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(
+        and(
+          eq(jobs.id, id),
+          eq(jobs.version, version),
+          eq(jobs.status, j.status),
+          eq(jobs.checkpoint, previous),
+        ),
+      )
+      .get()
     check(same, 'Job changed', 409)
     return false
   }
@@ -274,11 +300,19 @@ export async function tick(e: Env, id: string, version: number) {
           ? unprepared
           : halted(cp, 'Instagram isn’t responding. Nothing was published.')
   if (result === revoked) {
-    await e.DB.prepare(
-      "UPDATE connected_accounts SET problem='reconnect' WHERE owner=? AND provider=? AND external=? AND mode=? AND updated<=?",
-    )
-      .bind(j.owner, j.provider, j.external, j.mode, j.started)
-      .run()
+    await db
+      .update(connections)
+      .set({ problem: 'reconnect' })
+      .where(
+        and(
+          eq(connections.owner, j.owner),
+          eq(connections.provider, j.provider),
+          eq(connections.external, j.external),
+          eq(connections.mode, j.mode),
+          // Set when the job was claimed.
+          lte(connections.updated, j.started!),
+        ),
+      )
   }
   result = conclude(cp, result, JSON.parse(j.metadata).privacy)
   const [ended] = await e.DB.batch([
@@ -322,11 +356,7 @@ async function validate(
   p: 'instagram' | 'youtube',
   external: string,
 ) {
-  const raw = await e.DB.prepare(
-    'SELECT draft FROM posts WHERE owner=? AND id=? AND deleted IS NULL',
-  )
-    .bind(owner, post)
-    .first<string>('draft')
+  const raw = (await openDraft(e, owner, post))?.draft
   check(raw, 'Draft not found', 404)
   const draft: Draft = JSON.parse(raw)
   const account = await connection(e, owner, p, external)
@@ -373,12 +403,25 @@ async function validate(
 }
 export function jobRoutes(app: Hono<AppEnv>) {
   app.get('/api/jobs/:id/attempts', async (c) => {
-    const r = await c.env.DB.prepare(
-      'SELECT a.version,a.at,a.status,a.reason FROM publish_attempts a JOIN publish_jobs j ON j.id=a.job WHERE j.owner=? AND j.mode=? AND j.id=? ORDER BY a.id DESC LIMIT 100',
-    )
-      .bind(c.var.user.id, mode(c.env), c.req.param('id'))
-      .all()
-    return c.json(r.results)
+    const rows = await createDb(c.env.DB)
+      .select({
+        version: attempts.version,
+        at: attempts.at,
+        status: attempts.status,
+        reason: attempts.reason,
+      })
+      .from(attempts)
+      .innerJoin(jobs, eq(jobs.id, attempts.job))
+      .where(
+        and(
+          eq(jobs.owner, c.var.user.id),
+          eq(jobs.mode, mode(c.env)),
+          eq(jobs.id, c.req.param('id')),
+        ),
+      )
+      .orderBy(desc(attempts.id))
+      .limit(100)
+    return c.json(rows)
   })
   app.get('/api/jobs', async (c) => {
     // The calendar can ask for one stretch of time.
@@ -476,11 +519,19 @@ export function jobRoutes(app: Hono<AppEnv>) {
       )
       .run()
     if (r.meta.changes) c.executionCtx.waitUntil(start(e, id, 1, due ?? now))
-    const job = await e.DB.prepare(
-      'SELECT * FROM publish_jobs WHERE post=? AND provider=? AND owner=? AND mode=? AND external=?',
-    )
-      .bind(post, p, owner, mode(e), external)
-      .first<Job>()
+    const job = await createDb(e.DB)
+      .select()
+      .from(jobs)
+      .where(
+        and(
+          eq(jobs.post, post),
+          eq(jobs.provider, p),
+          eq(jobs.owner, owner),
+          eq(jobs.mode, mode(e)),
+          eq(jobs.external, external),
+        ),
+      )
+      .get()
     if (!job) await explain(e, limits)
     check(job, 'Draft not found', 404)
     // Sending the same request twice is fine. A different one didn't happen.
@@ -509,11 +560,13 @@ export function jobRoutes(app: Hono<AppEnv>) {
     const e = c.env,
       owner = c.var.user.id,
       id = c.req.param('id')
-    const job = await e.DB.prepare(
-      'SELECT * FROM publish_jobs WHERE id=? AND owner=? AND mode=?',
-    )
-      .bind(id, owner, mode(e))
-      .first<Job>()
+    const job = await createDb(e.DB)
+      .select()
+      .from(jobs)
+      .where(
+        and(eq(jobs.id, id), eq(jobs.owner, owner), eq(jobs.mode, mode(e))),
+      )
+      .get()
     check(job, 'Job not found', 404)
     const cancel = action === 'cancel',
       resume = action === 'resume',

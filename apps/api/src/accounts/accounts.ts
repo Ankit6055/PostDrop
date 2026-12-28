@@ -1,7 +1,9 @@
 import { z } from 'zod'
 import type { Hono } from 'hono'
 import type { AppEnv } from '../index'
-import type { connections } from '../db/schema'
+import { and, desc, eq, gt } from 'drizzle-orm'
+import { createDb } from '../db'
+import { connections, grants } from '../db/schema'
 import { check, input, lostAccess, Refusal, report } from '../shared'
 import { endAccess, setAside, stillEnding } from './revoke'
 
@@ -224,11 +226,18 @@ export async function connection(
   p: string,
   external: string,
 ) {
-  const a = await e.DB.prepare(
-    'SELECT * FROM connected_accounts WHERE owner=? AND provider=? AND mode=? AND external=?',
-  )
-    .bind(owner, p, mode(e), external)
-    .first<Account>()
+  const a = await createDb(e.DB)
+    .select()
+    .from(connections)
+    .where(
+      and(
+        eq(connections.owner, owner),
+        eq(connections.provider, p),
+        eq(connections.mode, mode(e)),
+        eq(connections.external, external),
+      ),
+    )
+    .get()
   granted(a && !a.problem)
   return a
 }
@@ -253,16 +262,13 @@ export async function access(e: Env, a: Account): Promise<string> {
   // Google may replace this one too, and then the old one stops working.
   if (next.refresh_token) token.refresh = next.refresh_token
   // The creator may have reconnected meanwhile, which is newer than this.
-  await e.DB.prepare(
-    'UPDATE connected_accounts SET secret=?,expires=? WHERE id=? AND secret=?',
-  )
-    .bind(
-      await seal(e, ctx, token),
-      Date.now() + next.expires_in * 1000,
-      a.id,
-      a.secret,
-    )
-    .run()
+  await createDb(e.DB)
+    .update(connections)
+    .set({
+      secret: await seal(e, ctx, token),
+      expires: Date.now() + next.expires_in * 1000,
+    })
+    .where(and(eq(connections.id, a.id), eq(connections.secret, a.secret)))
   return token.access
 }
 // Instagram access lasts 60 days and can be extended while it's still valid.
@@ -279,16 +285,13 @@ export async function extend(e: Env, a: Account) {
   )
   granted(next.access_token && next.expires_in)
   // As above, a newer connection stays.
-  await e.DB.prepare(
-    'UPDATE connected_accounts SET secret=?,expires=? WHERE id=? AND secret=?',
-  )
-    .bind(
-      await seal(e, ctx, { ...token, access: next.access_token }),
-      Date.now() + next.expires_in * 1000,
-      a.id,
-      a.secret,
-    )
-    .run()
+  await createDb(e.DB)
+    .update(connections)
+    .set({
+      secret: await seal(e, ctx, { ...token, access: next.access_token }),
+      expires: Date.now() + next.expires_in * 1000,
+    })
+    .where(and(eq(connections.id, a.id), eq(connections.secret, a.secret)))
 }
 type Sample = { external: string; label: string }
 // Demo accounts are numbered, so several can be connected.
@@ -322,13 +325,25 @@ export function accountRoutes(app: Hono<AppEnv>) {
         .bind(...args)
         .all()
     ).results.map((a) => ({ ...a, insights: !!a.insights }))
-    const pending = (
-      await c.env.DB.prepare(
-        "SELECT id,provider,external,label,account FROM oauth_grants WHERE owner=? AND mode=? AND session=? AND stage='preview' AND updated>? ORDER BY updated DESC",
+    const pending = await createDb(c.env.DB)
+      .select({
+        id: grants.id,
+        provider: grants.provider,
+        external: grants.external,
+        label: grants.label,
+        account: grants.account,
+      })
+      .from(grants)
+      .where(
+        and(
+          eq(grants.owner, c.var.user.id),
+          eq(grants.mode, mode(c.env)),
+          eq(grants.session, c.var.session.id),
+          eq(grants.stage, 'preview'),
+          gt(grants.updated, Date.now() - 600000),
+        ),
       )
-        .bind(...args, c.var.session.id, Date.now() - 600000)
-        .all()
-    ).results
+      .orderBy(desc(grants.updated))
     const soon = provider.options.filter((p) => !opened(c.env, p))
     return c.json({ mode: args[1], accounts, pending, soon })
   })
@@ -347,11 +362,18 @@ export function accountRoutes(app: Hono<AppEnv>) {
       z.object({ account: z.uuid().optional() }),
     )
     const renewed = account
-      ? await e.DB.prepare(
-          'SELECT external,label FROM connected_accounts WHERE id=? AND owner=? AND provider=? AND mode=?',
-        )
-          .bind(account, c.var.user.id, p, mode(e))
-          .first<Sample>()
+      ? await createDb(e.DB)
+          .select({ external: connections.external, label: connections.label })
+          .from(connections)
+          .where(
+            and(
+              eq(connections.id, account),
+              eq(connections.owner, c.var.user.id),
+              eq(connections.provider, p),
+              eq(connections.mode, mode(e)),
+            ),
+          )
+          .get()
       : null
     check(!account || renewed, 'This account is no longer connected.', 404)
     // Ending the old consent later would end the new one with it.
@@ -379,24 +401,23 @@ export function accountRoutes(app: Hono<AppEnv>) {
             : { access_type: 'offline', prompt: 'consent select_account' }),
         })
     }
-    await e.DB.prepare(
-      "INSERT INTO oauth_grants(id,owner,session,provider,updated,stage,mode,external,label,secret,expires,account) VALUES(?,?,?,?,?,?,?,?,?,'',?,?)",
-    )
-      .bind(
+    await createDb(e.DB)
+      .insert(grants)
+      .values({
         id,
-        c.var.user.id,
-        c.var.session.id,
-        p,
-        Date.now(),
-        demo ? 'preview' : 'state',
-        mode(e),
-        sample?.external ?? '',
-        sample?.label ?? '',
+        owner: c.var.user.id,
+        session: c.var.session.id,
+        provider: p,
+        updated: Date.now(),
+        stage: demo ? 'preview' : 'state',
+        mode: mode(e),
+        external: sample?.external ?? '',
+        label: sample?.label ?? '',
+        secret: '',
         // Demo accounts don't expire.
-        Date.now() + 3650 * 86400000,
-        account ?? null,
-      )
-      .run()
+        expires: Date.now() + 3650 * 86400000,
+        account,
+      })
     return c.json({ url })
   })
   app.get('/api/connect/:provider/callback', async (c) => {
@@ -425,11 +446,10 @@ export function accountRoutes(app: Hono<AppEnv>) {
         (await stillEnding(e, c.var.user.id, a.external))
       )
         throw ending()
-      await e.DB.prepare(
-        "UPDATE oauth_grants SET external=?,label=?,secret=?,expires=?,insights=?,stage='preview' WHERE id=?",
-      )
-        .bind(a.external, a.label, a.secret, a.expires, a.insights, id)
-        .run()
+      await createDb(e.DB)
+        .update(grants)
+        .set({ ...a, stage: 'preview' })
+        .where(eq(grants.id, id))
       return back()
     } catch (error) {
       report('connect', error, { provider: p })
@@ -441,14 +461,21 @@ export function accountRoutes(app: Hono<AppEnv>) {
     const { id } = await input(c, z.object({ id: z.uuid() }))
     const args = [id, c.var.user.id, c.var.session.id, mode(c.env)]
     const db = c.env.DB
-    const grant = await db
-      .prepare(
-        "SELECT provider FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=? AND stage='preview'",
+    const grant = await createDb(db)
+      .select({ provider: grants.provider })
+      .from(grants)
+      .where(
+        and(
+          eq(grants.id, id),
+          eq(grants.owner, c.var.user.id),
+          eq(grants.session, c.var.session.id),
+          eq(grants.mode, mode(c.env)),
+          eq(grants.stage, 'preview'),
+        ),
       )
-      .bind(...args)
-      .first<string>('provider')
+      .get()
     if (
-      grant === 'youtube' &&
+      grant?.provider === 'youtube' &&
       mode(c.env) === 'live' &&
       (await stillEnding(c.env, c.var.user.id))
     )
@@ -475,11 +502,16 @@ export function accountRoutes(app: Hono<AppEnv>) {
     return c.json({ ok: true })
   })
   app.delete('/api/confirm/:id', async (c) => {
-    await c.env.DB.prepare(
-      "DELETE FROM oauth_grants WHERE id=? AND owner=? AND session=? AND stage='preview'",
-    )
-      .bind(c.req.param('id'), c.var.user.id, c.var.session.id)
-      .run()
+    await createDb(c.env.DB)
+      .delete(grants)
+      .where(
+        and(
+          eq(grants.id, c.req.param('id')),
+          eq(grants.owner, c.var.user.id),
+          eq(grants.session, c.var.session.id),
+          eq(grants.stage, 'preview'),
+        ),
+      )
     return c.json({ ok: true })
   })
   app.delete('/api/accounts/:id', async (c) => {
