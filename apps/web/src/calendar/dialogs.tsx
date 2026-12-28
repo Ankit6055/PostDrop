@@ -206,12 +206,15 @@ export function Fill({
 export function Change({
   slot,
   to,
+  others,
   busy,
   close,
   act,
 }: {
   slot: Slot
   to?: number
+  // How many accounts it's also scheduled for that aren't shown.
+  others: number
   busy: boolean
   close: () => void
   act: (fn: () => Promise<string>) => void
@@ -253,6 +256,12 @@ export function Change({
           ? 'The text, cover and video stay as you confirmed them.'
           : 'The draft stays, so you can schedule it again.'}
       </p>
+      {others > 0 && (
+        <p>
+          It’s also scheduled for {count(others)} you’re not viewing. That stays
+          as it is.
+        </p>
+      )}
       {to && (
         <MomentField
           label="Publishing starts"

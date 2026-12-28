@@ -68,7 +68,7 @@ for group in test:publishing test:accounts; do
   pnpm run "$group" >"$D1_STATE/$group.log" 2>&1 &
   pids="$pids $!"
 done
-for group in test:worst test:planning; do
+for group in test:worst test:planning test:switcher; do
   pnpm run "$group" &
   pids="$pids $!"
 done

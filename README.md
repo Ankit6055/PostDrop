@@ -322,10 +322,30 @@ before this ask to be reconnected to show it. Brand Accounts have no real addres
 their channel ID is shown, and Instagram doesn't share one. Hide email in the profile menu
 covers these too. Apply migration 0013 before deploying this code.
 
+#### Choosing which accounts to see
+With two or more accounts, a menu at the top of the sidebar shows all of them, one
+platform, one account or any mix, such as one creator's Instagram and YouTube. Every page
+follows it: a new post goes only to the accounts shown, and the calendar, lists, analytics
+and connections leave the others out. The rules are in `studio/scope.ts`.
+
+- It's a way of looking, not a permission. Nothing on the server changes, and choosing
+  other accounts never changes a draft or a scheduled post. Moving, updating or canceling
+  a scheduled post leaves hidden accounts alone.
+- A new post keeps what was switched off or picked for an account, also while others are
+  shown. Saving it writes down only where it goes at that moment.
+- A saved draft that also goes to a hidden account says so and keeps that account, but
+  only sends there when it's ticked.
+- The menu's button gets a dot when a hidden account needs attention. Posts whose account
+  was disconnected appear under All accounts and under the whole platform.
+- Each tab keeps its own choice, and a new tab starts with the last one. A newly connected
+  account joins what's shown.
+- With more than 500 posts, `GET /api/jobs?in=` asks for those of the platforms and
+  account IDs it lists.
+
 #### Calendar
 The calendar shows a week or a month of posts, and on a phone a list of days. A post
 to several accounts is one entry. Dragging it, or Change time in its details, moves
-every account that is still waiting; `PATCH /api/jobs/:id` with the action `move`
+every account shown that is still waiting; `PATCH /api/jobs/:id` with the action `move`
 keeps the text, cover and video that were confirmed. Choosing a free time opens a draft or a
 new post with that time filled in. Times are in the browser's time zone. The studio
 follows the latest 500 posts, and the calendar asks for the weeks it shows when there

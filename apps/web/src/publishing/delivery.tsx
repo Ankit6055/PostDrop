@@ -12,7 +12,6 @@ import {
 } from '../compose/draft'
 import { api } from '../shared/api'
 import { CoverNote } from '../compose/cover'
-import { go } from '../studio/sidebar'
 import { capitalize, when } from '../shared/page'
 import { MomentField } from '../shared/moment'
 import { soon } from '../shared/dates'
@@ -52,6 +51,39 @@ export const status = (j: Pick<Job, 'status'>) =>
   j.status === 'attention' ? 'Needs attention' : capitalize(j.status)
 export const accountOf = (j: Job, accounts: Account[]) =>
   accounts.find((a) => a.provider === j.provider && a.external === j.external)
+
+// The API gives the latest 500 posts, of all accounts together. When there may be
+// more, this asks for those that a page is about.
+export function useOlder(jobs: Job[], query: string) {
+  const crowded = !!query && jobs.length >= 500
+  const [older, setOlder] = useState<{ query: string; jobs: Job[] }>()
+  const [problem, setProblem] = useState('')
+  // New posts can change the others too, so they are asked for again.
+  const latest = crowded && jobs
+  useEffect(() => {
+    if (!latest) return
+    let stale = false
+    api('/jobs?' + query).then(
+      (jobs) => {
+        if (stale) return
+        setOlder({ query, jobs })
+        setProblem('')
+      },
+      (e) => stale || setProblem(e.message),
+    )
+    return () => {
+      stale = true
+    }
+  }, [latest, query])
+  if (!crowded) return { jobs, complete: true, problem: '' }
+  const known = new Set(jobs.map((j) => j.id))
+  return {
+    jobs: [...jobs, ...(older?.jobs ?? []).filter((j) => !known.has(j.id))],
+    // Until then, an empty page may only look like one.
+    complete: !problem && older?.query === query,
+    problem,
+  }
+}
 
 type Row = {
   key: string
@@ -155,6 +187,8 @@ export function Publishing({
   post,
   snapshot,
   accounts,
+  shows,
+  manage,
   jobs,
   problems,
   demo,
@@ -166,6 +200,10 @@ export function Publishing({
   post: string
   snapshot: Snapshot
   accounts: Account[]
+  // Whether an account is one of those the studio shows now.
+  shows: (a: Account) => boolean
+  // Leads to where a platform or one of its accounts is connected.
+  manage: (p: Platform, a?: Account) => void
   jobs: Job[]
   problems: Record<Platform, string>
   demo: boolean
@@ -194,10 +232,16 @@ export function Publishing({
   const late = action === 'schedule' && !(due > Date.now())
   // A canceled post is only sent again when it's ticked on purpose.
   const open = (r: Row) => !!r.text && (!r.job || r.job.status === 'canceled')
-  const ticked = (r: Row) => open(r) && !r.reason && (picks[r.key] ?? !r.job)
+  // Neither is one for an account the studio doesn't show, even when it was
+  // ticked while it did.
+  const away = (r: Row) => !!r.account && !shows(r.account)
+  const box = (r: Row) => r.key + (away(r) ? ' away' : '')
+  const ticked = (r: Row) =>
+    open(r) && !r.reason && (picks[box(r)] ?? (!r.job && !away(r)))
   const chosen = rows.filter(ticked)
   const outdated = rows.filter(
     (r) =>
+      !away(r) &&
       r.text &&
       !r.reason &&
       r.job?.status === 'scheduled' &&
@@ -310,7 +354,7 @@ export function Publishing({
                     checked={ticked(r)}
                     disabled={!!r.reason}
                     onChange={(e) =>
-                      pick({ ...picks, [r.key]: e.target.checked })
+                      pick({ ...picks, [box(r)]: e.target.checked })
                     }
                   />
                 ) : (
@@ -321,6 +365,7 @@ export function Publishing({
                   <b className="min-w-0 wrap-anywhere">
                     <bdi>{r.label}</bdi>
                   </b>
+                  {away(r) && <small>Not in view</small>}
                   {waiting && (
                     <small>
                       Starts {when(job.due)}, {zone}
@@ -433,7 +478,7 @@ export function Publishing({
                         type="button"
                         className="secondary"
                         aria-label={'Reconnect ' + r.label}
-                        onClick={() => go('connections')}
+                        onClick={() => manage(r.provider, r.account)}
                       >
                         Reconnect
                       </button>
@@ -474,7 +519,7 @@ export function Publishing({
                         <button
                           type="button"
                           className="secondary"
-                          onClick={() => go('connections')}
+                          onClick={() => manage(p)}
                         >
                           Connect {platformName[p]}
                         </button>

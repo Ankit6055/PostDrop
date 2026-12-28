@@ -12,8 +12,12 @@ type Target = Look & { value: string; label: string; name: string; text: Text }
 
 const format = { instagram: 'Instagram Reel', youtube: 'YouTube Short' }
 
-export function targetsFor(d: Draft, accounts: Account[] = []): Target[] {
-  return platforms.flatMap((p): Target[] => {
+export function targetsFor(
+  d: Draft,
+  accounts: Account[] = [],
+  offers = platforms,
+): Target[] {
+  return offers.flatMap((p): Target[] => {
     const live = channelsFor(d, p, accounts).flatMap((c) => {
       const account = accounts.find((a) => a.id === c.id)
       return account ? [{ c, account }] : []
@@ -33,10 +37,12 @@ export function targetsFor(d: Draft, accounts: Account[] = []): Target[] {
     }))
   })
 }
-// An account may have been unticked since it was looked at.
+// An account may have been unticked since it was looked at, or its platform may
+// no longer be shown.
 export const targetFor = (targets: Target[], look: Look) =>
   targets.find((t) => t.p === look.p && t.id === look.id) ??
-  targets.find((t) => t.p === look.p)!
+  targets.find((t) => t.p === look.p) ??
+  targets[0]
 
 // The phone is a black device in both themes, and so are the apps on it. Sizes
 // inside follow its width. The app steps back until there's a video to show.

@@ -66,6 +66,29 @@ test('one post reaches several channels, each once, with its own text and outcom
   )
   await until(cookie, (r) => r.every((j) => j.status === 'published'))
 })
+test('posts can be asked for by platform and by account', async () => {
+  const { cookie, first, second, job, accounts, to } = await pair()
+  const due = Date.now() + hour
+  const other = await setup()
+  for (const body of [{ ...job('instagram'), snapshot: to(first).snapshot }, to(first), to(second)])
+    await api('/jobs', cookie, { ...body, due })
+  const shown = async (query, who = cookie) =>
+    (await api('/jobs?' + query, who)).map((j) => j.label).sort()
+  const [ig, a, b] = [accounts[0], first, second].map((x) => x.label)
+  assert.deepEqual(await shown(''), [ig, a, b].sort())
+  assert.deepEqual(await shown('in='), [ig, a, b].sort())
+  assert.deepEqual(await shown('in=youtube'), [a, b].sort())
+  assert.deepEqual(await shown('in=' + second.id), [b])
+  assert.deepEqual(await shown('in=instagram,' + first.id), [ig, a].sort())
+  assert.deepEqual(await shown(`in=youtube&from=${due}&to=${due + 1}`), [a, b].sort())
+  assert.deepEqual(await shown(`in=youtube&from=${due + 1}&to=${due + 2}`), [])
+  assert.deepEqual(await shown("in=nobody,'),"), [])
+  assert.deepEqual(await shown('in=' + second.id, other.cookie), [])
+  // What it posted before still counts as the platform's, but as nobody's.
+  await disconnect(cookie, second)
+  assert.deepEqual(await shown('in=youtube'), [a, b].sort())
+  assert.deepEqual(await shown('in=' + second.id), [])
+})
 test('a channel must be selected, complete and connected', async () => {
   const { cookie, first, second, snapshot, save, to } = await pair()
   const post = (account) => request('/jobs', cookie, to(account))

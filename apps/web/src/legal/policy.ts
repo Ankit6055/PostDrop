@@ -88,7 +88,7 @@ export function policies(o: Operator) {
 <p>We use only the cookies needed to sign you in and keep you signed in. PostDrop also stores a few things in your browser:</p>
 <ul>
   <li><b>Unsaved work.</b> The text, settings and file details of a post you haven’t saved, so that a reload doesn’t lose them. They stay in that browser tab until you save, sign out there or close it.</li>
-  <li><b>Your choices,</b> such as the theme, the calendar view, the sidebar’s width and whether email addresses are hidden. They stay until you clear your browser’s data.</li>
+  <li><b>Your choices,</b> such as the theme, the calendar view, the accounts you view, the sidebar’s width and whether email addresses are hidden. They stay until you clear your browser’s data.</li>
   <li><b>A small marker</b> that tells your open PostDrop tabs when you sign in or out.</li>
 </ul>
 

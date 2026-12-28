@@ -162,17 +162,36 @@ export function Empty({
 }: {
   icon: LucideIcon
   title: string
-  action?: { href: string; label: string }
+  action?: { label: string } & ({ href: string } | { run: () => void })
   children: ReactNode
 }) {
   return (
-    <div className="card grid justify-items-center gap-1 px-6 py-14 text-center">
+    <div
+      className={
+        'card grid justify-items-center gap-1 px-6 py-14 text-center ' +
+        // Its button makes room for something else to press.
+        ('run' in action ? 'fleeting' : '')
+      }
+    >
       <Icon className="mb-2.5 size-5.5 text-muted" />
       <h2>{title}</h2>
       <p>{children}</p>
-      <a className="secondary mt-3.5" href={action.href}>
-        {action.label}
-      </a>
+      {'href' in action ? (
+        <a className="secondary mt-3.5" href={action.href}>
+          {action.label}
+        </a>
+      ) : (
+        <button
+          type="button"
+          className="secondary mt-3.5"
+          onClick={(e) => {
+            toHeading(e.currentTarget)
+            action.run()
+          }}
+        >
+          {action.label}
+        </button>
+      )}
     </div>
   )
 }

@@ -116,8 +116,11 @@ export function Choice({
 // All accounts or one of them, grouped by platform.
 export function AccountChoice({
   accounts,
+  some,
   ...rest
 }: {
+  // Whether these are only the ones that were chosen in the sidebar.
+  some?: boolean
   accounts: { value: string; label: string; provider: Platform }[]
   label: string
   value: string
@@ -126,7 +129,7 @@ export function AccountChoice({
 }) {
   const all = {
     value: '',
-    label: 'All accounts',
+    label: some ? 'All in view' : 'All accounts',
     icon: (
       <span className="grid size-5 flex-none place-items-center text-muted">
         <UsersRound />

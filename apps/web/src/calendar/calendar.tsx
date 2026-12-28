@@ -1,9 +1,9 @@
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Account } from '../accounts/accounts'
-import { api } from '../shared/api'
 import { ChannelFilter, channelKey } from '../studio/dashboard'
-import { zone, type Job } from '../publishing/delivery'
+import { useOlder, zone, type Job } from '../publishing/delivery'
+import { showsDraft, showsJob, type Scope } from '../studio/scope'
 import type { Post } from '../compose/draft'
 import {
   calendar,
@@ -53,6 +53,7 @@ export function Calendar({
   loaded,
   posts,
   accounts,
+  scope,
   busy,
   working,
   open,
@@ -63,6 +64,7 @@ export function Calendar({
   loaded: boolean
   posts: Post[]
   accounts?: Account[]
+  scope: Scope
   busy: boolean
   // The name of the unsaved post in the composer, if there is one.
   working?: string
@@ -91,42 +93,15 @@ export function Calendar({
   const shown = days(first, last)
   const from = first.getTime(),
     to = addDays(last, 1).getTime()
-  // The studio only follows the latest posts, so ask when there may be more.
-  const crowded = jobs.length >= 500
-  const [older, setOlder] = useState<{ from: number; to: number; jobs: Job[] }>()
-  const [problem, setProblem] = useState('')
-  // New posts can change the others too, so they are asked for again.
-  const latest = crowded && jobs
-  useEffect(() => {
-    if (!latest) return
-    let stale = false
-    api(`/jobs?from=${from}&to=${to}`).then(
-      (jobs) => {
-        if (stale) return
-        setOlder({ from, to, jobs })
-        setProblem('')
-      },
-      (e) => stale || setProblem(e.message),
-    )
-    return () => {
-      stale = true
-    }
-  }, [latest, from, to])
-  // Until then, an empty week may only look like one.
-  const complete =
-    loaded &&
-    (!crowded || (!problem && older?.from === from && older.to === to))
-  const known = new Set(jobs.map((j) => j.id))
-  const all = [
-    ...jobs,
-    ...((crowded && older?.jobs) || []).filter((j) => !known.has(j.id)),
-  ].filter((j) => j.status !== 'canceled')
-  const current = all.some((j) => channelKey(j) === filter) ? filter : ''
+  const older = useOlder(jobs, `from=${from}&to=${to}`)
+  const { problem } = older
+  const complete = loaded && older.complete
+  const all = older.jobs.filter((j) => j.status !== 'canceled')
+  const mine = all.filter((j) => showsJob(scope, j, accounts))
+  const current = mine.some((j) => channelKey(j) === filter) ? filter : ''
+  const here = (j: Job) => j.due >= from && j.due < to
   const slots = gather(
-    all.filter(
-      (j) =>
-        j.due >= from && j.due < to && (!current || channelKey(j) === current),
-    ),
+    mine.filter((j) => here(j) && (!current || channelKey(j) === current)),
     new Map(posts.map((p) => [p.id, p.draft.title.trim()])),
   )
   const on = (d: Date) => slots.filter((s) => sameDay(s.due, d))
@@ -158,8 +133,11 @@ export function Calendar({
     setListed(undefined)
     setChange({ slot, to })
   }
-  // Anything that already went somewhere is opened from the drafts instead.
-  const unsent = posts.filter((p) => !all.some((j) => j.post === p.id))
+  // Anything that already went somewhere, to any account, is opened from the
+  // drafts instead.
+  const unsent = posts.filter(
+    (p) => showsDraft(scope, p.draft) && !all.some((j) => j.post === p.id),
+  )
   const step = (n: number) =>
     go(
       month
@@ -192,7 +170,12 @@ export function Calendar({
   return (
     <section ref={root} className={page + 'pb-6!'}>
       <Head title="Calendar">
-        <ChannelFilter jobs={all} value={current} choose={choose} />
+        <ChannelFilter
+          jobs={mine}
+          some={scope.length > 0}
+          value={current}
+          choose={choose}
+        />
         {!phone && (
           <button className="primary" onClick={() => create()}>
             <Plus />
@@ -256,9 +239,11 @@ export function Calendar({
         {complete && !slots.length && (
           // Sits over an empty grid without covering what can be clicked.
           <p className="nothing pointer-events-none absolute bottom-4.5 left-1/2 z-2 w-max max-w-[calc(100%-32px)] -translate-x-1/2 rounded-control bg-control px-3.5 py-2 text-center text-ink shadow-float max-md:static max-md:w-auto max-md:max-w-none max-md:translate-none max-md:bg-transparent max-md:px-0 max-md:py-1 max-md:text-muted max-md:shadow-none">
-            {to <= now
-              ? 'Nothing was posted here.'
-              : 'Nothing planned yet. Pick a day to add a post.'}
+            {all.some(here) && !mine.some(here)
+              ? 'Only your other accounts have posts here.'
+              : to <= now
+                ? 'Nothing was posted here.'
+                : 'Nothing planned yet. Pick a day to add a post.'}
           </p>
         )}
       </div>
@@ -343,6 +328,16 @@ export function Calendar({
           {(close) => (
             <Change
               {...change}
+              // If they were shown, they would be part of it.
+              others={
+                all.filter(
+                  (j) =>
+                    j.post === change.slot.post &&
+                    Math.abs(j.due - change.slot.due) < 60000 &&
+                    j.status === 'scheduled' &&
+                    !change.slot.jobs.some((x) => x.id === j.id),
+                ).length
+              }
               busy={busy}
               close={close}
               act={(fn) => {
