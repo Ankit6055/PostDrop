@@ -59,6 +59,8 @@ const problems: Record<string, string> = {
     'That’s a personal Instagram account. Switch it to a Creator or Business account in Instagram, then connect again.',
   channel:
     'That Google account doesn’t have exactly one YouTube channel. Choose another one.',
+  setup:
+    'Google isn’t accepting PostDrop’s requests right now. Your account is fine. Try again later.',
   unavailable: 'The provider isn’t responding. Try again in a few minutes.',
 }
 // Why the last connection failed. Shown once, so it leaves the address.

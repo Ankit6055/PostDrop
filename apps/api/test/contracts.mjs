@@ -260,12 +260,14 @@ test('provider error bodies separate lost grants, limits and outages', async (t)
   assert.equal((await run('instagram', 400, { code: 4 })).status, 'processing')
   assert.equal((await run('instagram', 400, { code: 100 })).status, 'failed')
   const quota = { code: 403, errors: [{ reason: 'quotaExceeded' }] }
-  assert.match((await run('youtube', 403, quota)).reason, /limit reached/)
+  assert.match((await run('youtube', 403, quota)).reason, /all creators together/)
   assert.match((await run('youtube', 403, { code: 403 })).reason, /Reconnect/)
 })
 test('a token refresh outage is retried, only a refusal asks to reconnect', async (t) => {
   let status = 503
-  t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status }))
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ error: 'invalid_grant' }, { status }),
+  )
   const account = {
     provider: 'youtube',
     external: 'c',
