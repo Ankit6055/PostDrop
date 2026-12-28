@@ -24,7 +24,8 @@ import {
   type Slot,
 } from '../shared/dates'
 import { Agenda } from './agenda'
-import { Change, dayList, Details, Dialog, Fill } from './dialogs'
+import { Dialog } from '../shared/dialog'
+import { Change, dayList, Details, Fill } from './dialogs'
 import { Chip } from './entry'
 import { Month } from './month'
 import { endOf, longDay } from './time'

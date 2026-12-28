@@ -23,8 +23,10 @@ const views = [
   ['history', 'analytics', 'statistics', 'connections', 'account'],
 ]
 // With data, these are screens of their own.
-const more = ['channel', 'table', 'plan', 'post', 'day', 'confirm']
-const dialogs = ['plan', 'post', 'day', 'confirm']
+const dialogs = ['plan', 'post', 'day', 'confirm', 'reconnect', 'disconnect']
+const more = ['channel', 'table', ...dialogs]
+// Only the worst data has a connection to confirm.
+const most = [...more, 'connect']
 // Where to begin for the ones that have no address.
 const on = {
   create: 'drafts',
@@ -36,6 +38,9 @@ const on = {
   channel: 'analytics',
   table: 'analytics',
   confirm: 'drafts',
+  connect: 'connections',
+  reconnect: 'connections',
+  disconnect: 'connections',
 }
 async function sweep(views, state, large = false) {
   // Times with AM and PM take more room, and those without have more zeros.
@@ -57,7 +62,7 @@ async function sweep(views, state, large = false) {
     // The list of a day is for phones.
     await p.setViewportSize({ width: view === 'day' ? 375 : 1280, height: 900 })
     // Only a new page closes the last dialog.
-    if (dialogs.includes(view)) await p.goto('about:blank')
+    if (most.includes(view)) await p.goto('about:blank')
     // Without drafts, there's nothing to open but the upload.
     await open(state === 'empty' && view === 'create' ? view : (on[view] ?? view))
     await p.locator('.studio').waitFor()
@@ -69,11 +74,11 @@ async function sweep(views, state, large = false) {
     }
     if (view === 'post') {
       // The one that goes to the most accounts, in this week or the next.
-      const most = /, (6|2) accounts$/
+      const busiest = /, (6|2) accounts$/
       await p.locator('.chip, .nothing').first().waitFor()
-      if (!(await p.getByRole('button', { name: most }).count()))
+      if (!(await p.getByRole('button', { name: busiest }).count()))
         await press('Next week')
-      await press(most)
+      await press(busiest)
     }
     // Numbers arrive a moment after the page does.
     if (view === 'analytics' && !['empty', 'one'].includes(state))
@@ -110,6 +115,12 @@ async function sweep(views, state, large = false) {
       }
     }
     if (view === 'confirm') await press('Simulate now')
+    if ((on[view] ?? view) === 'connections' && state === 'worst') {
+      await p.getByRole('dialog').waitFor()
+      if (view !== 'connect') await p.keyboard.press('Escape')
+    }
+    if (view === 'reconnect') await press(/^Reconnect /)
+    if (view === 'disconnect') await press(/^Disconnect /)
     if (dialogs.includes(view)) await p.getByRole('dialog').waitFor()
     if (large)
       await p.evaluate(() => (document.documentElement.style.fontSize = '32px'))
@@ -254,8 +265,8 @@ try {
       sweep(list, 'worst', true),
     ]),
     sweep(more, 'demo'),
-    sweep(more, 'worst'),
-    sweep(more, 'worst', true),
+    sweep(most, 'worst'),
+    sweep(most, 'worst', true),
   ])
   assert.deepEqual(problems, [])
   console.log('Worst-case data fits on every screen, and everyone can use it')

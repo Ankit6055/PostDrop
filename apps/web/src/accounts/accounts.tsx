@@ -1,10 +1,11 @@
 import { PlatformIcon } from '../shared/brand'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../shared/api'
 import { platformName, platforms } from '../compose/draft'
 import { isActive, type Job } from '../publishing/delivery'
 import { release } from '../shared/keep'
-import { PolicyLinks, when } from '../shared/page'
+import { Dialog } from '../shared/dialog'
+import { PolicyLinks, toHeading, when } from '../shared/page'
 import { googleAccessUrl } from '../legal/policy'
 export type Platform = 'instagram' | 'youtube'
 export type Account = {
@@ -72,20 +73,57 @@ function takeProblem() {
     ? problems[code]
     : 'The account couldn’t be connected. Try again.'
 }
-function question(a: Pending, accounts: Account[]) {
-  const known = accounts.some(
-    (x) => x.provider === a.provider && x.external === a.external,
-  )
+const provider = { instagram: 'Instagram', youtube: 'Google' }
+
+const Who = ({ account: a }: { account: Account | Pending }) => (
+  <b>
+    <PlatformIcon name={a.provider} />
+    <bdi>{a.label}</bdi>
+  </b>
+)
+
+// What a consent that came back would do.
+function Consent({ pending: a, accounts }: { pending: Pending; accounts: Account[] }) {
+  const known = isKnown(a, accounts)
   const meant = accounts.find((x) => x.id === a.account)
-  // A channel without a handle is saved with a space at the end.
-  const label = a.label.trim()
   return (
-    (meant && meant.external !== a.external
-      ? `You signed in as ${label}, not ${meant.label.trim()}. `
-      : '') +
-    (known
-      ? `${label} is already connected. Renew its access?`
-      : `Add ${label} (${a.external})?`)
+    <>
+      <Who account={a} />
+      <small className="block">{a.external}</small>
+      <h2>{known ? 'Renew access?' : 'Connect this account?'}</h2>
+      {meant && meant.external !== a.external && (
+        <p className="error">
+          You signed in as <bdi>{a.label.trim()}</bdi>, not{' '}
+          <bdi>{meant.label.trim()}</bdi>.
+        </p>
+      )}
+      <p>
+        {known
+          ? 'This account is already connected. Its drafts and scheduled posts stay as they are.'
+          : `PostDrop will be able to publish the posts you confirm to this ${platformName[a.provider]} account.`}
+      </p>
+    </>
+  )
+}
+const isKnown = (a: Pending, accounts: Account[]) =>
+  accounts.some((x) => x.provider === a.provider && x.external === a.external)
+
+function Renewal({ account: a, demo }: { account: Account; demo: boolean }) {
+  return (
+    <>
+      <Who account={a} />
+      <h2>Reconnect this account?</h2>
+      <p>
+        {demo
+          ? 'This is a sample account, so no other site opens.'
+          : `You’ll go to ${provider[a.provider]} to allow access again. Choose the same account there.`}{' '}
+        Back here, you confirm before anything changes.
+      </p>
+      {!demo && a.insights === false && (
+        <p>Allow statistics too if you want to see its analytics.</p>
+      )}
+      <p>Its drafts and scheduled posts stay as they are.</p>
+    </>
   )
 }
 export function Connections({
@@ -100,8 +138,30 @@ export function Connections({
   const [busy, set] = useState(false),
     [error, say] = useState(takeProblem),
     [access, tell] = useState('')
-  const dialog = useRef<HTMLDialogElement>(null)
+  const root = useRef<HTMLDivElement>(null)
   const [leaving, leave] = useState<Account>()
+  const [renewing, renew] = useState<Account>()
+  // Consents whose dialog was closed without an answer. They wait in the list.
+  // Why a connection just failed has to be read before an older one is asked.
+  const [later, postpone] = useState(() =>
+    error ? data.pending.map((a) => a.id) : [],
+  )
+  const asked =
+    leaving || renewing
+      ? undefined
+      : data.pending.find((a) => !later.includes(a.id))
+  const asking = !!(leaving || renewing || asked)
+  const wasAsking = useRef(false)
+  useEffect(() => {
+    // The button that opened the dialog may be gone.
+    if (
+      wasAsking.current &&
+      !asking &&
+      document.activeElement === document.body
+    )
+      toHeading(root.current!)
+    wasAsking.current = asking
+  }, [asking])
   const affected = jobs.filter(
     (j) =>
       isActive(j) &&
@@ -112,7 +172,9 @@ export function Connections({
     (a) => a.provider === 'youtube' && a.id !== leaving?.id,
   ).length
   const waiting = affected.filter((j) => j.status === 'scheduled').length
+  // Whether it's done. It isn't when the browser is on its way to a provider.
   async function act(path: string, body?: unknown, method = 'POST') {
+    let done = false
     set(true)
     say('')
     tell('')
@@ -122,17 +184,25 @@ export function Connections({
       if (url) {
         // Unsaved work is kept for when the browser returns.
         release()
-        return location.assign(url)
+        location.assign(url)
+        return false
       }
+      done = true
     } catch (e) {
       say((e as Error).message)
     }
     // Another tab may have changed these accounts, so refresh after errors too.
     await refresh().catch((e) => say(e.message))
     set(false)
+    return done
   }
+  const problem = (
+    <span className="error mt-3 block empty:hidden" role="alert">
+      {error}
+    </span>
+  )
   return (
-    <div id="connections">
+    <div id="connections" ref={root}>
       {data.mode === 'demo' && (
         <p className="mb-3.5">
           Demo — no live publishing. These connect sample accounts, and nothing
@@ -171,29 +241,30 @@ export function Connections({
             </div>
             <div className="list">
               {data.pending
-                .filter((a) => a.provider === p)
+                .filter((a) => a.provider === p && later.includes(a.id))
                 .map((a) => (
                   <div key={a.id} className={row + 'bg-tint'}>
-                    <span className={about}>{question(a, data.accounts)}</span>
-                    <div className="flex flex-wrap gap-1">
-                      <button
-                        className="primary"
-                        disabled={busy}
-                        onClick={() => act('/confirm', { id: a.id })}
-                      >
-                        Confirm connection
-                      </button>
-                      <button
-                        className="quiet"
-                        disabled={busy}
-                        aria-label={'Don’t connect ' + a.label}
-                        onClick={() =>
-                          act('/confirm/' + a.id, undefined, 'DELETE')
-                        }
-                      >
-                        Cancel
-                      </button>
-                    </div>
+                    <span className={about}>
+                      <b>
+                        <bdi>{a.label}</bdi>
+                      </b>
+                      <small>
+                        {isKnown(a, data.accounts)
+                          ? 'Access not renewed yet'
+                          : 'Not connected yet'}
+                      </small>
+                    </span>
+                    <button
+                      className="primary"
+                      disabled={busy}
+                      aria-label={'Finish connecting ' + a.label}
+                      onClick={() => {
+                        say('')
+                        postpone(later.filter((id) => id !== a.id))
+                      }}
+                    >
+                      Finish
+                    </button>
                   </div>
                 ))}
               {mine.map((a) => (
@@ -225,7 +296,10 @@ export function Connections({
                       className={expired(a) || ending(a) ? 'primary' : 'quiet'}
                       disabled={busy}
                       aria-label={'Reconnect ' + a.label}
-                      onClick={() => act('/connect/' + p, { account: a.id })}
+                      onClick={() => {
+                        say('')
+                        renew(a)
+                      }}
                     >
                       Reconnect
                     </button>
@@ -234,8 +308,8 @@ export function Connections({
                       disabled={busy}
                       aria-label={'Disconnect ' + a.label}
                       onClick={() => {
+                        say('')
                         leave(a)
-                        dialog.current?.showModal()
                       }}
                     >
                       Disconnect
@@ -251,9 +325,7 @@ export function Connections({
         By connecting an account, you agree to PostDrop’s <PolicyLinks />.
         PostDrop asks to post for you. Reading statistics is optional.
       </p>
-      <span className="mt-3 block empty:hidden" role="alert">
-        {error}
-      </span>
+      {!asking && problem}
       {access && (
         <p className="mt-3 mb-3.5 block" role="alert">
           The channel is disconnected, but Google hasn’t confirmed yet that
@@ -272,70 +344,138 @@ export function Connections({
           .
         </p>
       )}
-      <dialog className="review" ref={dialog} aria-label="Disconnect account">
-        {leaving && (
-          <>
-            <b>
-              <PlatformIcon name={leaving.provider} />
-              <bdi>{leaving.label}</bdi>
-            </b>
-            <h2>Disconnect this account?</h2>
-            <p>
-              PostDrop deletes its access right away
-              {leaving.provider === 'youtube' && ' and asks Google to end it'}.
-              Anything already published stays on{' '}
-              {platformName[leaving.provider]}.
-            </p>
-            {leaving.provider === 'youtube' ? (
+      {asked && (
+        <Dialog
+          key={asked.id}
+          name="Confirm connection"
+          close={() => postpone((ids) => [...ids, asked.id])}
+        >
+          {() => (
+            <>
+              <Consent pending={asked} accounts={data.accounts} />
+              {problem}
+              <div className="bar">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    act('/confirm/' + asked.id, undefined, 'DELETE')
+                  }
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="primary"
+                  data-last
+                  disabled={busy}
+                  onClick={() => act('/confirm', { id: asked.id })}
+                >
+                  {isKnown(asked, data.accounts)
+                    ? 'Renew access'
+                    : 'Connect account'}
+                </button>
+              </div>
+            </>
+          )}
+        </Dialog>
+      )}
+      {renewing && (
+        <Dialog name="Reconnect account" close={() => renew(undefined)}>
+          {(close) => (
+            <>
+              <Renewal account={renewing} demo={data.mode === 'demo'} />
+              {problem}
+              <div className="bar">
+                <button type="button" className="secondary" onClick={close}>
+                  Go back
+                </button>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={async () => {
+                    const done = await act('/connect/' + renewing.provider, {
+                      account: renewing.id,
+                    })
+                    if (done) renew(undefined)
+                  }}
+                >
+                  {data.mode === 'demo'
+                    ? 'Continue'
+                    : 'Continue to ' + provider[renewing.provider]}
+                </button>
+              </div>
+            </>
+          )}
+        </Dialog>
+      )}
+      {leaving && (
+        <Dialog name="Disconnect account" close={() => leave(undefined)}>
+          {(close) => (
+            <>
+              <Who account={leaving} />
+              <h2>Disconnect this account?</h2>
               <p>
-                Google ends access for the whole Google account.{' '}
-                {others > 0
-                  ? 'Any other channel here that you connected with the same Google account has to be reconnected, and its scheduled posts won’t publish until then. '
-                  : ''}
-                Signing in to PostDrop with it may ask for permission again.
+                PostDrop deletes its access right away
+                {leaving.provider === 'youtube' && ' and asks Google to end it'}.
+                Anything already published stays on{' '}
+                {platformName[leaving.provider]}.
               </p>
-            ) : (
-              <p>
-                Instagram may still list PostDrop under Website permissions in
-                its settings. You can remove it there.
-              </p>
-            )}
-            {waiting > 0 && (
-              <p className="error">
-                {waiting === 1
-                  ? '1 scheduled post won’t publish unless you reconnect this account before it starts.'
-                  : waiting +
-                    ' scheduled posts won’t publish unless you reconnect this account before they start.'}
-              </p>
-            )}
-            {affected.length > waiting && (
-              <p className="error">
-                A post is being published to this account right now and may not
-                finish.
-              </p>
-            )}
-          </>
-        )}
-        <div className="bar">
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => dialog.current?.close()}
-          >
-            Stay connected
-          </button>
-          <button
-            type="button"
-            className="primary danger"
-            onClick={() => {
-              dialog.current?.close()
-              if (leaving) void act('/accounts/' + leaving.id, undefined, 'DELETE')
-            }}
-          >
-            Disconnect
-          </button>
-        </div>
-      </dialog>
+              {leaving.provider === 'youtube' ? (
+                <p>
+                  Google ends access for the whole Google account.{' '}
+                  {others > 0
+                    ? 'Any other channel here that you connected with the same Google account has to be reconnected, and its scheduled posts won’t publish until then. '
+                    : ''}
+                  Signing in to PostDrop with it may ask for permission again.
+                </p>
+              ) : (
+                <p>
+                  Instagram may still list PostDrop under Website permissions in
+                  its settings. You can remove it there.
+                </p>
+              )}
+              {waiting > 0 && (
+                <p className="error">
+                  {waiting === 1
+                    ? '1 scheduled post won’t publish unless you reconnect this account before it starts.'
+                    : waiting +
+                      ' scheduled posts won’t publish unless you reconnect this account before they start.'}
+                </p>
+              )}
+              {affected.length > waiting && (
+                <p className="error">
+                  A post is being published to this account right now and may not
+                  finish.
+                </p>
+              )}
+              {problem}
+              <div className="bar">
+                <button type="button" className="secondary" onClick={close}>
+                  Stay connected
+                </button>
+                <button
+                  type="button"
+                  className="primary danger"
+                  disabled={busy}
+                  onClick={async () => {
+                    const done = await act(
+                      '/accounts/' + leaving.id,
+                      undefined,
+                      'DELETE',
+                    )
+                    if (done) leave(undefined)
+                  }}
+                >
+                  Disconnect
+                </button>
+              </div>
+            </>
+          )}
+        </Dialog>
+      )}
     </div>
   )
 }
