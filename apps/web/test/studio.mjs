@@ -1375,6 +1375,13 @@ try {
   await visit('History')
   await p.locator('.record .published').nth(1).waitFor()
   await fromProfile('Your account')
+  // Hide email covers this page too.
+  const address = p.locator('.studio dd').getByText(/@example.org/)
+  await address.waitFor()
+  await fromProfile('Hide email')
+  await address.waitFor({ state: 'detached' })
+  await p.locator('.studio dd').getByRole('img', { name: 'Email hidden' }).waitFor()
+  await p.keyboard.press('Escape')
   await click('Delete account')
   const remove = p.getByRole('dialog')
   const confirm = remove.getByRole('button', { name: 'Delete account' })

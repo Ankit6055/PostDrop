@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { api, endSession } from '../shared/api'
+import { Email } from '../shared/email'
 import { PolicyLinks } from '../shared/page'
 
 export type User = {
@@ -50,7 +51,9 @@ export function AccountPage({
         </div>
         <div className={row}>
           <dt className="text-muted">Email</dt>
-          <dd className="font-[520]">{user.email}</dd>
+          <dd className="font-[520]">
+            <Email address={user.email} />
+          </dd>
         </div>
         <div className={row}>
           <dt className="text-muted">Member since</dt>

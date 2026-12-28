@@ -1,8 +1,11 @@
 import { unseal } from './accounts'
+import { eq, lt, or } from 'drizzle-orm'
+import { createDb } from '../db'
+import { revocations } from '../db/schema'
 import { report } from '../shared'
 
 type Env = CloudflareBindings
-type Row = { id: string; owner: string; external: string; secret: string }
+type Row = typeof revocations.$inferSelect
 // 'ended' once Google confirmed it, 'retrying' while it can't be reached, and
 // 'unknown' if the stored token can't be read, so only the creator can do it.
 export type Ending = 'ended' | 'retrying' | 'unknown'
@@ -57,9 +60,10 @@ async function finish(e: Env, rows: Row[]): Promise<Ending> {
     const ending = await tell(e, r)
     if (ending === 'retrying') {
       worst = ending
-      await e.DB.prepare('UPDATE revocations SET attempted=? WHERE id=?')
-        .bind(Date.now(), r.id)
-        .run()
+      await createDb(e.DB)
+        .update(revocations)
+        .set({ attempted: Date.now() })
+        .where(eq(revocations.id, r.id))
       continue
     }
     if (ending === 'unknown' && worst === 'ended') worst = ending
@@ -80,10 +84,10 @@ async function finish(e: Env, rows: Row[]): Promise<Ending> {
   return worst
 }
 const waiting = (e: Env, owner: string, external: string) =>
-  e.DB.prepare('SELECT * FROM revocations WHERE owner=? OR external=?')
-    .bind(owner, external)
-    .all<Row>()
-    .then((r) => r.results)
+  createDb(e.DB)
+    .select()
+    .from(revocations)
+    .where(or(eq(revocations.owner, owner), eq(revocations.external, external)))
 // Ends what a creator gave up. Never throws, since the cron tries again.
 export async function endAccess(e: Env, owner: string): Promise<Ending> {
   try {
@@ -102,16 +106,16 @@ export async function stillEnding(e: Env, owner: string, external = '') {
   return !!external || after === 'retrying'
 }
 export async function revoke(e: Env) {
-  const old = await e.DB.prepare(
-    'DELETE FROM revocations WHERE created<? RETURNING id',
-  )
+  const db = createDb(e.DB)
+  const old = await db
+    .delete(revocations)
     // YouTube data has to be gone within 7 days, and a token is part of it.
-    .bind(Date.now() - 6 * day)
-    .all<{ id: string }>()
-  for (const { id } of old.results)
+    .where(lt(revocations.created, Date.now() - 6 * day))
+    .returning({ id: revocations.id })
+  for (const { id } of old)
     report('revoke', 'Gave up', { revocation: id })
-  const { results } = await e.DB.prepare(
-    'SELECT * FROM revocations ORDER BY attempted LIMIT 20',
-  ).all<Row>()
-  await finish(e, results)
+  await finish(
+    e,
+    await db.select().from(revocations).orderBy(revocations.attempted).limit(20),
+  )
 }

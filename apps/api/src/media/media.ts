@@ -7,7 +7,9 @@ import type { Hono } from 'hono'
 import type { AppEnv } from '../index'
 import { check, input, report } from '../shared'
 import { indexFirst, judge, maxReel, measured, picture, type Facts } from './video'
-import type { assets } from '../db/schema'
+import { and, desc, eq, isNull } from 'drizzle-orm'
+import { createDb } from '../db'
+import { assets, posts } from '../db/schema'
 
 const chunk = 16 * 1024 * 1024
 export type Asset = typeof assets.$inferSelect
@@ -258,11 +260,11 @@ export async function asset(
   owner: string,
   id: string,
 ) {
-  const a = await env.DB.prepare(
-    'SELECT * FROM media_assets WHERE owner=? AND id=?',
-  )
-    .bind(owner, id)
-    .first<Asset>()
+  const a = await createDb(env.DB)
+    .select()
+    .from(assets)
+    .where(and(eq(assets.owner, owner), eq(assets.id, id)))
+    .get()
   check(a, 'Video not found', 404)
   return a
 }
@@ -279,11 +281,10 @@ export async function verdict(env: CloudflareBindings, a: Asset) {
     facts = await inspect(env, a)
     if (!facts) return null
     a.info = JSON.stringify(facts)
-    await env.DB.prepare(
-      "UPDATE media_assets SET info=? WHERE id=? AND status='ready'",
-    )
-      .bind(a.info, a.id)
-      .run()
+    await createDb(env.DB)
+      .update(assets)
+      .set({ info: a.info })
+      .where(and(eq(assets.id, a.id), eq(assets.status, 'ready')))
   }
   return judge(facts, a.size)
 }
@@ -350,6 +351,13 @@ export async function hold(
   )
   check(false, 'Demo storage is full. Try again later.', 503)
 }
+// The draft with this ID, unless it's someone else's or was deleted.
+export const openDraft = (env: CloudflareBindings, owner: string, id: string) =>
+  createDb(env.DB)
+    .select({ draft: posts.draft, updated: posts.updated })
+    .from(posts)
+    .where(and(eq(posts.owner, owner), eq(posts.id, id), isNull(posts.deleted)))
+    .get()
 export function mediaRoutes(app: Hono<AppEnv>) {
   app.post('/api/uploads', async (c) => {
     const body = await input(
@@ -472,18 +480,21 @@ export function mediaRoutes(app: Hono<AppEnv>) {
     const info =
       obj.size === a.size ? await inspect(c.env, a) : null
     a.info = JSON.stringify(info)
-    await c.env.DB.prepare(
-      "UPDATE media_assets SET updated=?,status=?,info=? WHERE owner=? AND id=? AND status='uploading'",
-    )
-      // Nothing can use an invalid video, so the next cleanup removes it.
-      .bind(
-        info ? Date.now() : 0,
-        info ? 'ready' : 'invalid',
-        a.info,
-        a.owner,
-        a.id,
+    await createDb(c.env.DB)
+      .update(assets)
+      .set({
+        // Nothing can use an invalid video, so the next cleanup removes it.
+        updated: info ? Date.now() : 0,
+        status: info ? 'ready' : 'invalid',
+        info: a.info,
+      })
+      .where(
+        and(
+          eq(assets.owner, a.owner),
+          eq(assets.id, a.id),
+          eq(assets.status, 'uploading'),
+        ),
       )
-      .run()
     check(info, 'Cannot verify this video. Select a valid MP4 or MOV export.')
     return c.json(view(a))
   })
@@ -514,22 +525,22 @@ export function mediaRoutes(app: Hono<AppEnv>) {
     return c.body(obj.body)
   })
   app.get('/api/posts', async (c) => {
-    const rows = await c.env.DB.prepare(
-      'SELECT p.id,p.updated,p.draft,a.name FROM posts p JOIN media_assets a ON p.original=a.id WHERE p.owner=? AND p.deleted IS NULL ORDER BY p.updated DESC',
-    )
-      .bind(c.var.user.id)
-      .all()
-    return c.json(
-      rows.results.map((r) => ({ ...r, draft: JSON.parse(String(r.draft)) })),
-    )
+    const rows = await createDb(c.env.DB)
+      .select({
+        id: posts.id,
+        updated: posts.updated,
+        draft: posts.draft,
+        name: assets.name,
+      })
+      .from(posts)
+      .innerJoin(assets, eq(posts.original, assets.id))
+      .where(and(eq(posts.owner, c.var.user.id), isNull(posts.deleted)))
+      .orderBy(desc(posts.updated))
+    return c.json(rows.map((r) => ({ ...r, draft: JSON.parse(r.draft) })))
   })
   app.get('/api/posts/:id', async (c) => {
     const owner = c.var.user.id
-    const row = await c.env.DB.prepare(
-      'SELECT draft,updated FROM posts WHERE owner=? AND id=? AND deleted IS NULL',
-    )
-      .bind(owner, c.req.param('id'))
-      .first<{ draft: string; updated: number }>()
+    const row = await openDraft(c.env, owner, c.req.param('id'))
     check(row, 'Draft not found', 404)
     const d = JSON.parse(row.draft)
     return c.json({
@@ -591,11 +602,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       )
       .run()
     if (!result.meta.changes) {
-      const live = await c.env.DB.prepare(
-        'SELECT 1 FROM posts WHERE id=? AND owner=? AND deleted IS NULL',
-      )
-        .bind(id, owner)
-        .first()
+      const live = await openDraft(c.env, owner, id)
       check(!live, 'This draft was changed in another tab or device.', 409)
       check(false, 'Draft not found', 404)
     }
@@ -624,12 +631,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
         .bind(now, now, id, owner),
     ])
     if (!r.meta.changes) {
-      const live = await db
-        .prepare(
-          'SELECT 1 FROM posts WHERE id=? AND owner=? AND deleted IS NULL',
-        )
-        .bind(id, owner)
-        .first()
+      const live = await openDraft(c.env, owner, id)
       check(live, 'Draft not found', 404)
       check(
         false,

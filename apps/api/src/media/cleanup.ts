@@ -1,3 +1,6 @@
+import { and, eq, lt } from 'drizzle-orm'
+import { createDb } from '../db'
+import { assets, grants } from '../db/schema'
 import { report } from '../shared'
 const most = 10
 // Reserve orphans in the same statement that checks references. A saved draft
@@ -16,9 +19,9 @@ export const reserve = `UPDATE media_assets SET status='removing' WHERE id IN (
 // index leaves out removed files, and needs to be told that these are none.
 export const inUse = `UPDATE media_assets SET updated=? WHERE updated<? AND status!='removed' AND status='ready' AND fingerprint LIKE 'image:%' AND changes()<${most}`
 export async function cleanup(e: CloudflareBindings) {
-  await e.DB.prepare('DELETE FROM oauth_grants WHERE updated<?')
-    .bind(Date.now() - 600000)
-    .run()
+  await createDb(e.DB)
+    .delete(grants)
+    .where(lt(grants.updated, Date.now() - 600000))
   await sweep(e)
 }
 export async function sweep(e: CloudflareBindings) {
@@ -28,6 +31,7 @@ export async function sweep(e: CloudflareBindings) {
     e.DB.prepare(reserve).bind(old),
     e.DB.prepare(inUse).bind(now, old),
   ])
+  const db = createDb(e.DB)
   for (const { id, upload } of rows.results) {
     try {
       if (await e.MEDIA.head(id)) await e.MEDIA.delete(id)
@@ -37,17 +41,14 @@ export async function sweep(e: CloudflareBindings) {
         await e.MEDIA.resumeMultipartUpload(id, upload)
           .abort()
           .catch((error) => report('abort', error, { asset: id }))
-      await e.DB.prepare(
-        "UPDATE media_assets SET status='removed',parts='{}' WHERE id=? AND status='removing'",
-      )
-        .bind(id)
-        .run()
+      await db
+        .update(assets)
+        .set({ status: 'removed', parts: '{}' })
+        .where(and(eq(assets.id, id), eq(assets.status, 'removing')))
     } catch (error) {
       report('cleanup', error, { asset: id })
       // Delay retries so one that keeps failing can't starve the others.
-      await e.DB.prepare('UPDATE media_assets SET updated=? WHERE id=?')
-        .bind(now, id)
-        .run()
+      await db.update(assets).set({ updated: now }).where(eq(assets.id, id))
     }
   }
 }

@@ -1,5 +1,7 @@
 import { access, channel, detach, extend, mode } from './accounts'
-import type { connections } from '../db/schema'
+import { eq } from 'drizzle-orm'
+import { createDb } from '../db'
+import { connections } from '../db/schema'
 import { lostAccess, report } from '../shared'
 import { dayOf } from '../insights/statistics'
 
@@ -58,9 +60,10 @@ export async function retain(e: Env) {
 }
 // Failing accounts go to the back of the queue and are retried hourly.
 const attempt = (e: Env, id: string, now: number) =>
-  e.DB.prepare('UPDATE connected_accounts SET attempted=? WHERE id=?')
-    .bind(now, id)
-    .run()
+  createDb(e.DB)
+    .update(connections)
+    .set({ attempted: now })
+    .where(eq(connections.id, id))
 // Instagram access can only be extended before it runs out.
 async function renew(e: Env, now: number) {
   const due = await e.DB.prepare(
@@ -86,11 +89,10 @@ async function refresh(e: Env, now: number) {
   for (const a of due.results) {
     await attempt(e, a.id, now)
     const flag = () =>
-      e.DB.prepare(
-        "UPDATE connected_accounts SET problem='reconnect' WHERE id=?",
-      )
-        .bind(a.id)
-        .run()
+      createDb(e.DB)
+        .update(connections)
+        .set({ problem: 'reconnect' })
+        .where(eq(connections.id, a.id))
     let token
     try {
       token = await access(e, a)

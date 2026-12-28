@@ -1,7 +1,9 @@
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { access, graph, mode } from '../accounts/accounts'
-import type { connections } from '../db/schema'
+import { and, eq } from 'drizzle-orm'
+import { createDb } from '../db'
+import { connections, insights } from '../db/schema'
 import type { AppEnv } from '../index'
 import { sampleOverview, samplePosts } from './sample'
 import { check, Refusal, report } from '../shared'
@@ -573,21 +575,28 @@ export function insightRoutes(app: Hono<AppEnv>) {
         .safeParse(c.req.query('days') ?? '30')
       check(days.success, 'Choose 7, 30 or 90 days')
       const n = Number(days.data)
-      const a = await e.DB.prepare(
-        'SELECT * FROM connected_accounts WHERE id=? AND owner=? AND mode=?',
-      )
-        .bind(c.req.param('id'), c.var.user.id, mode(e))
-        .first<Account>()
+      const db = createDb(e.DB)
+      const a = await db
+        .select()
+        .from(connections)
+        .where(
+          and(
+            eq(connections.id, c.req.param('id')!),
+            eq(connections.owner, c.var.user.id),
+            eq(connections.mode, mode(e)),
+          ),
+        )
+        .get()
       check(a, 'This account is no longer connected.', 404)
       if (a.mode === 'demo')
         return c.json({ ...sample(a, n), at: Date.now(), sample: true })
       if (!a.insights) throw denied()
       const key = kind + ':' + n
-      const kept = await e.DB.prepare(
-        'SELECT at,data FROM account_insights WHERE account=? AND kind=?',
-      )
-        .bind(a.id, key)
-        .first<{ at: number; data: string }>()
+      const kept = await db
+        .select({ at: insights.at, data: insights.data })
+        .from(insights)
+        .where(and(eq(insights.account, a.id), eq(insights.kind, key)))
+        .get()
       const old = kept && { ...JSON.parse(kept.data), at: kept.at }
       if (kept && Date.now() - kept.at < fresh) return c.json(old)
       try {

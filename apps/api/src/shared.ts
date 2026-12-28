@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm'
 import { HTTPException } from 'hono/http-exception'
 import type { Context } from 'hono'
 import type { AppEnv } from './index'
@@ -49,6 +50,8 @@ export function report(
   e: unknown,
   extra: Record<string, unknown> = {},
 ) {
+  // Drizzle's own text quotes every value of the query, such as a draft.
+  if (e instanceof DrizzleQueryError) e = e.cause ?? 'Query failed'
   const error =
     e instanceof Error
       ? {
