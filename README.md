@@ -1,6 +1,8 @@
 # PostDrop
 
-**V1 is deployed in demo mode. Social publishing is disabled.** The verification log below tracks each phase.
+**The site runs in live mode with YouTube only. Publishing stays off until `ALLOW_PUBLISH` is `"true"`, and
+Instagram shows as coming soon until its keys are set.** The verification log below tracks each phase, and
+where it says "hosted demo", it describes the site before 2026-12-29.
 
 | Folder      | What                                   |
 |-------------|----------------------------------------|

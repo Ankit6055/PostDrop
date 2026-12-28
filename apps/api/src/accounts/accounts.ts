@@ -75,6 +75,12 @@ export async function unseal(e: Env, context: string, value: string) {
     ),
   )
 }
+// A platform opens once PostDrop has its keys. The demo needs none.
+const opened = (e: Env, p: string) =>
+  mode(e) === 'demo' ||
+  !!(p === 'instagram'
+    ? e.IG_CLIENT_ID && e.IG_CLIENT_SECRET && e.IG_VERSION
+    : e.YT_CLIENT_ID && e.YT_CLIENT_SECRET)
 function config(e: Env, p: string) {
   const ig = p === 'instagram'
   const client_id = ig ? e.IG_CLIENT_ID : e.YT_CLIENT_ID,
@@ -297,13 +303,19 @@ export function accountRoutes(app: Hono<AppEnv>) {
         .bind(...args, c.var.session.id, Date.now() - 600000)
         .all()
     ).results
-    return c.json({ mode: args[1], accounts, pending })
+    const soon = provider.options.filter((p) => !opened(c.env, p))
+    return c.json({ mode: args[1], accounts, pending, soon })
   })
   app.post('/api/connect/:provider', async (c) => {
     const p = provider.parse(c.req.param('provider')),
       e = c.env,
       id = crypto.randomUUID(),
       demo = mode(e) === 'demo'
+    check(
+      opened(e, p),
+      (p === 'instagram' ? 'Instagram' : 'YouTube') + ' is coming soon.',
+      503,
+    )
     const { account } = await input(
       c,
       z.object({ account: z.uuid().optional() }),

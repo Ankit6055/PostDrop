@@ -372,8 +372,8 @@ function Tour({ close, clip }: { close: () => void; clip: number }) {
 }
 const questions = [
   [
-    'Will the demo post to my accounts?',
-    'No. The demo uses sample accounts and simulated publishing. You can practice scheduling and retries without posting to a real audience.',
+    'Will PostDrop post to my accounts?',
+    'Only to accounts you connect, and only posts you confirm. YouTube is opening first and is still being tested. Instagram is coming soon.',
   ],
   [
     'Can I use just one platform?',

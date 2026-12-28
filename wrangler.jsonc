@@ -25,8 +25,10 @@
   ],
   // Production values; .dev.vars overrides them for `wrangler dev`.
   // BETTER_AUTH_SECRET is a secret: `npx wrangler secret put BETTER_AUTH_SECRET`.
+  // Posting also needs ALLOW_PUBLISH set to "true". Without it, accounts can be
+  // connected but nothing is sent. A platform without keys shows as coming soon.
   "vars": {
-    "MODE": "demo",
+    "MODE": "live",
     "BETTER_AUTH_URL": "https://postdrop.stream",
     "TRUSTED_ORIGINS": "https://postdrop.stream"
   },

@@ -149,6 +149,7 @@ export function Publishing({
   jobs,
   problems,
   demo,
+  upcoming = [],
   unsaved,
   slot,
   submit,
@@ -159,6 +160,8 @@ export function Publishing({
   jobs: Job[]
   problems: Record<Platform, string>
   demo: boolean
+  // Platforms that can't be connected yet.
+  upcoming?: Platform[]
   unsaved: boolean
   // A time picked in the calendar.
   slot?: number
@@ -451,17 +454,23 @@ export function Publishing({
                       <b className="min-w-0 wrap-anywhere">
                         {platformName[p]}
                       </b>
-                      <small>No account connected yet.</small>
+                      <small>
+                        {upcoming.includes(p)
+                          ? 'Coming soon. Posts can’t go there yet.'
+                          : 'No account connected yet.'}
+                      </small>
                     </div>
-                    <div className={acts}>
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => go('connections')}
-                      >
-                        Connect {platformName[p]}
-                      </button>
-                    </div>
+                    {!upcoming.includes(p) && (
+                      <div className={acts}>
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => go('connections')}
+                        >
+                          Connect {platformName[p]}
+                        </button>
+                      </div>
+                    )}
                   </>
                 )}
               </div>

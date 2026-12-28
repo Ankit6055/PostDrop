@@ -25,6 +25,8 @@ export type Accounts = {
   mode: string
   accounts: Account[]
   pending: Pending[]
+  // Platforms that can't be connected yet.
+  soon?: Platform[]
 }
 // YouTube access renews itself.
 export const expired = (a: Account) =>
@@ -137,26 +139,33 @@ export function Connections({
       )}
       {platforms.map((p) => {
         const mine = data.accounts.filter((a) => a.provider === p)
+        const soon = data.soon?.includes(p)
         return (
           <section key={p} className="card [.card+&]:mt-4" aria-label={platformName[p]}>
             <div className="strip flex-wrap">
               <PlatformIcon name={p} />
               <b className="flex-none">{platformName[p]}</b>
               <small>
-                {mine.length ? mine.length + ' connected' : 'Not connected'}
+                {mine.length
+                  ? mine.length + ' connected'
+                  : soon
+                    ? 'Coming soon'
+                    : 'Not connected'}
               </small>
-              <button
-                className="secondary ml-auto"
-                disabled={busy}
-                aria-label={
-                  mine.length
-                    ? `Add ${platformName[p]} account`
-                    : 'Connect ' + p
-                }
-                onClick={() => act('/connect/' + p, {})}
-              >
-                {mine.length ? 'Add account' : 'Connect'}
-              </button>
+              {!soon && (
+                <button
+                  className="secondary ml-auto"
+                  disabled={busy}
+                  aria-label={
+                    mine.length
+                      ? `Add ${platformName[p]} account`
+                      : 'Connect ' + p
+                  }
+                  onClick={() => act('/connect/' + p, {})}
+                >
+                  {mine.length ? 'Add account' : 'Connect'}
+                </button>
+              )}
             </div>
             <div className="list">
               {data.pending

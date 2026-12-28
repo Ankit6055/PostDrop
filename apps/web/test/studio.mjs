@@ -626,7 +626,7 @@ try {
   await click('Menu')
   await p.getByRole('link', { name: 'FAQ' }).click()
   await p.locator('#faq summary').first().click()
-  await p.getByText(/The demo uses sample/).waitFor()
+  await p.getByText(/only posts you confirm/).waitFor()
   // The policies open for anyone, in the built site as in development.
   for (const [name, title] of [
     ['Privacy', 'Privacy policy'],
