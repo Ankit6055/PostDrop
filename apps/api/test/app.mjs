@@ -311,8 +311,15 @@ test('errors say what to do, and never what went wrong inside', async (t) => {
   const { prepare } = w.env.DB
   const token = 'ya29.' + 'a'.repeat(40)
   w.env.DB.prepare = (sql) => {
-    if (sql.includes('FROM posts')) throw Error('no such column: ' + token)
-    return prepare(sql)
+    if (!sql.includes('from "posts"')) return prepare(sql)
+    // As D1 does, when the query runs. The query's own values stay out too.
+    return {
+      bind: () => ({
+        raw: async () => {
+          throw Error('no such column: ' + token)
+        },
+      }),
+    }
   }
   w.logs.length = 0
   const broken = await w.call('owner', 'GET /api/posts')
@@ -321,7 +328,7 @@ test('errors say what to do, and never what went wrong inside', async (t) => {
   assert.equal(w.logs.length, 1)
   const log = JSON.parse(w.logs[0])
   assert.deepEqual([log.where, log.method, log.path], ['request', 'GET', '/api/posts'])
-  assert.ok(!w.logs[0].includes(token))
+  assert.equal(log.error, 'Error: no such column: [redacted]')
 })
 test('a refusal the page reacts to comes with its code', async (t) => {
   const w = world(t, { MODE: 'live' })
@@ -335,8 +342,8 @@ test('one failing task of the cron doesn’t hold back the others', async (t) =>
   // What each task asks the database for first.
   const tasks = {
     recover: 'SELECT id,version,due FROM publish_jobs',
-    cleanup: 'DELETE FROM oauth_grants',
-    revoke: 'DELETE FROM revocations',
+    cleanup: 'delete from "oauth_grants"',
+    revoke: 'delete from "revocations"',
   }
   for (const failing of Object.keys(tasks)) {
     const ran = new Set()

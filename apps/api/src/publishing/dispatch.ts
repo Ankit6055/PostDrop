@@ -1,3 +1,6 @@
+import { and, eq } from 'drizzle-orm'
+import { createDb } from '../db'
+import { jobs } from '../db/schema'
 import { mode } from '../accounts/accounts'
 import { report } from '../shared'
 import type { Params } from './run'
@@ -24,11 +27,10 @@ export async function start(e: Env, id: string, version: number, due: number) {
       return
     }
   }
-  await e.DB.prepare(
-    'UPDATE publish_jobs SET dispatched=? WHERE id=? AND version=?',
-  )
-    .bind(Date.now(), id, version)
-    .run()
+  await createDb(e.DB)
+    .update(jobs)
+    .set({ dispatched: Date.now() })
+    .where(and(eq(jobs.id, id), eq(jobs.version, version)))
 }
 export async function recover(e: Env) {
   // Also revisit overdue jobs that stopped reporting progress.
