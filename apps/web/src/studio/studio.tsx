@@ -322,6 +322,21 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       else swap(v, null)
     })
   }
+  // Where the preview stops while the form scrolls: below the header, or higher
+  // when it's taller than the window, so that its end stays in view.
+  const side = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = side.current
+    const view = el?.closest('.view')
+    if (!el || !view) return
+    const watch = new ResizeObserver(() => {
+      const rest = Math.min(76, view.clientHeight - el.offsetHeight - 16)
+      el.style.setProperty('--rest', rest + 'px')
+    })
+    watch.observe(el)
+    watch.observe(view)
+    return () => watch.disconnect()
+  }, [])
   const targets = targetsFor(d, accounts?.accounts)
   const target = targetFor(targets, look)
   // Instagram gets its own export when there is one.
@@ -472,8 +487,184 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             </p>
           )}
           <div className="composer grid min-w-0 grid-cols-[minmax(0,1fr)_296px] items-start gap-5 md:max-lg:grid-cols-[minmax(0,1fr)_248px] md:max-lg:gap-4 max-md:grid-cols-1">
-            {/* The preview stays usable while a video uploads. */}
-            <fieldset className="editor grid min-w-0 gap-4" disabled={busy}>
+            <div className="grid min-w-0 gap-5">
+              {/* The preview stays usable while a video uploads. */}
+              <fieldset className="editor grid min-w-0 gap-4" disabled={busy}>
+                <ChannelCard
+                  key={id + 'instagram'}
+                  p="instagram"
+                  d={d}
+                  edit={editing('instagram')}
+                  accounts={accounts?.accounts ?? []}
+                  problem={(extra || video)?.instagram}
+                  advice={(extra || video)?.advice}
+                  footage={footage(extra || video)}
+                  run={run}
+                >
+                  {video && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {picker(true)}{' '}
+                      {extra && (
+                        <>
+                          <button
+                            className="quiet"
+                            onClick={() => swap(video, null)}
+                          >
+                            Remove {extra.name}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </ChannelCard>
+                <ChannelCard
+                  key={id + 'youtube'}
+                  p="youtube"
+                  d={d}
+                  edit={editing('youtube')}
+                  accounts={accounts?.accounts ?? []}
+                  problem={video?.youtube}
+                  footage={footage(video)}
+                  run={run}
+                />
+              </fieldset>
+              {accounts && video && (
+                <fieldset className="publishing min-w-0" disabled={busy}>
+                  <Publishing
+                    key={id}
+                    post={id}
+                    snapshot={{
+                      ...settled,
+                      original: video.id,
+                      alternate: extra?.id ?? null,
+                    }}
+                    accounts={accounts.accounts}
+                    jobs={jobs.filter((j) => j.post === id)}
+                    problems={{
+                      instagram: (extra || video).instagram,
+                      youtube: video.youtube,
+                    }}
+                    demo={accounts.mode === 'demo'}
+                    upcoming={accounts.soon}
+                    unsaved={unsaved}
+                    slot={slot}
+                    submit={(fn, { asSaved, keepTime } = {}) =>
+                      run(async () => {
+                        if (!asSaved) await save()
+                        let done
+                        try {
+                          done = await fn()
+                        } finally {
+                          await reload()
+                        }
+                        if (!keepTime) plan(undefined)
+                        say(done)
+                      })
+                    }
+                  />
+                </fieldset>
+              )}
+            </div>
+            <aside
+              ref={side}
+              // In one column, the video still comes first. Beside a long form it
+              // stays in view, or as much of its end as fits.
+              className="isolate grid min-w-0 gap-4 max-md:-order-1 md:sticky md:top-(--rest)"
+            >
+              {/* The file button inside does the same without a drag. */}
+              <div
+                className={
+                  (dragging ? 'dragging ' : '') +
+                  'grid min-w-0 justify-items-center gap-3 text-center'
+                }
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  if (!busy) drag(true)
+                }}
+                onDragLeave={(e) => {
+                  if (
+                    !(e.relatedTarget instanceof Node) ||
+                    !e.currentTarget.contains(e.relatedTarget)
+                  )
+                    drag(false)
+                }}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  drag(false)
+                  selectFile(e.dataTransfer.files[0])
+                }}
+              >
+                <div className="relative w-full">
+                  <PlatformIcon
+                    name={target.p}
+                    className="pointer-events-none absolute top-1/2 left-2.5 size-4.5 -translate-y-1/2"
+                  />
+                  <select
+                    className="pl-9.25 font-[520] text-ellipsis"
+                    aria-label="Preview as"
+                    value={target.value}
+                    onChange={(e) =>
+                      setLook(targets.find((t) => t.value === e.target.value)!)
+                    }
+                  >
+                    {targets.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <Phone
+                  key={source}
+                  target={target}
+                  src={source}
+                  shown={view === 'create'}
+                  broken={() => {
+                    // The file may have moved since. The uploaded copy hasn't.
+                    if (fresh || !playing || !local[playing.id]) return false
+                    setLocal(({ [playing.id]: _, ...rest }) => rest)
+                    return true
+                  }}
+                >
+                  <FileVideo className="mb-1.25 size-7.5 stroke-[1.6]" />
+                  <h2 className="text-white">
+                    {dragging ? 'Drop to upload' : 'Add your video'}
+                  </h2>
+                  <p className="text-balance text-white opacity-72">Drop an MP4 or MOV here</p>
+                  {picker()}
+                </Phone>
+                {!d[target.p] && (
+                  <small>
+                    This post isn’t going to {platformName[target.p]}.
+                  </small>
+                )}
+                {progress >= 0 ? (
+                  <div className="w-full">
+                    <progress
+                      className="w-full"
+                      value={progress} max={100} />
+                    <small>
+                      {progress === 100
+                        ? 'Checking video…'
+                        : 'Uploading ' + progress + '%'}
+                    </small>
+                  </div>
+                ) : playing ? (
+                  <>
+                    <div className="grid max-w-full">
+                      <b dir="auto">{playing.name}</b>
+                      <small>
+                        {playing.width} × {playing.height} ·{' '}
+                        {playing.duration.toFixed(1)}s
+                      </small>
+                    </div>
+                    {/* Replaces the video on the screen. */}
+                    {picker(playing === extra)}
+                  </>
+                ) : (
+                  <small>Select the same file to resume an upload.</small>
+                )}
+              </div>
               <CoverCard
                 key={id + 'cover'}
                 d={d}
@@ -483,180 +674,11 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                   instagram: footage(extra || video),
                   youtube: footage(video),
                 }}
+                busy={busy}
                 run={run}
               />
-              <ChannelCard
-                key={id + 'instagram'}
-                p="instagram"
-                d={d}
-                edit={editing('instagram')}
-                accounts={accounts?.accounts ?? []}
-                problem={(extra || video)?.instagram}
-                advice={(extra || video)?.advice}
-                footage={footage(extra || video)}
-                run={run}
-              >
-                {video && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {picker(true)}{' '}
-                    {extra && (
-                      <>
-                        <button
-                          className="quiet"
-                          onClick={() => swap(video, null)}
-                        >
-                          Remove {extra.name}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-              </ChannelCard>
-              <ChannelCard
-                key={id + 'youtube'}
-                p="youtube"
-                d={d}
-                edit={editing('youtube')}
-                accounts={accounts?.accounts ?? []}
-                problem={video?.youtube}
-                footage={footage(video)}
-                run={run}
-              />
-            </fieldset>
-            {/* The file button inside does the same without a drag. */}
-            {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
-            <aside
-              // In one column, the video still comes first. Beside a long form it
-              // stays in view, where all of it fits.
-              className={
-                (dragging ? 'dragging ' : '') +
-                'isolate grid min-w-0 justify-items-center gap-3 text-center max-md:-order-1 md:[@media(min-height:880px)]:sticky md:[@media(min-height:880px)]:top-19'
-              }
-              onDragOver={(e) => {
-                e.preventDefault()
-                if (!busy) drag(true)
-              }}
-              onDragLeave={(e) => {
-                if (
-                  !(e.relatedTarget instanceof Node) ||
-                  !e.currentTarget.contains(e.relatedTarget)
-                )
-                  drag(false)
-              }}
-              onDrop={(e) => {
-                e.preventDefault()
-                drag(false)
-                selectFile(e.dataTransfer.files[0])
-              }}
-            >
-              <div className="relative w-full">
-                <PlatformIcon
-                  name={target.p}
-                  className="pointer-events-none absolute top-1/2 left-2.5 size-4.5 -translate-y-1/2"
-                />
-                <select
-                  className="pl-9.25 font-[520] text-ellipsis"
-                  aria-label="Preview as"
-                  value={target.value}
-                  onChange={(e) =>
-                    setLook(targets.find((t) => t.value === e.target.value)!)
-                  }
-                >
-                  {targets.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <Phone
-                key={source}
-                target={target}
-                src={source}
-                shown={view === 'create'}
-                broken={() => {
-                  // The file may have moved since. The uploaded copy hasn't.
-                  if (fresh || !playing || !local[playing.id]) return false
-                  setLocal(({ [playing.id]: _, ...rest }) => rest)
-                  return true
-                }}
-              >
-                <FileVideo className="mb-1.25 size-7.5 stroke-[1.6]" />
-                <h2 className="text-white">
-                  {dragging ? 'Drop to upload' : 'Add your video'}
-                </h2>
-                <p className="text-balance text-white opacity-72">Drop an MP4 or MOV here</p>
-                {picker()}
-              </Phone>
-              {!d[target.p] && (
-                <small>
-                  This post isn’t going to {platformName[target.p]}.
-                </small>
-              )}
-              {progress >= 0 ? (
-                <div className="w-full">
-                  <progress
-                    className="w-full"
-                    value={progress} max={100} />
-                  <small>
-                    {progress === 100
-                      ? 'Checking video…'
-                      : 'Uploading ' + progress + '%'}
-                  </small>
-                </div>
-              ) : playing ? (
-                <>
-                  <div className="grid max-w-full">
-                    <b dir="auto">{playing.name}</b>
-                    <small>
-                      {playing.width} × {playing.height} ·{' '}
-                      {playing.duration.toFixed(1)}s
-                    </small>
-                  </div>
-                  {/* Replaces the video on the screen. */}
-                  {picker(playing === extra)}
-                </>
-              ) : (
-                <small>Select the same file to resume an upload.</small>
-              )}
             </aside>
           </div>
-          {accounts && video && (
-            <fieldset className="publishing mt-5 min-w-0" disabled={busy}>
-              <Publishing
-                key={id}
-                post={id}
-                snapshot={{
-                  ...settled,
-                  original: video.id,
-                  alternate: extra?.id ?? null,
-                }}
-                accounts={accounts.accounts}
-                jobs={jobs.filter((j) => j.post === id)}
-                problems={{
-                  instagram: (extra || video).instagram,
-                  youtube: video.youtube,
-                }}
-                demo={accounts.mode === 'demo'}
-                upcoming={accounts.soon}
-                unsaved={unsaved}
-                slot={slot}
-                submit={(fn, { asSaved, keepTime } = {}) =>
-                  run(async () => {
-                    if (!asSaved) await save()
-                    let done
-                    try {
-                      done = await fn()
-                    } finally {
-                      await reload()
-                    }
-                    if (!keepTime) plan(undefined)
-                    say(done)
-                  })
-                }
-              />
-            </fieldset>
-          )}
         </section>
         {view === 'calendar' && (
           <Calendar

@@ -371,10 +371,10 @@ export function Phone({
                 publish it.
               </p>
             )}
-            {src && !failed && !playing && ratio > 0 && (
-              <Play className="pointer-events-none absolute top-[46%] left-1/2 size-[3.8em] -translate-1/2 stroke-[1.9] opacity-85" fill="currentColor" />
-            )}
           </div>
+          {src && !failed && !playing && ratio > 0 && (
+            <Play className="pointer-events-none absolute top-1/2 left-1/2 size-[3.8em] -translate-1/2 stroke-[1.9] opacity-85" fill="currentColor" />
+          )}
           {!src && (
             // In the middle of the video, which YouTube ends above its tab bar.
             <div

@@ -347,6 +347,27 @@ const checkCovers = async () => {
   await one.getByText('Instagram shows the first frame, and YouTube picks one.').waitFor()
   const red = await add(one, 'red')
   assert.equal(uploads, 1)
+  // It sits below the phone. Where both don't fit, scrolling the form leaves
+  // the end of them in view.
+  for (const height of [930, 1500]) {
+    await resize({ width: 1200, height })
+    const [phone, card] = await p.evaluate(() =>
+      ['.phone', '.covers'].map((x) =>
+        document.querySelector(x).getBoundingClientRect().toJSON(),
+      ),
+    )
+    assert.ok(card.top > phone.bottom && card.left === phone.left)
+    const side = () =>
+      p.locator('.composer aside').evaluate((el) => {
+        const view = el.closest('.view').getBoundingClientRect()
+        const over = el.getBoundingClientRect().bottom - view.bottom
+        return { rest: parseFloat(getComputedStyle(el).top), over }
+      })
+    const { rest, over } = await side()
+    assert.equal(over > 0, height === 930)
+    assert.equal(rest === 76, height === 1500)
+  }
+  await resize({ width: 1200, height: 930 })
   await shot('same')
   await same.uncheck()
   assert.deepEqual([await src(cover), await src(thumbnail)], [red, red])
@@ -387,7 +408,7 @@ const checkCovers = async () => {
   await cover.getByRole('button', { name: 'Choose frame' }).click()
   await use.waitFor()
   // The arrow keys work right away.
-  const slider = frames.getByLabel('Frame')
+  const slider = frames.getByLabel('Frame', { exact: true })
   const at = Number(await slider.inputValue())
   await p.keyboard.press('ArrowRight')
   assert.ok(Number(await slider.inputValue()) > at)
@@ -414,7 +435,7 @@ const checkCovers = async () => {
     await frames
       .locator('button')
       .evaluateAll((all) => all.map((el) => el.scrollWidth <= el.clientWidth)),
-    [true, true],
+    [true, true, true, true],
   )
   await text('')
   await resize({ width: 1200, height: 930 })
@@ -423,6 +444,34 @@ const checkCovers = async () => {
     const v = document.querySelector('.frame-picker video')
     return !v.seeking && Math.abs(v.currentTime - 2) < 0.1
   })
+  // The stills along the slider are all there, and drawn from the video.
+  await p.waitForFunction(() => {
+    const strip = document.querySelector('.filmstrip')
+    const c = strip.getContext('2d')
+    return Array.from({ length: 9 }, (_, i) =>
+      c.getImageData((i + 0.5) * (strip.width / 9), 50, 1, 1).data,
+    ).every(([r, , b, a]) => a === 255 && b > 200 && r < 60)
+  })
+  // One frame at a time, and never past either end.
+  const reached = (to) =>
+    p.waitForFunction((to) => {
+      const v = document.querySelector('.frame-picker video')
+      return !v.seeking && Math.abs(v.currentTime - to) < 0.01
+    }, to)
+  const [back, next] = ['Previous frame', 'Next frame'].map((name) =>
+    frames.getByRole('button', { name }),
+  )
+  await next.click()
+  await reached(2 + 1 / 30)
+  await back.click()
+  await reached(2)
+  await slider.press('Home')
+  assert.equal(await slider.inputValue(), '0')
+  assert.ok(await back.isDisabled())
+  await slider.press('End')
+  assert.ok(await next.isDisabled())
+  await slider.fill('2')
+  await reached(2)
   await shot('frames')
   // On a slow connection, it says what the composer is waiting for.
   let store
@@ -445,7 +494,7 @@ const checkCovers = async () => {
   // It opens again where it was left, and can be given up.
   await cover.getByRole('button', { name: 'Choose frame' }).click()
   await use.waitFor()
-  assert.equal(await frames.getByLabel('Frame').inputValue(), '2')
+  assert.equal(await frames.getByLabel('Frame', { exact: true }).inputValue(), '2')
   await p.keyboard.press('Escape')
   await frames.waitFor({ state: 'detached' })
   await thumbnail.getByRole('button', { name: 'Use Instagram cover' }).click()
@@ -467,7 +516,6 @@ const checkCovers = async () => {
   await thumbnail.getByText('Your image').waitFor()
   await thumbnail.getByText(/edges are cropped/).waitFor()
   await drawn(thumbnail)
-  // Transparent parts turn white, and any image ends up small enough.
   const made = (source, format, ...rest) =>
     execFileSync(
       'ffmpeg',
@@ -476,6 +524,33 @@ const checkCovers = async () => {
       ),
       { maxBuffer: 5e7 },
     )
+  // An image can also be dropped here, but not while the composer is busy.
+  const drop = async (field, name, type, buffer) => {
+    const data = await p.evaluateHandle(
+      ([name, type, bytes]) => {
+        const data = new DataTransfer()
+        const file = Uint8Array.from(atob(bytes), (x) => x.charCodeAt(0))
+        data.items.add(new File([file], name, { type }))
+        return data
+      },
+      [name, type, buffer.toString('base64')],
+    )
+    await field.dispatchEvent('dragover', { dataTransfer: data })
+    await field.dispatchEvent('drop', { dataTransfer: data })
+  }
+  const dropped = made('color=c=navy:s=900x1600', 'rgb24')
+  const answered = p.waitForResponse('**/api/images')
+  await drop(thumbnail, 'dropped.png', 'image/png', dropped)
+  const { id: landed } = await (await answered).json()
+  await thumbnail.locator(`img[src$="${landed}"]`).waitFor()
+  await drop(thumbnail, 'reel.mp4', 'video/mp4', buffer)
+  await p.getByText(/This image can’t be opened/).waitFor()
+  const locked = p.locator('.covers').locator('..')
+  await locked.evaluate((el) => (el.disabled = true))
+  await drop(thumbnail, 'wide.png', 'image/png', wide)
+  await locked.evaluate((el) => (el.disabled = false))
+  assert.ok((await src(thumbnail)).endsWith(landed))
+  // Transparent parts turn white, and any image ends up small enough.
   await own('clear.png', 'image/png', made('color=c=black@0:s=900x1600,format=rgba', 'rgba'))
   await thumbnail.locator('img').waitFor()
   await p.waitForFunction(() => {
@@ -524,7 +599,7 @@ const checkCovers = async () => {
   ])
   const replace = (name, buffer) =>
     p
-      .locator('.composer aside input[type=file]')
+      .locator('.composer aside input[accept^=video]')
       .setInputFiles({ name, mimeType: 'video/mp4', buffer })
   await look.selectOption({ label: 'YouTube Short' })
   await replace('other.mp4', other)
@@ -706,6 +781,13 @@ try {
     assert.equal(await overflow(), 0)
   }
   await p.setViewportSize({ width: 1200, height: 930 })
+  // Without a video there's no frame to choose, and it says why.
+  const choose = p.getByRole('button', { name: 'Choose frame' })
+  assert.ok(await choose.isDisabled())
+  assert.equal(
+    await choose.evaluate((el) => document.getElementById(el.getAttribute('aria-describedby')).textContent),
+    'Add your video to choose a frame from it.',
+  )
   if (process.env.SCREENSHOT_CREATE)
     await p.screenshot({ path: process.env.SCREENSHOT_CREATE })
   await checkGutters()
@@ -1024,7 +1106,7 @@ try {
   await click('Use shared text for ' + second)
   const swap = async (name, buffer) => {
     await p
-      .locator('.composer aside input[type=file]')
+      .locator('.composer aside input[accept^=video]')
       .setInputFiles({ name, mimeType: 'video/mp4', buffer })
     await p.locator('aside').getByText(name).waitFor({ timeout: 15000 })
   }
