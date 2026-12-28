@@ -4,12 +4,14 @@ import type { Account } from '../accounts/accounts'
 import { PlatformIcon } from '../shared/brand'
 import { Bars, type Bar } from './chart'
 import { calendar, when } from '../shared/page'
+import { Bone } from '../shared/skeleton'
 import { Daily } from './daily'
 import { metrics, amount, date, share } from './metrics'
 import { change, figure, Notice, Panel, Problem, Tile, tile } from './parts'
 import { PostList } from './posts'
+import { ChannelLoading } from './skeleton'
 import { useStats } from './stats'
-import { bone, fading, tiles } from './table'
+import { fading, tiles } from './table'
 import { BestTimes } from './times'
 
 export function Channel({
@@ -46,6 +48,11 @@ export function Channel({
         <h2>
           <bdi>{a.label}</bdi>
         </h2>
+        {!data && !error && (
+          <span className="flex h-[1lh] items-center text-caption">
+            <Bone className="w-32" />
+          </span>
+        )}
         {data && (
           <small>
             {new Intl.DateTimeFormat(undefined, {
@@ -66,12 +73,7 @@ export function Channel({
             <Problem error={error} account={a} retry={retry} />
           </div>
         ) : (
-          <div className={tiles} role="img" aria-label="Loading statistics">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className={tile + bone + 'max-md:min-h-6'} />
-            ))}
-            <div className={'card h-75 flex-[1_1_100%] ' + bone} />
-          </div>
+          <ChannelLoading count={5} />
         )}
       </div>
     )

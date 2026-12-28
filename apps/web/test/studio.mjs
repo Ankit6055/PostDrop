@@ -255,6 +255,24 @@ const checkProfile = async () => {
   const removal = p.getByRole('dialog', { name: 'Remove photo' })
   await removal.waitFor()
   await shot('remove-photo')
+  // Buttons answer the pointer with their color alone.
+  for (const name of ['Keep photo', 'Remove photo']) {
+    const choice = removal.getByRole('button', { name })
+    const look = () =>
+      choice.evaluate(async (el) => {
+        await Promise.all(el.getAnimations().map((a) => a.finished))
+        const { x, y } = el.getBoundingClientRect()
+        const { backgroundColor, backgroundImage, boxShadow } =
+          getComputedStyle(el)
+        return { place: [x, y, boxShadow], fill: backgroundColor + backgroundImage }
+      })
+    await removal.getByRole('heading').hover()
+    const before = await look()
+    await choice.hover()
+    const after = await look()
+    assert.deepEqual(after.place, before.place, name + ' moves')
+    assert.notEqual(after.fill, before.fill, name + ' ignores the pointer')
+  }
   await click('Keep photo')
   await removal.waitFor({ state: 'hidden' })
   assert.equal(await photo.count(), 1)

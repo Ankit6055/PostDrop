@@ -79,6 +79,20 @@ try {
   await context.addCookies([{ ...signIn(createUser()), url }])
   await p.goto(url + '#analytics')
   await p.getByText('No accounts yet').waitFor()
+  // Drafts that didn't load aren't taken for none, and can be asked for again.
+  await p.route(
+    '**/api/posts',
+    (route) => route.fulfill({ status: 400, json: { error: 'Not now.' } }),
+    { times: 1 },
+  )
+  await p.goto(url + '#drafts')
+  await p.reload()
+  await p.getByText('This couldn’t be loaded.').waitFor()
+  assert.equal(await p.getByText('No drafts yet').count(), 0)
+  await click('Try again')
+  await p.getByText('No drafts yet').waitFor()
+  await click('Dismiss message')
+  await visit('Analytics')
   await p.getByRole('link', { name: 'Connect an account' }).click()
   await click('Connect instagram')
   await click('Connect account')

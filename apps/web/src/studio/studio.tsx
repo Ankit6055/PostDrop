@@ -30,8 +30,15 @@ import {
   type Post,
 } from '../compose/draft'
 import { createRoot } from 'react-dom/client'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { api, endSession, patiently, upload } from '../shared/api'
+import {
+  AccountsLoading,
+  DraftsLoading,
+  PostsLoading,
+} from '../shared/skeleton'
+import { Notice } from '../analytics/parts'
+import { OverviewLoading } from '../analytics/skeleton'
 import { ask as askToClose, forget, recall, remember } from '../shared/keep'
 export type Video = {
   id: string
@@ -65,6 +72,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const [jobs, setJobs] = useState<Job[]>([])
   // Until the first answer, no posts isn't the same as none.
   const [loaded, arrive] = useState(false)
+  // Something the page needs didn't load, however often it was asked for.
+  const [missed, miss] = useState(false)
   const reload = async () => {
     setJobs(await api('/jobs'))
     arrive(true)
@@ -89,6 +98,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           (e) => {
             // Once is enough. The next answer clears it.
             if (!outage.current) warn(e.message)
+            miss(true)
             outage.current = e.message
           },
         )
@@ -110,6 +120,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     if (blocked) patiently(refresh).catch((e) => warn(e.message))
   }, [blocked])
   const [posts, setPosts] = useState<Post[]>([])
+  const [listed, list] = useState(false)
   const [restored] = useState(() => recall(user.id))
   const [id, setId] = useState(() => restored?.id ?? crypto.randomUUID())
   const [d, set] = useState(restored?.d ?? empty)
@@ -138,10 +149,20 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     const timeout = setTimeout(() => say(''), 8000)
     return () => clearTimeout(timeout)
   }, [message])
-  const load = async () => setPosts(await api('/posts'))
+  const load = async () => {
+    setPosts(await api('/posts'))
+    list(true)
+  }
+  const fetchAll = (asks: (() => Promise<void>)[]) => {
+    miss(false)
+    for (const ask of asks)
+      patiently(ask).catch((e) => {
+        warn(e.message)
+        miss(true)
+      })
+  }
   useEffect(() => {
-    patiently(refresh).catch((e) => warn(e.message))
-    patiently(load).catch((e) => warn(e.message))
+    fetchAll([refresh, load])
     if (restored) say('Your unsaved changes are back.')
   }, [restored])
   // Where the last click was, and in which dialog, if any.
@@ -425,6 +446,14 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       alert: true,
     },
   }
+  const until = (known: boolean, skeleton: ReactNode) =>
+    known ? undefined : missed ? (
+      <Notice retry={() => fetchAll([refresh, load, reload])}>
+        This couldn’t be loaded.
+      </Notice>
+    ) : (
+      skeleton
+    )
   return (
     <div
       className="studio flex h-svh bg-paper text-sm leading-[1.45] tracking-[-0.006em] wrap-anywhere max-md:block max-md:h-auto max-md:min-h-svh max-md:bg-main"
@@ -713,6 +742,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         {view === 'scheduled' && (
           <Posts
             key="scheduled"
+            pending={until(loaded, <PostsLoading />)}
             jobs={jobs}
             posts={posts}
             accounts={accounts?.accounts}
@@ -724,6 +754,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           <Posts
             key="history"
             past
+            pending={until(loaded, <PostsLoading />)}
             jobs={jobs}
             posts={posts}
             accounts={accounts?.accounts}
@@ -734,37 +765,45 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         {view === 'drafts' && (
           <section className={page}>
             <Head title="Drafts" />
-            {posts.length ? (
-              <div className="card list">
-                {posts.map((p) => (
-                  <DraftRow
-                    key={p.id}
-                    post={p}
-                    busy={busy}
-                    active={jobs.some((j) => j.post === p.id && isActive(j))}
-                    open={() => reopen(p.id)}
-                    remove={() =>
-                      run(async () => {
-                        await api('/posts/' + p.id, undefined, 'DELETE')
-                        if (p.id === id) await open()
-                        await Promise.all([load(), reload()])
-                        say('Draft deleted.')
-                      })
-                    }
-                  />
-                ))}
-              </div>
-            ) : (
-              <Empty icon={FileVideo} title="No drafts yet">
-                Save a video as a draft to finish it later.
-              </Empty>
-            )}
+            {until(listed, <DraftsLoading />) ??
+              (posts.length ? (
+                <div className="card list">
+                  {posts.map((p) => (
+                    <DraftRow
+                      key={p.id}
+                      post={p}
+                      busy={busy}
+                      active={jobs.some((j) => j.post === p.id && isActive(j))}
+                      open={() => reopen(p.id)}
+                      remove={() =>
+                        run(async () => {
+                          await api('/posts/' + p.id, undefined, 'DELETE')
+                          if (p.id === id) await open()
+                          await Promise.all([load(), reload()])
+                          say('Draft deleted.')
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              ) : (
+                <Empty icon={FileVideo} title="No drafts yet">
+                  Save a video as a draft to finish it later.
+                </Empty>
+              ))}
           </section>
         )}
-        {view === 'analytics' && <Analytics data={accounts} plan={compose} />}
+        {view === 'analytics' && (
+          <Analytics
+            data={accounts}
+            pending={until(!!accounts, <OverviewLoading />)}
+            plan={compose}
+          />
+        )}
         {view === 'connections' && (
           <section className={page}>
             <Head title="Connected accounts" />
+            {until(!!accounts, <AccountsLoading />)}
             {accounts && (
               <Connections
                 data={accounts}

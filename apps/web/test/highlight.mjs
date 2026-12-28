@@ -1,5 +1,5 @@
-// How the highlight of the current tab moves, in the sidebar and in the
-// switcher that phones have under Calendar. Every animation is held the moment
+// How the highlight of the current tab moves, in the sidebar, in the switcher
+// that phones have under Calendar and in a row of choices. Every animation is held the moment
 // it starts, so what's measured doesn't depend on how fast this computer is.
 import assert from 'node:assert/strict'
 
@@ -181,4 +181,43 @@ export async function checkHighlight(p, url) {
     !matchMedia('(prefers-reduced-motion: reduce)').matches)
   assert.equal(await count(), before)
   await slides('create', side, down)
+
+  // A row of choices does the same, and its highlight takes the width of each.
+  await visit('calendar')
+  const choice = (name) => p.getByRole('button', { name, exact: true })
+  const group = p.getByRole('group', { name: 'Calendar view' })
+  // The view that was chosen last is saved.
+  if ((await choice('Week').getAttribute('aria-pressed')) !== 'true')
+    await choice('Week').click()
+  const pill = group.locator('[aria-pressed=true] .pill')
+  const box = async (what) => {
+    const { x, y, width } = await what.boundingBox()
+    return [x, y, width]
+  }
+  const seek = (time) =>
+    p.evaluate((time) => (window.runs.at(-1).currentTime = time), time)
+  for (const [from, to] of [['Week', 'Month'], ['Month', 'Week']]) {
+    await p.evaluate(() => window.runs.forEach((run) => run.finish()))
+    before = await count()
+    const start = await box(choice(from))
+    await choice(to).click()
+    assert.equal(await count(), before + 1, to + ' did not slide once')
+    const end = await box(choice(to))
+    assert.ok(Math.abs(start[2] - end[2]) > 2)
+    await seek(0)
+    same(await box(pill), start, to + ' jumped')
+    await seek(60)
+    const [x, , width] = await box(pill)
+    for (const [now, i] of [[x, 0], [width, 2]]) {
+      const done = (now - start[i]) / (end[i] - start[i])
+      assert.ok(done > 0.3 && done < 0.8, `${to} was at ${done} after 60ms`)
+    }
+    await seek(200)
+    same(await box(pill), end, to + ' ended elsewhere')
+  }
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  before = await count()
+  await choice('Month').click()
+  same(await box(pill), await box(choice('Month')), 'A choice without motion')
+  assert.equal(await count(), before)
 }

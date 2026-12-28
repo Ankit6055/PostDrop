@@ -83,17 +83,28 @@ async function sweep(views, state, large = false) {
       await press(busiest)
     }
     // Numbers arrive a moment after the page does.
-    if (view === 'analytics' && !['empty', 'one'].includes(state))
+    if (
+      view === 'analytics' &&
+      !['empty', 'one', 'slow', 'numbers'].includes(state)
+    )
       await p.locator('.channel-row dl').first().waitFor()
-    if (on[view] === 'analytics' && view !== 'choice' && state !== 'empty') {
+    if (
+      on[view] === 'analytics' &&
+      view !== 'choice' &&
+      view + state !== 'analyticsnumbers' &&
+      !['empty', 'slow'].includes(state)
+    ) {
       const group = view === 'statistics' ? 'Instagram' : 'YouTube'
       if (state !== 'one') {
         await p.getByLabel('Account', { exact: true }).click()
         const names = p.getByRole('group', { name: group })
         await names.getByRole('option').first().click()
       }
-      await p.locator('.about').first().waitFor()
-      if (view === 'table') await press('Table')
+      if (state === 'numbers') await p.locator('.loading').first().waitFor()
+      else await p.locator('.about').first().waitFor()
+      if (state === 'numbers') {
+        // There's no chart to look at yet.
+      } else if (view === 'table') await press('Table')
       else {
         // With the numbers of its last day.
         await p.locator('.chart svg').waitFor()
@@ -115,6 +126,14 @@ async function sweep(views, state, large = false) {
     if (view === 'moment') {
       await press('Choose date and time')
       await p.getByRole('listbox', { name: 'Time' }).waitFor()
+    }
+    if (view + state === 'analyticsnumbers')
+      await p.locator('.channel-row .bone').first().waitFor()
+    // Nothing to show yet isn't the same as nothing at all.
+    if (state === 'slow') {
+      await p.locator('.loading').first().waitFor()
+      if (await p.getByText(/^(No |Nothing )/).count())
+        problems.push(`${view} looks empty while it loads`)
     }
     if (view === 'choice') {
       await p.getByLabel('Account', { exact: true }).click()
@@ -144,7 +163,9 @@ async function sweep(views, state, large = false) {
         )
           found.add('the page scrolls sideways')
         for (const el of document.querySelectorAll('.studio *')) {
-          if (!el.checkVisibility() || el.closest('svg, .screen')) continue
+          if (!el.checkVisibility()) continue
+          // The light over a line that's loading passes beyond its ends.
+          if (el.closest('svg, .screen, .bone > *')) continue
           // Doubled text makes the table of posts scroll by itself.
           if (large && el.closest('.posts table')) continue
           // The table of days always does, as far as it needs to.
@@ -270,6 +291,9 @@ try {
       ...['demo', 'worst', 'empty', 'one'].map((state) => sweep(list, state)),
       sweep(list, 'worst', true),
     ]),
+    sweep(['scheduled', 'drafts', 'history', 'connections'], 'slow'),
+    sweep(['analytics'], 'slow'),
+    sweep(['analytics', 'channel', 'statistics'], 'numbers'),
     sweep(more, 'demo'),
     sweep(most, 'worst'),
     sweep(most, 'worst', true),
