@@ -17,6 +17,7 @@ import {
   type Platform,
 } from '../accounts/accounts'
 import { ChannelCard } from '../compose/channel'
+import { CoverCard } from '../compose/cover'
 import { Phone, targetFor, targetsFor, type Look } from '../compose/phone'
 import { PlatformIcon } from '../shared/brand'
 import {
@@ -473,6 +474,17 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           <div className="composer grid min-w-0 grid-cols-[minmax(0,1fr)_296px] items-start gap-5 md:max-lg:grid-cols-[minmax(0,1fr)_248px] md:max-lg:gap-4 max-md:grid-cols-1">
             {/* The preview stays usable while a video uploads. */}
             <fieldset className="editor grid min-w-0 gap-4" disabled={busy}>
+              <CoverCard
+                key={id + 'cover'}
+                d={d}
+                edit={(next, p) => (p ? editing(p)(next) : edit(next))}
+                accounts={accounts?.accounts ?? []}
+                footage={{
+                  instagram: footage(extra || video),
+                  youtube: footage(video),
+                }}
+                run={run}
+              />
               <ChannelCard
                 key={id + 'instagram'}
                 p="instagram"

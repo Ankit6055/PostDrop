@@ -91,6 +91,7 @@ export function Profile({
   const name = user.name.trim() || user.email
   const menu = useRef<HTMLDivElement>(null)
   const file = useRef<HTMLInputElement>(null)
+  const removal = useRef<HTMLDialogElement>(null)
   const [photo, setPhoto] = useState(user.image)
   const [saving, lock] = useState(false)
   const themes = useRef<HTMLDivElement>(null)
@@ -235,7 +236,10 @@ export function Profile({
               type="button"
               className={item}
               disabled={saving}
-              onClick={() => save()}
+              onClick={() => {
+                close()
+                removal.current?.showModal()
+              }}
             >
               <Trash2 className="text-muted" />
               Remove photo
@@ -334,6 +338,29 @@ export function Profile({
           </button>
         </div>
       </div>
+      <dialog className="review" ref={removal} aria-label="Remove photo">
+        <h2>Remove your photo?</h2>
+        <p>Your initial will show instead. You can add a photo again anytime.</p>
+        <div className="bar">
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => removal.current?.close()}
+          >
+            Keep photo
+          </button>
+          <button
+            type="button"
+            className="primary danger"
+            onClick={() => {
+              removal.current?.close()
+              void save()
+            }}
+          >
+            Remove photo
+          </button>
+        </div>
+      </dialog>
     </div>
   )
 }

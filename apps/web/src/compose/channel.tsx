@@ -1,10 +1,17 @@
 import { useRef, type ReactNode } from 'react'
 import { PlatformIcon } from '../shared/brand'
-import { CoverField, coverOf, coverText, type Footage } from './cover'
+import {
+  CoverField,
+  coverOf,
+  coverText,
+  toggleLook,
+  type Footage,
+} from './cover'
 import { capitalize, field } from '../shared/page'
 import { expired, type Account, type Platform } from '../accounts/accounts'
 import { CaptionCount, ReelOptions, ShortOptions } from './options'
 import {
+  allOwn,
   channelsFor,
   platformName,
   sharedText,
@@ -30,9 +37,10 @@ function Fields({
   p: Platform
   value: Partial<Text>
   edit: (next: Partial<Text>) => void
-  stills: Stills
+  // Only for text of its own. The shared images are in a card of their own.
+  stills?: Stills
 }) {
-  const still = (
+  const still = stills && (
     <CoverField
       p={p}
       value={coverOf(p, value)}
@@ -163,7 +171,7 @@ export function ChannelCard({
   // An only account can't be left out. The platform's own checkbox does that.
   const only = mine.length === 1 && !lost.length
   const live = picked.filter((c) => !lost.includes(c))
-  const allCustom = live.length > 0 && live.every((c) => c.custom)
+  const allCustom = allOwn(d, p, accounts)
   const all = mine.every((a) => picked.some((c) => c.id === a.id))
   const change = (next: Channel[], id?: string) =>
     edit(
@@ -190,8 +198,7 @@ export function ChannelCard({
       <label className="group strip cursor-pointer has-[input:not(:checked)]:text-muted">
         <input
           type="checkbox"
-          // Looks like a switch, at the end of the line.
-          className="order-1 ml-auto h-5 w-8.5 flex-none cursor-pointer appearance-none rounded-[10px] bg-[color-mix(in_srgb,var(--ink)_26%,transparent)] p-0.5 transition-[background-color] duration-160 before:block before:size-4 before:rounded-full before:bg-white before:shadow-[0_1px_2px_#0000004d] before:transition-transform before:duration-160 checked:bg-ink checked:before:translate-x-3.5 checked:before:bg-paper"
+          className={toggleLook}
           checked={d[p]}
           onChange={(e) => edit({ [p]: e.target.checked })}
         />{' '}
@@ -331,7 +338,6 @@ export function ChannelCard({
           {!allCustom && (
             <Fields
               p={p}
-              stills={stills}
               value={d}
               edit={(next) => edit(next, live.find((c) => !c.custom)?.id)}
             />

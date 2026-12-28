@@ -1,28 +1,8 @@
-import {
-  CircleUserRound,
-  Ellipsis,
-  EllipsisVertical,
-  Forward,
-  Heart,
-  House,
-  ListVideo,
-  MessageCircle,
-  MessageSquareText,
-  Music2,
-  Pause,
-  Play,
-  Plus,
-  RefreshCw,
-  Repeat2,
-  Search,
-  Send,
-  SquarePlay,
-  Volume2,
-  VolumeX,
-} from 'lucide-react'
+import { Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Account, Platform } from '../accounts/accounts'
 import { initial } from '../shared/page'
+import { instagram, youtube } from './app-icons'
 import { slider } from './cover'
 import { channelsFor, platforms, type Draft, type Text } from './draft'
 
@@ -61,42 +41,48 @@ export const targetFor = (targets: Target[], look: Look) =>
 // The phone is a black device in both themes, and so are the apps on it. Sizes
 // inside follow its width. The app steps back until there's a video to show.
 const app = 'in-[.vacant]:opacity-45 max-md:in-[.vacant]:hidden '
-const icon = 'size-[1.95em] stroke-[1.9]'
-const tabIcon = 'size-[2.4em] stroke-[1.9]'
+const icon = 'size-[1.8em]'
+const tabIcon = 'size-[2.4em]'
 const face =
-  'grid size-[2.2em] flex-none place-items-center rounded-full bg-[#6b6c73] font-semibold uppercase not-italic'
+  'grid size-[2em] flex-none place-items-center rounded-full bg-[#6b6c73] font-semibold uppercase not-italic'
 const follow =
-  'flex-none border px-[0.75em] py-[0.25em] text-[0.92em] font-semibold '
-const words = 'm-0 overflow-hidden text-left text-[1em] font-[450] text-white '
+  'flex-none border px-[0.8em] text-[0.9em] font-semibold '
+const words = 'm-0 overflow-hidden text-left text-[0.95em] font-[450] text-white '
 const sound =
-  'size-[2em] rounded-[0.5em] border-[0.14em] border-white bg-[linear-gradient(135deg,#7a7b82,#35363a)]'
+  'size-[2em] rounded-[0.45em] border-[0.13em] border-white bg-[linear-gradient(135deg,#7a7b82,#35363a)]'
 const top =
   app +
-  'pointer-events-none absolute inset-x-[1.1em] top-[3.8em] flex items-center gap-[1.1em] '
+  'pointer-events-none absolute inset-x-[0.8em] top-[3.8em] flex items-center '
 const rail =
   app +
-  'rail pointer-events-none absolute right-[0.8em] bottom-[6em] grid justify-items-center gap-[1.35em]'
+  'rail pointer-events-none absolute grid justify-items-center '
 const byline =
-  app + 'absolute right-[4.2em] bottom-[5.4em] left-[1em] isolate grid gap-[0.6em] '
-const shorts = (
-  <svg viewBox="0 0 32 32" className={'lucide ' + tabIcon}>
-    <path
-      fill="currentColor"
-      stroke="none"
-      d="M19 1.4a7 7 0 0 1 6.5 12.4l-3.1 1.6a7 7 0 0 1 .1 12.3L13 31a7 7 0 0 1-6.5-12.4l3.1-1.7a7 7 0 0 1-.1-12.2Z"
-    />
-    <path fill="#0f0f0f" stroke="none" d="M13.2 11.2v9.6l8-4.8z" />
-  </svg>
-)
+  app + 'absolute right-[4.2em] left-[1em] isolate grid gap-[0.7em] '
 const status = (
   <div className="pointer-events-none absolute top-[1em] right-[1.7em] left-[2em] flex items-center justify-between font-semibold max-md:in-[.vacant]:hidden">
     <span>9:41</span>
     <i className="absolute left-1/2 h-[1.95em] w-[6.6em] translate-x-[calc(-50%-0.15em)] rounded-[1em] bg-black" />
-    <svg className="w-[3.7em]" viewBox="0 0 46 12" fill="currentColor">
-      <path d="M0 8h3v4H0zM4.5 5.5h3V12h-3zM9 3h3v9H9zM13.5 0h3v12h-3z" />
-      <rect x="22" y=".5" width="20" height="11" rx="3" opacity=".45" />
-      <rect x="23.5" y="2" width="17" height="8" rx="1.8" />
-      <path d="M43.5 4v4c1.2-.4 1.8-1.1 1.8-2s-.6-1.6-1.8-2z" />
+    <svg className="w-[4.6em]" viewBox="0 0 69 12.5" fill="currentColor">
+      <path d="M.8 7.6h1.6q.8 0 .8.8v2.4q0 .8-.8.8H.8q-.8 0-.8-.8V8.4q0-.8.8-.8zM5.4 5.3H7q.8 0 .8.8v4.7q0 .8-.8.8H5.4q-.8 0-.8-.8V6.1q0-.8.8-.8zM10 2.9h1.6q.8 0 .8.8v7.1q0 .8-.8.8H10q-.8 0-.8-.8V3.7q0-.8.8-.8zM14.6.5h1.6q.8 0 .8.8v9.5q0 .8-.8.8h-1.6q-.8 0-.8-.8V1.3q0-.8.8-.8z" />
+      <path
+        d="M23.2 4.4a9.8 9.8 0 0 1 13.6 0M25.7 7.1a6.2 6.2 0 0 1 8.6 0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+      <path d="M27.5 9.2a3.6 3.6 0 0 1 5 0L30 11.8z" />
+      <rect
+        x="43.5"
+        y=".9"
+        width="22"
+        height="10.6"
+        rx="3.4"
+        fill="none"
+        stroke="currentColor"
+        opacity=".45"
+      />
+      <rect x="45.1" y="2.5" width="18.8" height="7.4" rx="2" />
+      <path d="M67 4.4V8c.8-.3 1.3-1 1.3-1.8S67.8 4.7 67 4.4z" opacity=".5" />
     </svg>
   </div>
 )
@@ -109,25 +95,28 @@ function Overlay({ target }: { target: Target }) {
     const channel = target.name || 'Your channel'
     return (
       <>
-        <div className={top + 'justify-end'} aria-hidden="true">
-          <Search className={icon} />
-          <EllipsisVertical className={icon} />
+        <div className={top + 'justify-end gap-[1.4em]'} aria-hidden="true">
+          <youtube.Search className={icon} />
+          <youtube.More className={icon} />
         </div>
-        <div className={rail} aria-hidden="true">
-          <Heart className={icon} fill="currentColor" />
-          <MessageSquareText className={icon} />
-          <Forward className={icon} />
-          <span className="grid justify-items-center text-[0.8em] font-semibold">
-            <RefreshCw className="size-[2.4em] stroke-[1.9]" />
+        <div
+          className={rail + 'right-[1em] bottom-[5.9em] gap-[1.45em]'}
+          aria-hidden="true"
+        >
+          <youtube.Like className={icon} />
+          <youtube.Comment className={icon} />
+          <youtube.Share className={icon} />
+          <span className="grid justify-items-center gap-[0.2em] text-[0.8em] font-semibold">
+            <youtube.Remix className="size-[2.25em]" />
             Remix
           </span>
           <i className={sound} />
         </div>
-        <div className={byline}>
+        <div className={byline + 'bottom-[5.9em]'}>
           <div className="flex min-w-0 items-center gap-[0.6em]">
             <i className={face}>{initial(channel)}</i>
             <b className="min-w-0 truncate" dir="auto">{channel}</b>
-            <span className={follow + 'rounded-[2em] border-white bg-white text-[#0f0f0f]'}>Subscribe</span>
+            <span className={follow + 'rounded-[2em] border-white bg-white py-[0.35em] text-[#0f0f0f]'}>Subscribe</span>
           </div>
           <p className={
               words +
@@ -144,37 +133,36 @@ function Overlay({ target }: { target: Target }) {
   const caption = text.caption.trim()
   return (
     <>
-      <div className={top} aria-hidden="true">
-        <Plus className={icon} />
-        <b className="mx-auto pr-[2em] text-[1.25em]">
-          Reels <span className="ml-[0.5em] opacity-60">Friends</span>
+      <div className={top + 'justify-between'} aria-hidden="true">
+        <instagram.Plus className={icon} />
+        <b className="text-[1.2em] font-semibold">
+          Reels <span className="ml-[0.4em] opacity-65">Friends</span>
         </b>
+        <instagram.Tune className={icon} />
       </div>
-      <div className={rail} aria-hidden="true">
-        <Heart className={icon} />
-        <MessageCircle className={icon} />
-        <Repeat2 className={icon} />
-        <Send className={icon} />
-        <Ellipsis className={icon} />
+      <div
+        className={rail + 'right-[0.7em] bottom-[6.6em] gap-[0.95em]'}
+        aria-hidden="true"
+      >
+        <instagram.Like className={icon} />
+        <instagram.Comment className={icon} />
+        <instagram.Repost className={icon} />
+        <instagram.Share className={icon} />
         <i className={sound} />
       </div>
       <div
         className={
           byline +
+          'bottom-[6.6em] ' +
           (open && caption
-            ? 'open before:pointer-events-none before:absolute before:inset-[-4em_-5em_-1em_-1em] before:-z-1 before:bg-[linear-gradient(#0000,#000b_4em)]'
+            ? 'open before:pointer-events-none before:absolute before:inset-[-4em_-5em_-6.6em_-1em] before:-z-1 before:bg-[linear-gradient(#0000,#000b_4em)]'
             : '')
         }
       >
         <div className="flex min-w-0 items-center gap-[0.6em]">
           <i className={face}>{initial(name)}</i>
-          <span className="grid min-w-0 leading-tight">
-            <b className="min-w-0 truncate">{name}</b>
-            <span className="flex items-center gap-[0.25em] text-[0.82em] whitespace-nowrap">
-              <Music2 className="size-[1.05em] stroke-[1.9]" /> Original audio
-            </span>
-          </span>
-          <span className={follow + 'rounded-[0.6em] border-[#ffffffa6]'}>Follow</span>
+          <b className="min-w-0 truncate text-[0.95em] font-semibold">{name}</b>
+          <span className={follow + 'rounded-[0.6em] border-[#ffffff80] py-[0.2em]'}>Follow</span>
         </div>
         {caption ? (
           <button
@@ -203,48 +191,75 @@ function Overlay({ target }: { target: Target }) {
 
 const tab =
   'grid w-[4.4em] justify-items-center text-[0.7em] tracking-[-0.02em] whitespace-nowrap'
-function Tabs({ p }: { p: Platform }) {
+// The bar every iPhone has at the bottom, to swipe an app away.
+const swipe =
+  'after:absolute after:bottom-[0.45em] after:left-1/2 after:h-[0.3em] after:w-[8.5em] after:-translate-x-1/2 after:rounded-[1em] after:bg-white '
+function Tabs({ target }: { target: Target }) {
+  if (target.p === 'youtube')
+    return (
+      <div
+        className={
+          app +
+          swipe +
+          'relative flex h-[4.6em] items-start justify-around bg-[#0f0f0f] px-[0.4em] pt-[0.45em]'
+        }
+        aria-hidden="true"
+      >
+        <span className={tab}>
+          <youtube.Home className={tabIcon} />
+          Home
+        </span>
+        <span className={tab}>
+          <youtube.Shorts className={tabIcon} />
+          Shorts
+        </span>
+        <span className="grid size-[2.1em] place-items-center rounded-full bg-[#ffffff1f]">
+          <youtube.Create className="size-[1.4em]" />
+        </span>
+        <span className={tab}>
+          <youtube.Subscriptions className={tabIcon} />
+          Subscriptions
+        </span>
+        <span className={tab}>
+          <i className="grid size-[2.4em] place-items-center rounded-full bg-[#6b6c73] font-semibold uppercase not-italic">
+            {initial(target.name || 'Your channel')}
+          </i>
+          You
+        </span>
+      </div>
+    )
+  // Its glass bar floats over the video.
   return (
     <div
       className={
         app +
-        'relative flex h-[4.6em] items-start justify-around px-[0.4em] after:absolute after:bottom-[0.45em] after:left-1/2 after:h-[0.3em] after:w-[8.5em] after:-translate-x-1/2 after:rounded-[1em] after:bg-white ' +
-        (p === 'youtube' ? 'bg-[#0f0f0f] pt-[0.55em]' : 'pt-[0.75em]')
+        swipe +
+        'pointer-events-none absolute inset-x-0 bottom-0 px-[1.6em] pb-[1.35em]'
       }
       aria-hidden="true"
     >
-      {p === 'youtube' ? (
-        <>
-          <span className={tab}>
-            <House className={tabIcon} />
-            Home
-          </span>
-          <span className={tab}>
-            {shorts}
-            Shorts
-          </span>
-          <Plus className="size-[2.2em] rounded-full bg-[#ffffff26] stroke-[1.9] p-[0.3em]" />
-          <span className={tab}>
-            <ListVideo className={tabIcon} />
-            Subscriptions
-          </span>
-          <span className={tab}>
-            <CircleUserRound className={tabIcon} />
-            You
-          </span>
-        </>
-      ) : (
-        <>
-          <House className={icon} />
-          <SquarePlay className={icon + ' fill-white stroke-black'} />
-          <Send className={icon} />
-          <Search className={icon} />
-          <CircleUserRound className={icon} />
-        </>
-      )}
+      <div className="flex h-[3.55em] items-center justify-between rounded-full bg-[#3a3c3ecc] px-[0.12em] shadow-[inset_0_0_0_1px_#ffffff1f] backdrop-blur-md">
+        <span className={pill}>
+          <instagram.Home className={barIcon} />
+        </span>
+        <span className={pill + ' bg-[#ffffff1f]'}>
+          <instagram.Reels className={barIcon} />
+        </span>
+        <span className={pill}>
+          <instagram.Share className={barIcon} />
+        </span>
+        <span className={pill}>
+          <instagram.Search className={barIcon} />
+        </span>
+        <span className={pill}>
+          <instagram.Profile className={barIcon} />
+        </span>
+      </div>
     </div>
   )
 }
+const pill = 'grid h-[3.3em] w-[4.05em] place-items-center rounded-full'
+const barIcon = 'size-[1.6em]'
 
 const control =
   'size-8 flex-none rounded-control text-muted hover:bg-soft hover:text-ink max-md:size-10.5'
@@ -361,14 +376,26 @@ export function Phone({
             )}
           </div>
           {!src && (
-            // In the middle of the video, above the app's tab bar.
-            <div className="prompt absolute inset-x-[3.6em] top-[44%] z-1 grid -translate-y-1/2 justify-items-center gap-1.25 text-center text-sm max-md:top-1/2">
+            // In the middle of the video, which YouTube ends above its tab bar.
+            <div
+              className={
+                'prompt absolute inset-x-[3.6em] z-1 grid -translate-y-1/2 justify-items-center gap-1.25 text-center text-sm max-md:top-1/2 ' +
+                (target.p === 'youtube' ? 'top-[44%]' : 'top-1/2')
+              }
+            >
               {children}
             </div>
           )}
           {status}
           <Overlay key={target.value} target={target} />
-          <div className="h-[0.2em] bg-[#ffffff40] max-md:in-[.vacant]:hidden">
+          <div
+            className={
+              'bg-[#ffffff40] max-md:in-[.vacant]:hidden ' +
+              (target.p === 'youtube'
+                ? 'h-[0.2em]'
+                : 'pointer-events-none absolute inset-x-[1em] bottom-[5.5em] h-[0.15em] overflow-hidden rounded-full')
+            }
+          >
             <i
               className={
                 'block h-full ' +
@@ -376,7 +403,7 @@ export function Phone({
               }
               style={{ width: length ? (100 * time) / length + '%' : 0 }} />
           </div>
-          <Tabs p={target.p} />
+          <Tabs target={target} />
         </div>
       </div>
       {src && !failed && (

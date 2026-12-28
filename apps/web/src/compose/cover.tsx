@@ -1,8 +1,17 @@
 import { Film, Image as Picture, ImageUp, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { Platform } from '../accounts/accounts'
+import type { Account, Platform } from '../accounts/accounts'
 import { api } from '../shared/api'
-import { platformName, type Cover, type Text } from './draft'
+import { PlatformIcon } from '../shared/brand'
+import {
+  allOwn,
+  platformName,
+  platforms,
+  shownText,
+  type Cover,
+  type Draft,
+  type Text,
+} from './draft'
 
 // What each platform calls the still image it shows for a video.
 const coverName = { instagram: 'Cover', youtube: 'Thumbnail' } as const
@@ -14,6 +23,7 @@ export const coverText = (p: Platform, cover: Cover | null) =>
 const automatic = {
   instagram: 'Instagram shows the first frame.',
   youtube: 'YouTube picks a frame.',
+  both: 'Instagram shows the first frame, and YouTube picks one.',
 }
 function stamp(time: number) {
   const tenths = Math.round(time * 10)
@@ -195,8 +205,14 @@ function FramePicker({
 export const slider =
   'h-5 min-h-0 min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 accent-ink focus:shadow-none focus-visible:outline-2 focus-visible:outline-accent max-md:min-h-0'
 
+// Looks like a switch, at the end of the line.
+export const toggleLook =
+  'order-1 ml-auto h-5 w-8.5 flex-none cursor-pointer appearance-none rounded-[10px] bg-[color-mix(in_srgb,var(--ink)_26%,transparent)] p-0.5 transition-[background-color] duration-160 before:block before:size-4 before:rounded-full before:bg-white before:shadow-[0_1px_2px_#0000004d] before:transition-transform before:duration-160 checked:bg-ink checked:before:translate-x-3.5 checked:before:bg-paper'
+
 export function CoverField({
   p,
+  both = false,
+  titled = false,
   value,
   other,
   footage,
@@ -204,6 +220,10 @@ export function CoverField({
   change,
 }: {
   p: Platform
+  // One image for the two platforms.
+  both?: boolean
+  // Says which platform it's for, where its card doesn't.
+  titled?: boolean
   value?: Cover | null
   // The other platform's image, to use here too.
   other?: Cover | null
@@ -216,8 +236,12 @@ export function CoverField({
   const [saving, save] = useState(false)
   const [size, measure] = useState({ id: '', width: 0, height: 0 })
   const [broken, setBroken] = useState('')
-  const name = coverName[p]
-  const noun = name.toLowerCase()
+  const noun = both ? 'cover image' : coverName[p].toLowerCase()
+  const name = both
+    ? 'Image for both platforms'
+    : titled
+      ? platformName[p] + ' ' + noun
+      : coverName[p]
   const from = p === 'instagram' ? 'youtube' : 'instagram'
   const store = (still: Promise<Blob>, frame: Cover['frame']) =>
     run(async () => {
@@ -249,7 +273,12 @@ export function CoverField({
       aria-label={name}
       ref={field}
     >
-      <span className="flex-[1_0_100%] font-[520]">{name}</span>
+      {!both && (
+        <span className="flex flex-[1_0_100%] items-center gap-2 font-[520]">
+          {titled && <PlatformIcon name={p} className="size-4.5" />}
+          {name}
+        </span>
+      )}
       {/* As tall as it appears on a profile. */}
       <i className="grid h-24 w-13.5 flex-none place-items-center self-start overflow-hidden rounded-lg border border-line bg-soft text-muted">
         {value && broken !== value.id ? (
@@ -273,15 +302,18 @@ export function CoverField({
       {/* Below the image when large text leaves too little room beside it. */}
       <div className="grid min-w-0 flex-[1_1_10rem] gap-0.5">
         <small aria-live="polite">
-          {saving ? 'Saving image…' : value ? origin(value) : automatic[p]}
+          {saving ? 'Saving image…' : value ? origin(value) : automatic[both ? 'both' : p]}
         </small>
         {value && broken === value.id && (
           <small className="error">This image can’t be shown.</small>
         )}
         {cropped && <small>The edges are cropped to fit 9:16.</small>}
         {small && <small>This image is small and may look blurry.</small>}
-        {value && p === 'youtube' && (
-          <small>Only shown if your channel can use custom thumbnails.</small>
+        {value && (both || p === 'youtube') && (
+          <small>
+            {both ? 'On YouTube, only shown' : 'Only shown'} if your channel can
+            use custom thumbnails.
+          </small>
         )}
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {footage && (
@@ -338,6 +370,111 @@ export function CoverField({
         />
       )}
     </div>
+  )
+}
+
+// The images of the shared text: one for both platforms, or one for each.
+export function CoverCard({
+  d,
+  edit,
+  accounts,
+  footage,
+  run,
+}: {
+  d: Draft
+  // Names the platform when the change is only for that one.
+  edit: (next: Partial<Draft>, p?: Platform) => void
+  accounts: Account[]
+  footage: Record<Platform, Footage | undefined>
+  run: (fn: () => Promise<void>) => void
+}) {
+  const differ = d.cover?.id !== d.thumbnail?.id
+  // Two images that happen to be the same can still be chosen separately.
+  const [split, setSplit] = useState(differ)
+  const separate = split || differ
+  // Brings the images back when they were made the same by mistake.
+  const before = useRef<Pick<Draft, 'cover' | 'thumbnail'>>(null)
+  const shown = platforms.filter((p) => d[p] && !allOwn(d, p, accounts))
+  if (!shown.length) return null
+  const same = shown.length > 1 && !separate
+  const own = platforms.some(
+    (p) =>
+      d[p] &&
+      d.channels.some(
+        (c) => c.provider === p && c.custom && accounts.some((a) => a.id === c.id),
+      ),
+  )
+  function share(on: boolean) {
+    setSplit(!on)
+    if (on) {
+      const { cover, thumbnail } = d
+      before.current = differ ? { cover, thumbnail } : null
+      const one = cover ?? thumbnail ?? null
+      return edit({ cover: one, thumbnail: one })
+    }
+    const old = before.current
+    before.current = null
+    // An image chosen since then is the one to keep.
+    if (old && d.cover?.id === (old.cover ?? old.thumbnail)?.id) edit(old)
+  }
+  function change(next: Cover | null, p: Platform) {
+    if (separate) {
+      setSplit(true)
+      return edit(coverText(p, next), p)
+    }
+    // Also for a platform that's off, so that it has the image once it's on.
+    edit({ cover: next, thumbnail: next }, same ? undefined : p)
+  }
+  return (
+    <section className="card covers" aria-label="Cover image">
+      <div className="strip flex-wrap">
+        Cover image
+        {shown.length > 1 && (
+          <label className="ml-auto flex cursor-pointer items-center gap-2.5 font-[480] text-muted">
+            Same for both platforms
+            <input
+              type="checkbox"
+              className={toggleLook}
+              checked={same}
+              onChange={(e) => share(e.target.checked)}
+            />
+          </label>
+        )}
+      </div>
+      <div className="grid grid-cols-1 gap-4 p-4">
+        {same ? (
+          <CoverField
+            key="both"
+            p="youtube"
+            both
+            value={d.cover}
+            // YouTube always gets this video, and Instagram's may be another.
+            footage={footage.youtube}
+            run={run}
+            change={(next) => change(next, 'youtube')}
+          />
+        ) : (
+          shown.map((p) => {
+            const other = p === 'instagram' ? 'youtube' : 'instagram'
+            return (
+              <CoverField
+                key={p}
+                p={p}
+                titled
+                value={coverOf(p, d)}
+                other={
+                  d[other] ? coverOf(other, shownText(d, other, accounts)) : null
+                }
+                footage={footage[p]}
+                run={run}
+                change={(next) => change(next, p)}
+              />
+            )
+          })
+        )}
+        {own && <small>Accounts with their own text have their own image.</small>}
+      </div>
+    </section>
   )
 }
 
