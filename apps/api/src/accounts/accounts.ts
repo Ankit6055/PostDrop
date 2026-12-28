@@ -97,14 +97,42 @@ function config(e: Env, p: string) {
   }
 }
 async function json(url: string, init: RequestInit) {
-  // Workers reject redirect: 'error'. A manual redirect response is never ok.
-  const r = await fetch(url, { ...init, redirect: 'manual' })
+  const r = await fetch(url, {
+    ...init,
+    // Workers reject redirect: 'error'. A manual redirect response is never ok.
+    redirect: 'manual',
+    signal: AbortSignal.timeout(20000),
+  })
   // An outage must not look like a revoked grant.
   if (r.status === 429 || r.status >= 500)
     throw new Refusal('unavailable', 'Provider unavailable. Try again.', 503)
+  if (!r.ok && new URL(url).hostname.endsWith('googleapis.com')) await refused(r)
   granted(r.ok)
   return await r.json<any>()
 }
+// Google also refuses when PostDrop's own keys, APIs or quota are the problem.
+// Reconnecting can't fix that, so it must not cost anyone their connection.
+async function refused(r: Response): Promise<never> {
+  const error = (await r.json<any>().catch(() => null))?.error
+  const reasons: string[] = (error?.errors ?? []).map((x: any) => x.reason)
+  if (reasons.includes('youtubeSignupRequired')) throw noChannel()
+  granted(
+    typeof error === 'string'
+      ? error !== 'invalid_grant'
+      : r.status !== 401 && !reasons.includes('insufficientPermissions'),
+  )
+  report('google', 'HTTP ' + r.status, {
+    code: typeof error === 'string' ? error : error?.code,
+    reasons,
+  })
+  throw new Refusal(
+    'setup',
+    'Google isn’t accepting PostDrop’s requests right now. Your account is fine. Try again later.',
+    503,
+  )
+}
+const noChannel = () =>
+  new Refusal('channel', 'Choose a Google identity with one YouTube channel.')
 // Mark jobs whose account is no longer connected, and unmark the rest.
 export const detach = `UPDATE publish_jobs SET detached=CASE WHEN EXISTS(SELECT 1 FROM connected_accounts c
  WHERE c.owner=publish_jobs.owner AND c.provider=publish_jobs.provider AND c.mode=publish_jobs.mode AND c.external=publish_jobs.external) THEN NULL ELSE coalesce(detached,?) END`
@@ -113,11 +141,7 @@ export async function channel(token: string) {
     'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',
     { headers: { Authorization: 'Bearer ' + token } },
   )
-  if (list.items?.length !== 1)
-    throw new Refusal(
-      'channel',
-      'Choose a Google identity with one YouTube channel.',
-    )
+  if (list.items?.length !== 1) throw noChannel()
   const { id, snippet } = list.items[0]
   return {
     external: String(id),
@@ -226,6 +250,8 @@ export async function access(e: Env, a: Account): Promise<string> {
   })
   granted(next.access_token)
   token.access = next.access_token
+  // Google may replace this one too, and then the old one stops working.
+  if (next.refresh_token) token.refresh = next.refresh_token
   // The creator may have reconnected meanwhile, which is newer than this.
   await e.DB.prepare(
     'UPDATE connected_accounts SET secret=?,expires=? WHERE id=? AND secret=?',

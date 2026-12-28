@@ -510,16 +510,11 @@ test('YouTube gets the thumbnail once processing is over, and the post never fai
   assert.equal((await run()).status, 'processing')
   assert.equal(sets, 0)
   // The video is out, so this doesn't wait until the post is given up on.
-  assert.equal((await run(402)).status, 'published')
+  assert.equal((await run(13)).status, 'processing')
+  assert.equal((await run(14)).status, 'published')
   assert.equal(sets, 1)
-  // Once the video is out, only one step in six looks.
-  run = start()
-  assert.equal((await run(1)).status, 'processing')
-  assert.equal((await run(401)).status, 'processing')
-  assert.equal((await run(402)).status, 'published')
   run = start()
   state = 'succeeded'
-  // Before that, every step does.
   const done = await run(1)
   assert.deepEqual([done.status, done.reason, sets], ['published', undefined, 1])
   // This channel may not use thumbnails. Its account is still connected.
@@ -541,9 +536,9 @@ test('YouTube gets the thumbnail once processing is over, and the post never fai
   // An outage is given a while, not forever.
   run = start()
   answer = refuse(503)
-  for (let i = 0; i < 12; i++) assert.equal((await run()).status, 'processing')
+  for (let i = 0; i < 4; i++) assert.equal((await run()).status, 'processing')
   assert.equal((await run()).status, 'published')
-  assert.equal(sets, 12)
+  assert.equal(sets, 4)
   run = start({ ...live, MEDIA: { get: async () => null } })
   assert.equal((await run()).status, 'published')
   assert.equal(sets, 0)

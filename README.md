@@ -186,7 +186,11 @@ and Google offline upload plus read-only access for channel and processing
 checks. Tokens are encrypted with a separate AES-GCM key. Keep that key stable.
 Disconnecting YouTube also ends the access at Google (see below). Instagram has to be
 removed in its own settings.
-Instagram access is extended before it expires. Google refreshes on use.
+Instagram access is extended before it expires. Google refreshes on use. Only
+`invalid_grant`, a 401 or missing permissions count as lost access there. A wrong
+client secret, a disabled API or a used-up quota is PostDrop's own problem, so it is
+logged as `google` and no channel has to reconnect. `youtube.mjs` tests this with
+answers in the form Google really gave to invalid tokens on 2026-12-29.
 
 Unverified gates — confirm exact professional handle and owned channel with
 app testers, reject personal Instagram accounts and denied scopes, revoke and
@@ -373,7 +377,11 @@ provider can't have the video. Instagram is asked about a Reel once a minute, fi
 at most, as Meta recommends. One that isn't ready then waits for **Check again**, which
 continues with the same container. Its answer to a publish call is awaited for five
 minutes. A provider's `Retry-After` is respected for up to an hour. Large YouTube videos move 32 MB per step, and only steps without
-progress count towards the time limit. Instagram access is extended by the cron
+progress count towards the time limit. A YouTube video is looked at after a few seconds, then
+less and less often, up to every five minutes (`rest` in `providers.ts`), for about two and a
+half hours. Each look takes one of the 10,000 quota units that all creators share in a day,
+and a thumbnail takes 50. With the quota used up, it's looked at once an hour. An upload that
+YouTube forgot starts over by itself, but only while no run has sent its end. Instagram access is extended by the cron
 during its last 30 days.
 
 The composer keeps unsaved work in the tab's session storage. Saving sends the

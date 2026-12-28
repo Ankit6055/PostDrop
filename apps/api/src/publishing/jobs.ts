@@ -18,9 +18,11 @@ import { dayOf, midnight, shift } from '../insights/statistics'
 import { crowded, reelDefaults, shortDefaults, tagLength } from './text'
 import {
   advance,
+  checks,
   conclude,
   halted,
   looks,
+  rest,
   revoked,
   uncertain,
   unprepared,
@@ -256,11 +258,12 @@ export async function tick(e: Env, id: string, version: number) {
   const further =
     (cp.at ?? 0) > (before.at ?? 0) ||
     cp.container !== before.container ||
-    (!!cp.sending && !before.sending)
+    (!!cp.sending && !before.sending) ||
+    (!!cp.video && !before.video)
   const tries = further ? 0 : j.tries + 1
   const reel = j.provider === 'instagram'
   if (
-    tries >= (reel ? looks : 481) &&
+    tries >= (reel ? looks : checks) &&
     ['processing', 'uploading'].includes(result.status)
   )
     result = !reel
@@ -302,7 +305,7 @@ export async function tick(e: Env, id: string, version: number) {
       `INSERT INTO publish_attempts(job,version,at,status,reason) SELECT id,version,updated,status,reason FROM publish_jobs WHERE id=? AND version=? AND status!=? AND changes()=1`,
     ).bind(j.id, version, j.status),
   ])
-  const pace = j.mode === 'demo' ? 1000 : reel ? 60000 : 5000
+  const pace = j.mode === 'demo' ? 1000 : reel ? 60000 : rest(tries)
   // Another run of this job got further meanwhile, maybe even published it. What
   // this one concluded from the older checkpoint no longer holds, so look again.
   if (!ended.meta.changes) return pace

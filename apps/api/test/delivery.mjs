@@ -286,7 +286,7 @@ test('a job that gets nowhere can be retried or resumed, never both', async (t) 
       'attention',
       'resume',
     ],
-    ['youtube', { video: 'v' }, 479, 'attention', 'resume'],
+    ['youtube', { video: 'v' }, 38, 'attention', 'resume'],
   ]) {
     const w = await world(t, provider)
     w.on(() => refuse(503))
@@ -310,7 +310,7 @@ test('a video that is out never looks failed for its thumbnail', async (t) => {
   const cases = {
     'the quota runs out': () => (poll = () => refuse(403, quota)),
     'an outage at the very end': (w) => {
-      w.db.exec('UPDATE publish_jobs SET tries=475')
+      w.db.exec('UPDATE publish_jobs SET tries=37')
       state = 'succeeded'
       set = () => refuse(503)
     },
@@ -362,7 +362,7 @@ test('a video that is out never looks failed for its thumbnail', async (t) => {
     // Images that can't be read or sent are given up on after some tries.
     if (state === 'succeeded') assert.ok(steps < 80, name)
     // Waiting doesn't use up the quota that every creator shares.
-    assert.ok(w.calls.length <= 2 + steps / 6 + 1, name)
+    assert.ok(w.calls.length <= 41, name)
     // Its account is still told to reconnect.
     if (name === 'access is revoked')
       assert.equal(
@@ -411,7 +411,7 @@ test('a large YouTube video moves several chunks a step and never times out on p
     })
   })
   const session = await seal(w.env, 'j', 'https://www.googleapis.com/upload/x')
-  w.add({ status: 'uploading', checkpoint: { session }, tries: 480 })
+  w.add({ status: 'uploading', checkpoint: { session }, tries: 39 })
   await w.tick()
   assert.equal(got, 32 * mb)
   assert.equal(w.job().status, 'uploading')
@@ -422,7 +422,7 @@ test('a large YouTube video moves several chunks a step and never times out on p
 })
 test('an expired YouTube upload restarts only when it can’t have finished', async (t) => {
   for (const [last, status] of [
-    [false, 'failed'],
+    [false, 'uploading'],
     [true, 'attention'],
   ]) {
     const w = await world(t, 'youtube')
@@ -435,6 +435,7 @@ test('an expired YouTube upload restarts only when it can’t have finished', as
     w.add({ status: 'uploading', checkpoint: { session, last } })
     await w.tick()
     assert.equal(w.job().status, status)
+    assert.equal('session' in w.job().checkpoint, last)
   }
 })
 test('YouTube’s upload limit is named', async (t) => {
@@ -442,7 +443,7 @@ test('YouTube’s upload limit is named', async (t) => {
   w.on(() => refuse(400, { errors: [{ reason: 'uploadLimitExceeded' }] }))
   w.add({ status: 'uploading' })
   await w.tick()
-  assert.match(w.job().reason, /upload limit reached/)
+  assert.match(w.job().reason, /This channel’s daily YouTube upload limit/)
 })
 test('a different request for the same post is refused, a repeated one isn’t', async (t) => {
   const w = await world(t, 'youtube')

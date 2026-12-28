@@ -21,7 +21,8 @@ export class Refusal extends HTTPException {
       | 'unavailable'
       | 'statistics'
       | 'missing'
-      | 'busy',
+      | 'busy'
+      | 'setup',
     message: string,
     status: Status = 400,
   ) {

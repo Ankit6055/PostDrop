@@ -382,7 +382,7 @@ test('an outage takes three of the project’s 100 uploads from a post, not all'
     const retry = { action: 'retry', version: j.version, snapshot: post.draft }
     assert.equal((await w.call('/jobs/' + id, retry, 'PATCH')).status, 200)
     await w.step(id)
-    assert.deepEqual(Object.keys(w.read(id).checkpoint), ['session'])
+    assert.deepEqual(Object.keys(w.read(id).checkpoint), ['starts', 'session'])
     await w.step(id)
     assert.equal(w.read(id).checkpoint.video, 'v')
     assert.equal(w.started(), 4)

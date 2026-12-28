@@ -64,7 +64,45 @@ const processing: Outcome = { status: 'processing' }
 const uploading: Outcome = { status: 'uploading' }
 const limited: Outcome = {
   status: 'failed',
-  reason: 'YouTube upload limit reached. Retry this destination tomorrow.',
+  reason:
+    'This channel’s daily YouTube upload limit is reached. Nothing was posted. Retry tomorrow.',
+}
+// PostDrop's own Google project is turned off or set up wrong.
+const misconfigured: Outcome = {
+  status: 'failed',
+  reason:
+    'YouTube isn’t accepting PostDrop’s requests right now. Nothing was posted and your account is fine. Retry later.',
+}
+const barred: Outcome = {
+  status: 'failed',
+  reason:
+    'YouTube didn’t let this channel upload. It may be suspended, or uploads may be paused for its security. Check YouTube Studio, then retry.',
+}
+// What YouTube names as wrong with the text.
+const faults: Record<string, string> = {
+  invalidTitle: 'title',
+  invalidDescription: 'description',
+  invalidTags: 'tags',
+}
+// Why YouTube gave up on a video it has, by its failureReason or
+// rejectionReason.
+const verdicts: Record<string, string> = {
+  codec: 'it can’t read this video format',
+  conversion: 'it couldn’t convert this video',
+  invalidFile: 'it can’t read this file',
+  emptyFile: 'the file arrived empty',
+  tooSmall: 'the file is too small',
+  uploadAborted: 'the upload was cut off',
+  duplicate: 'it’s a duplicate of a video already on the channel',
+  copyright: 'of a copyright claim',
+  claim: 'of a content claim',
+  trademark: 'of a trademark claim',
+  legal: 'of a legal complaint',
+  length: 'it’s too long for this channel',
+  inappropriate: 'it breaks YouTube’s content rules',
+  termsOfUse: 'it breaks YouTube’s terms',
+  uploaderAccountClosed: 'the channel is closed',
+  uploaderAccountSuspended: 'the channel is suspended',
 }
 const spent: Outcome = {
   status: 'failed',
@@ -126,11 +164,18 @@ export const unprepared: Outcome = {
   reason:
     'Instagram hasn’t finished preparing this Reel, so nothing is published yet. Check again in a few minutes to continue.',
 }
-const thumbnailTries = 12
-// Steps to wait for processing to end before sending the thumbnail anyway, and
-// how many of them pass between two looks, since each uses up quota.
-const patience = 360
-const pace = 6
+// Each one takes 50 of the 10,000 quota units all creators share in a day.
+const thumbnailTries = 4
+// Every look at a video takes a unit too, so they get further apart, up to five
+// minutes. All of them take about two and a half hours.
+export const checks = 40
+export const rest = (n: number) =>
+  Math.min(Math.round(5000 * 1.5 ** n), 300000)
+// Looks to wait for processing to end before sending the thumbnail anyway,
+// which is half an hour.
+const patience = 14
+// Uploads can be MP4 or MOV. YouTube looks into the file itself.
+const fileType = 'application/octet-stream'
 // How long a publish call without a clear answer is given to show up.
 const grace = 300000
 // How long an answer asks to be left alone, as seconds or as a date.
@@ -145,15 +190,18 @@ function pause(r: Response) {
 // limits as 400, and YouTube reports an exhausted quota as 403.
 async function wait(r: Response): Promise<Outcome & { unclear?: boolean }> {
   const error = (await r.json<any>().catch(() => null))?.error
-  const reasons: string[] = (error?.errors ?? []).map((x: any) => x.reason)
+  // Google's newer errors say it in the details.
+  const reasons: string[] = [error?.errors, error?.details]
+    .flat()
+    .flatMap((x: any) => x?.reason ?? [])
   const has = (...list: string[]) => reasons.some((x) => list.includes(x))
   report('provider', 'HTTP ' + r.status, {
     code: error?.code,
     subcode: error?.error_subcode,
     reasons,
   })
-  if (has('quotaExceeded', 'dailyLimitExceeded', 'uploadLimitExceeded'))
-    return limited
+  if (has('uploadLimitExceeded')) return limited
+  if (has('quotaExceeded', 'dailyLimitExceeded')) return spent
   if (error?.code === 9) return full
   // The request may still have worked.
   if (r.status === 408 || r.status >= 500 || [1, 2].includes(error?.code))
@@ -166,6 +214,24 @@ async function wait(r: Response): Promise<Outcome & { unclear?: boolean }> {
     return {
       ...processing,
       after: Math.min(Math.max(pause(r), 60000), longest),
+    }
+  if (has('accessNotConfigured', 'SERVICE_DISABLED')) return misconfigured
+  if (
+    has(
+      'forbidden',
+      'authenticatedUserAccountClosed',
+      'authenticatedUserAccountSuspended',
+      'channelClosed',
+      'channelSuspended',
+      'unsupportedSupervisedAccount',
+    )
+  )
+    return barred
+  const fault = reasons.find((x) => Object.hasOwn(faults, x))
+  if (fault)
+    return {
+      status: 'failed',
+      reason: `YouTube refused the ${faults[fault]}. Change it in the draft, then retry.`,
     }
   if (
     r.status === 401 ||
@@ -200,6 +266,9 @@ export async function advance(
       ...init,
       headers: { ...headers, ...init.headers },
       redirect: 'manual',
+      // Long enough for a part of a video. Without it, a lost connection would
+      // hold up the whole step.
+      signal: AbortSignal.timeout(120000),
     })
   if (j.provider === 'instagram') {
     const base = graph(e) + '/'
@@ -292,7 +361,6 @@ export async function advance(
     }
   }
   if (cp.video) {
-    if (cp.thumbnail !== undefined && j.tries % pace) return processing
     const r = await get(
       'https://www.googleapis.com/youtube/v3/videos?part=status,processingDetails&id=' +
         encodeURIComponent(cp.video),
@@ -300,7 +368,9 @@ export async function advance(
     // The video exists, so anything but a lost grant means keep polling.
     if (!r.ok) {
       const o = await wait(r)
-      return o === revoked ? revoked : { ...processing, after: o.after }
+      if (o === revoked) return revoked
+      // The day's quota comes back at midnight Pacific time.
+      return { ...processing, after: o === spent ? longest : o.after }
     }
     const item = (await data(r)).items?.[0]
     const status = item?.status?.uploadStatus
@@ -343,19 +413,24 @@ export async function advance(
       if (set.ok) return finish('')
       const o = await wait(set)
       if (o.status === 'processing') return { ...processing, after: o.after }
-      if (o === limited) return finish(without)
+      if (o === spent || o === misconfigured) return finish(without)
       // Unlike elsewhere, 403 means this channel can't use thumbnails.
       return set.status === 401 ? revoked : finish(refusal)
     }
     if (
       ['failed', 'rejected', 'deleted'].includes(status) ||
       item?.processingDetails?.processingStatus === 'failed'
-    )
+    ) {
+      const why =
+        verdicts[item.status?.rejectionReason ?? item.status?.failureReason]
       return {
         status: 'attention',
         fix: 'resume',
-        reason: 'YouTube processing failed. Check YouTube Studio.',
+        reason: why
+          ? `YouTube didn’t accept this video because ${why}. See YouTube Studio for details.`
+          : 'YouTube processing failed. Check YouTube Studio.',
       }
+    }
     return processing
   }
   if (!cp.session) {
@@ -377,7 +452,7 @@ export async function advance(
         headers: {
           'Content-Type': 'application/json',
           'X-Upload-Content-Length': String(a.size),
-          'X-Upload-Content-Type': 'video/mp4',
+          'X-Upload-Content-Type': fileType,
         },
         body: JSON.stringify({
           snippet: {
@@ -413,7 +488,6 @@ export async function advance(
     )
       return failed
     cp.session = await seal(e, j.id, location)
-    delete cp.starts
     delete cp.again
     await save()
     return uploading
@@ -447,19 +521,31 @@ export async function advance(
       method: 'PUT',
       headers: {
         'Content-Range': `bytes ${start}-${start + length - 1}/${a.size}`,
-        'Content-Type': 'video/mp4',
+        'Content-Type': fileType,
       },
       body: await part.arrayBuffer(),
     })
     refused = true
   }
+  // YouTube forgot this upload, and Google asks to start over then. That's only
+  // safe while no run has saved that it sends the end of the video. The starts
+  // so far still count, so this can't go on forever.
+  const forgotten = [404, 410].includes(r.status)
+  if (forgotten && !cp.last) {
+    report('provider', 'Upload expired', { job: j.id })
+    delete cp.session
+    delete cp.at
+    delete cp.last
+    await save()
+    return uploading
+  }
   if (!r.ok) {
     const o = await wait(r)
     if (o === revoked) return revoked
     if (o.status === 'processing') return { ...uploading, after: o.after }
-    // An answer to the last chunk is clear. A later one may only mean that the
-    // finished upload is no longer listed.
-    return refused ? o : uncertain
+    // An answer to the last chunk is clear, unless another run sent it too. A
+    // later one may only mean that the finished upload is no longer listed.
+    return refused && !forgotten ? o : uncertain
   }
   cp.video = (await data(r)).id
   if (!cp.video) return uncertain
@@ -467,6 +553,7 @@ export async function advance(
   delete cp.session
   delete cp.at
   delete cp.last
+  delete cp.starts
   await save()
   return { status: 'processing', remote: cp.video }
 }

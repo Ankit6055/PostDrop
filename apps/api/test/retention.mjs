@@ -85,7 +85,7 @@ test('an outage changes nothing, a refusal asks to reconnect', async (t) => {
   let status = 503
   const w = await world(t, {
     checked: 8 * day,
-    reply: { token: () => new Response('{}', { status }) },
+    reply: { token: () => Response.json({ error: 'invalid_grant' }, { status }) },
   })
   await retain(w.e)
   assert.equal(w.account().problem, null)
@@ -107,7 +107,7 @@ test('a quota error is not mistaken for lost access', async (t) => {
 test('access unconfirmed for three weeks deletes only the YouTube connection', async (t) => {
   const w = await world(t, {
     checked: 22 * day,
-    reply: { token: () => new Response('{}', { status: 400 }) },
+    reply: { token: () => Response.json({ error: 'invalid_grant' }, { status: 400 }) },
   })
   w.add('1', 'published', { remote: 'v' })
   await retain(w.e)
