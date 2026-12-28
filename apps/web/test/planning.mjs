@@ -155,14 +155,14 @@ try {
   await click('Save draft')
   await said('Draft saved.')
   await click('Dismiss message')
-  // However long the form is, the preview beside it stays above the buttons.
+  // However long the form is, the preview stays beside the buttons.
   await p.locator('.view').evaluate((el) => el.scrollTo(0, el.scrollHeight))
   const [preview, buttons] = await p.evaluate(() =>
     ['.composer aside', '.publishing'].map((x) =>
       document.querySelector(x).getBoundingClientRect().toJSON(),
     ),
   )
-  assert.ok(preview.bottom <= buttons.top, 'The preview covers Publishing')
+  assert.ok(preview.left >= buttons.right, 'The preview covers Publishing')
   await click('Simulate now')
   await dialog.getByText('With @second.creator').waitFor()
   await dialog.getByText('Labeled as made with AI').waitFor()

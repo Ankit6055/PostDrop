@@ -1,5 +1,12 @@
-import { Film, Image as Picture, ImageUp, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Film,
+  Image as Picture,
+  ImageUp,
+  X,
+} from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { Account, Platform } from '../accounts/accounts'
 import { api } from '../shared/api'
 import { PlatformIcon } from '../shared/brand'
@@ -70,6 +77,60 @@ async function fromFile(file: File) {
 // The video to take a frame from, on this device when it was just picked.
 export type Footage = { id: string; local?: string }
 
+const stills = 9
+// Small stills along the slider, so a moment is found by sight. They only help:
+// without them, the slider works the same.
+function Filmstrip({ src, length }: { src: string; length: number }) {
+  const strip = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = strip.current
+    const c = canvas?.getContext('2d')
+    if (!canvas || !c || !length) return
+    c.clearRect(0, 0, canvas.width, canvas.height)
+    // One of its own, so the frame being chosen stays where it is.
+    const v = document.createElement('video')
+    const width = canvas.width / stills
+    let i = 0
+    const next = () => {
+      v.currentTime = ((i + 0.5) / stills) * length
+    }
+    v.muted = true
+    v.playsInline = true
+    v.preload = 'auto'
+    v.onloadeddata = next
+    v.onseeked = () => {
+      const scale = Math.max(width / v.videoWidth, canvas.height / v.videoHeight)
+      const w = width / scale
+      const h = canvas.height / scale
+      const x = (v.videoWidth - w) / 2
+      const y = (v.videoHeight - h) / 2
+      c.drawImage(v, x, y, w, h, i * width, 0, width, canvas.height)
+      if (++i < stills) next()
+    }
+    v.src = src
+    return () => {
+      v.onloadeddata = v.onseeked = null
+      v.removeAttribute('src')
+      v.load()
+    }
+  }, [src, length])
+  return (
+    <canvas
+      className="filmstrip block h-14 w-full rounded-lg bg-soft"
+      ref={strip}
+      width={stills * 88}
+      height={112}
+      aria-hidden="true"
+    />
+  )
+}
+const step = 1 / 30
+const stepper =
+  'size-8 flex-none rounded-control text-muted hover:enabled:bg-soft hover:enabled:text-ink max-md:size-10.5'
+// Its handle frames a part of the stills behind it.
+const overStills =
+  'absolute inset-0 h-full min-h-0 cursor-pointer appearance-none rounded-lg border-0 bg-transparent p-0 max-md:min-h-0 [&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:h-14 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-md [&::-moz-range-thumb]:border-3 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent [&::-moz-range-thumb]:shadow-[0_0_0_1px_#000000b3,inset_0_0_0_1px_#000000b3] [&::-webkit-slider-runnable-track]:h-14 [&::-webkit-slider-thumb]:h-14 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-md [&::-webkit-slider-thumb]:border-3 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_0_0_1px_#000000b3,inset_0_0_0_1px_#000000b3]'
+
 function FramePicker({
   title,
   footage,
@@ -102,6 +163,12 @@ function FramePicker({
     if (src === stored) fail(true)
     else setSrc(stored)
   }
+  function seek(to: number) {
+    setTime(to)
+    // Until the new frame is there, the old one would be used.
+    setReady(false)
+    if (video.current) video.current.currentTime = to
+  }
   const settle = () => {
     const v = video.current
     setReady(!!v && !v.seeking && v.readyState >= 2)
@@ -121,7 +188,7 @@ function FramePicker({
       ) : (
         <>
           <video
-            className="mb-2.5 block h-[min(52vh,520px)] w-full rounded-control bg-black object-contain"
+            className="mb-2.5 block h-[min(46vh,480px)] w-full rounded-control bg-black object-contain"
             ref={video}
             src={src}
             muted
@@ -145,25 +212,43 @@ function FramePicker({
             onSeeked={settle}
             onError={unreadable}
           />
-          <div className="flex w-full items-center gap-1.5">
+          <div className="relative">
+            <Filmstrip src={src} length={length} />
             <input
-              className={slider}
+              className={overStills}
               type="range"
               aria-label="Frame"
               aria-valuetext={stamp(time) + ' of ' + stamp(length)}
               min={0}
               max={length || Math.max(1, time)}
-              step={1 / 30}
+              step={step}
               value={time}
-              onChange={(e) => {
-                const to = Number(e.target.value)
-                setTime(to)
-                // Until the new frame is there, the old one would be used.
-                setReady(false)
-                if (video.current) video.current.currentTime = to
-              }}
+              onChange={(e) => seek(Number(e.target.value))}
             />
-            <small className="tabular-nums">{stamp(time)}</small>
+          </div>
+          {/* A finger on the slider can't stop at every frame. */}
+          <div className="mt-1.5 flex items-center justify-center gap-1.5">
+            <button
+              type="button"
+              className={stepper}
+              aria-label="Previous frame"
+              disabled={!length || time <= 0}
+              onClick={() => seek(Math.max(0, time - step))}
+            >
+              <ChevronLeft />
+            </button>
+            <small className="min-w-[8ch] text-center tabular-nums">
+              {stamp(time)}
+            </small>
+            <button
+              type="button"
+              className={stepper}
+              aria-label="Next frame"
+              disabled={!length || time + step > length}
+              onClick={() => seek(time + step)}
+            >
+              <ChevronRight />
+            </button>
           </div>
         </>
       )}
@@ -209,6 +294,10 @@ export const slider =
 export const toggleLook =
   'order-1 ml-auto h-5 w-8.5 flex-none cursor-pointer appearance-none rounded-[10px] bg-[color-mix(in_srgb,var(--ink)_26%,transparent)] p-0.5 transition-[background-color] duration-160 before:block before:size-4 before:rounded-full before:bg-white before:shadow-[0_1px_2px_#0000004d] before:transition-transform before:duration-160 checked:bg-ink checked:before:translate-x-3.5 checked:before:bg-paper'
 
+// As wide as each other in the narrow card, and on more lines for large text.
+const wide =
+  'text-start whitespace-normal in-[.covers]:w-full in-[.covers]:justify-center'
+
 export function CoverField({
   p,
   both = false,
@@ -232,6 +321,8 @@ export function CoverField({
   change: (next: Cover | null) => void
 }) {
   const field = useRef<HTMLDivElement>(null)
+  const hint = useId()
+  const [over, hover] = useState(false)
   const [picking, pick] = useState(false)
   const [saving, save] = useState(false)
   const [size, measure] = useState({ id: '', width: 0, height: 0 })
@@ -253,6 +344,8 @@ export function CoverField({
         save(false)
       }
     })
+  // A locked composer turns off its buttons, but not what is dropped on it.
+  const locked = () => !!field.current?.closest('fieldset:disabled')
   // The button for this goes away, so the focus moves to the first one.
   function set(next: Cover | null) {
     field.current?.querySelector<HTMLElement>('button, input')?.focus()
@@ -267,11 +360,31 @@ export function CoverField({
     !value.frame &&
     Math.min(size.height, (size.width * 16) / 9) < 640
   return (
+    // The upload button does the same without a drag.
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
       className="cover-field flex flex-wrap items-center gap-x-3.5 gap-y-1.5"
       role="group"
       aria-label={name}
       ref={field}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        hover(!locked())
+      }}
+      onDragLeave={(e) => {
+        if (
+          !(e.relatedTarget instanceof Node) ||
+          !e.currentTarget.contains(e.relatedTarget)
+        )
+          hover(false)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        hover(false)
+        const file = e.dataTransfer.files[0]
+        if (file && !locked()) store(fromFile(file), null)
+      }}
     >
       {!both && (
         <span className="flex flex-[1_0_100%] items-center gap-2 font-[520]">
@@ -279,8 +392,12 @@ export function CoverField({
           {name}
         </span>
       )}
-      {/* As tall as it appears on a profile. */}
-      <i className="grid h-24 w-13.5 flex-none place-items-center self-start overflow-hidden rounded-lg border border-line bg-soft text-muted">
+      <i
+        className={
+          'grid h-24 w-13.5 flex-none place-items-center self-start overflow-hidden rounded-lg border bg-soft text-muted in-[.covers]:h-32 in-[.covers]:w-18 md:max-lg:in-[.covers]:h-24 md:max-lg:in-[.covers]:w-13.5 ' +
+          (over ? 'border-accent' : 'border-line')
+        }
+      >
         {value && broken !== value.id ? (
           <img
             className="size-full object-cover"
@@ -300,10 +417,17 @@ export function CoverField({
         )}
       </i>
       {/* Below the image when large text leaves too little room beside it. */}
-      <div className="grid min-w-0 flex-[1_1_10rem] gap-0.5">
+      <div className="grid min-w-0 flex-[1_1_10rem] gap-0.5 in-[.covers]:basis-[8rem]">
         <small aria-live="polite">
-          {saving ? 'Saving image…' : value ? origin(value) : automatic[both ? 'both' : p]}
+          {saving
+            ? 'Saving image…'
+            : value
+              ? origin(value)
+              : footage && automatic[both ? 'both' : p]}
         </small>
+        {!footage && (
+          <small id={hint}>Add your video to choose a frame from it.</small>
+        )}
         {value && broken === value.id && (
           <small className="error">This image can’t be shown.</small>
         )}
@@ -316,17 +440,17 @@ export function CoverField({
           </small>
         )}
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          {footage && (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => pick(true)}
-            >
-              <Film />
-              Choose frame
-            </button>
-          )}
-          <label className="picker secondary in-[.channel]:text-start in-[.channel]:whitespace-normal">
+          <button
+            type="button"
+            className={'secondary ' + wide}
+            disabled={!footage}
+            aria-describedby={footage ? undefined : hint}
+            onClick={() => pick(true)}
+          >
+            <Film />
+            Choose frame
+          </button>
+          <label className={'picker secondary ' + wide}>
             <ImageUp />
             Upload image
             <input
@@ -379,6 +503,7 @@ export function CoverCard({
   edit,
   accounts,
   footage,
+  busy,
   run,
 }: {
   d: Draft
@@ -386,6 +511,7 @@ export function CoverCard({
   edit: (next: Partial<Draft>, p?: Platform) => void
   accounts: Account[]
   footage: Record<Platform, Footage | undefined>
+  busy: boolean
   run: (fn: () => Promise<void>) => void
 }) {
   const differ = d.cover?.id !== d.thumbnail?.id
@@ -426,55 +552,59 @@ export function CoverCard({
     edit({ cover: next, thumbnail: next }, same ? undefined : p)
   }
   return (
-    <section className="card covers" aria-label="Cover image">
-      <div className="strip flex-wrap">
-        Cover image
-        {shown.length > 1 && (
-          <label className="ml-auto flex cursor-pointer items-center gap-2.5 font-[480] text-muted">
-            Same for both platforms
-            <input
-              type="checkbox"
-              className={toggleLook}
-              checked={same}
-              onChange={(e) => share(e.target.checked)}
-            />
-          </label>
-        )}
-      </div>
-      <div className="grid grid-cols-1 gap-4 p-4">
-        {same ? (
-          <CoverField
-            key="both"
-            p="youtube"
-            both
-            value={d.cover}
-            // YouTube always gets this video, and Instagram's may be another.
-            footage={footage.youtube}
-            run={run}
-            change={(next) => change(next, 'youtube')}
-          />
-        ) : (
-          shown.map((p) => {
-            const other = p === 'instagram' ? 'youtube' : 'instagram'
-            return (
-              <CoverField
-                key={p}
-                p={p}
-                titled
-                value={coverOf(p, d)}
-                other={
-                  d[other] ? coverOf(other, shownText(d, other, accounts)) : null
-                }
-                footage={footage[p]}
-                run={run}
-                change={(next) => change(next, p)}
+    <fieldset className="w-full min-w-0" disabled={busy}>
+      <section className="card covers text-left" aria-label="Cover image">
+        <div className="strip flex-wrap">
+          Cover image
+          {shown.length > 1 && (
+            <label className="ml-auto flex cursor-pointer items-center gap-2.5 font-[480] text-muted">
+              <span>
+                Same for both<span className="sr-only"> platforms</span>
+              </span>
+              <input
+                type="checkbox"
+                className={toggleLook}
+                checked={same}
+                onChange={(e) => share(e.target.checked)}
               />
-            )
-          })
-        )}
-        {own && <small>Accounts with their own text have their own image.</small>}
-      </div>
-    </section>
+            </label>
+          )}
+        </div>
+        <div className="grid grid-cols-1 gap-4 p-4">
+          {same ? (
+            <CoverField
+              key="both"
+              p="youtube"
+              both
+              value={d.cover}
+              // YouTube always gets this video, and Instagram's may be another.
+              footage={footage.youtube}
+              run={run}
+              change={(next) => change(next, 'youtube')}
+            />
+          ) : (
+            shown.map((p) => {
+              const other = p === 'instagram' ? 'youtube' : 'instagram'
+              return (
+                <CoverField
+                  key={p}
+                  p={p}
+                  titled
+                  value={coverOf(p, d)}
+                  other={
+                    d[other] ? coverOf(other, shownText(d, other, accounts)) : null
+                  }
+                  footage={footage[p]}
+                  run={run}
+                  change={(next) => change(next, p)}
+                />
+              )
+            })
+          )}
+          {own && <small>Accounts with their own text have their own image.</small>}
+        </div>
+      </section>
+    </fieldset>
   )
 }
 
