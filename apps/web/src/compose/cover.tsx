@@ -6,7 +6,7 @@ import {
   ImageUp,
   X,
 } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Account, Platform } from '../accounts/accounts'
 import { api } from '../shared/api'
 import { PlatformIcon } from '../shared/brand'
@@ -321,7 +321,6 @@ export function CoverField({
   change: (next: Cover | null) => void
 }) {
   const field = useRef<HTMLDivElement>(null)
-  const hint = useId()
   const [over, hover] = useState(false)
   const [picking, pick] = useState(false)
   const [saving, save] = useState(false)
@@ -359,6 +358,8 @@ export function CoverField({
     known &&
     !value.frame &&
     Math.min(size.height, (size.width * 16) / 9) < 640
+  // The video comes first. An image that is already there can still be removed.
+  if (!footage && !value) return null
   return (
     // The upload button does the same without a drag.
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
@@ -425,9 +426,6 @@ export function CoverField({
               ? origin(value)
               : footage && automatic[both ? 'both' : p]}
         </small>
-        {!footage && (
-          <small id={hint}>Add your video to choose a frame from it.</small>
-        )}
         {value && broken === value.id && (
           <small className="error">This image can’t be shown.</small>
         )}
@@ -440,16 +438,16 @@ export function CoverField({
           </small>
         )}
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            className={'secondary ' + wide}
-            disabled={!footage}
-            aria-describedby={footage ? undefined : hint}
-            onClick={() => pick(true)}
-          >
-            <Film />
-            Choose frame
-          </button>
+          {footage && (
+            <button
+              type="button"
+              className={'secondary ' + wide}
+              onClick={() => pick(true)}
+            >
+              <Film />
+              Choose frame
+            </button>
+          )}
           <label className={'picker secondary ' + wide}>
             <ImageUp />
             Upload image
@@ -521,7 +519,7 @@ export function CoverCard({
   // Brings the images back when they were made the same by mistake.
   const before = useRef<Pick<Draft, 'cover' | 'thumbnail'>>(null)
   const shown = platforms.filter((p) => d[p] && !allOwn(d, p, accounts))
-  if (!shown.length) return null
+  if (!shown.some((p) => footage[p] || coverOf(p, d))) return null
   const same = shown.length > 1 && !separate
   const own = platforms.some(
     (p) =>
