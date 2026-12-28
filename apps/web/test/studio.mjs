@@ -1015,7 +1015,7 @@ try {
     ['youtube', 'YouTube'],
   ]) {
     await click('Connect ' + name)
-    await click('Confirm connection')
+    await click('Connect account')
     await p.getByRole('button', { name: `Add ${label} account` }).waitFor()
   }
   // The note below the cards is as far from them as they are from each other.
@@ -1094,14 +1094,41 @@ try {
   // A second channel with its own text, on the same draft.
   const second = 'Sample channel 2'
   await visit('Accounts')
+  const shot = async (name) => {
+    if (process.env.SCREENSHOT_ACCOUNTS)
+      await p.screenshot({
+        path: `${process.env.SCREENSHOT_ACCOUNTS}${name}.png`,
+      })
+  }
   await click('Add YouTube account')
-  await click('Don’t connect ' + second)
+  await dialog.getByText('Connect this account?').waitFor()
+  await dialog.getByText(second).waitFor()
+  await shot('connect')
+  await click('Cancel')
+  await dialog.waitFor({ state: 'detached' })
+  assert.equal(await p.getByText('Not connected yet').count(), 0)
+  // Closed without an answer, it waits in the list.
   await click('Add YouTube account')
-  await click('Confirm connection')
+  await dialog.waitFor()
+  await p.keyboard.press('Escape')
+  await p.getByText('Not connected yet').waitFor()
+  await click('Finish connecting ' + second)
+  // A failure is told in the dialog, where it can be tried again.
+  await p.route('**/api/confirm', (route) => route.abort(), { times: 1 })
+  await click('Connect account')
+  await dialog.getByRole('alert').getByText(/Can’t reach PostDrop/).waitFor()
+  await click('Connect account')
   await p.getByRole('button', { name: 'Disconnect ' + second }).waitFor()
+  await dialog.waitFor({ state: 'detached' })
   await click('Reconnect Sample channel')
-  await p.getByText(/already connected. Renew/).waitFor()
-  await click('Confirm connection')
+  await dialog.getByText('Reconnect this account?').waitFor()
+  await shot('reconnect')
+  await click('Go back')
+  await dialog.waitFor({ state: 'detached' })
+  await click('Reconnect Sample channel')
+  await click('Continue')
+  await dialog.getByText(/already connected/).waitFor()
+  await click('Renew access')
   await p.getByText(/already connected/).waitFor({ state: 'detached' })
   assert.equal(await overflow(), 0)
   await visit('Create')
@@ -1158,6 +1185,7 @@ try {
   await visit('Accounts')
   await click('Disconnect ' + second)
   await dialog.getByText(/1 scheduled post won’t publish/).waitFor()
+  await shot('disconnect')
   await click('Stay connected')
   await click('Disconnect ' + second)
   await click('Disconnect')
