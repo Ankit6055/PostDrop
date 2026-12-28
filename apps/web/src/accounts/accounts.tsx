@@ -247,7 +247,7 @@ export function Connections({
           </section>
         )
       })}
-      <p className="mb-3.5">
+      <p className="mt-4 mb-3.5">
         By connecting an account, you agree to PostDrop’s <PolicyLinks />.
         PostDrop asks to post for you. Reading statistics is optional.
       </p>

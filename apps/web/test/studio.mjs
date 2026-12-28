@@ -781,13 +781,8 @@ try {
     assert.equal(await overflow(), 0)
   }
   await p.setViewportSize({ width: 1200, height: 930 })
-  // Without a video there's no frame to choose, and it says why.
-  const choose = p.getByRole('button', { name: 'Choose frame' })
-  assert.ok(await choose.isDisabled())
-  assert.equal(
-    await choose.evaluate((el) => document.getElementById(el.getAttribute('aria-describedby')).textContent),
-    'Add your video to choose a frame from it.',
-  )
+  // Without a video there's nothing to choose an image for.
+  assert.equal(await p.locator('.covers, .cover-field').count(), 0)
   if (process.env.SCREENSHOT_CREATE)
     await p.screenshot({ path: process.env.SCREENSHOT_CREATE })
   await checkGutters()
@@ -979,6 +974,30 @@ try {
   await heading('Create')
   assert.equal(await p.getByLabel('Title').inputValue(), '')
   await visit('Drafts')
+  // An image saved before there was a video isn't hidden, and can be removed.
+  await p.route(
+    '**/api/posts/*',
+    async (route) => {
+      const response = await route.fetch()
+      const post = await response.json()
+      post.video = post.extra = null
+      post.draft.cover.frame = null
+      await route.fulfill({ response, json: post })
+    },
+    { times: 1 },
+  )
+  await p.getByRole('button', { name: /^My test draft/ }).click()
+  await p.locator('.cover-field').getByText('Your image').waitFor()
+  assert.equal(await p.locator('.cover-field').count(), 1)
+  assert.equal(await p.getByRole('button', { name: 'Choose frame' }).count(), 0)
+  if (process.env.SCREENSHOT_COVER)
+    await p.screenshot({ path: process.env.SCREENSHOT_COVER + 'leftover.png' })
+  await click('Remove cover')
+  await p.locator('.covers').waitFor({ state: 'detached' })
+  await click('New draft')
+  await click('Discard changes')
+  await heading('Create')
+  await visit('Drafts')
   await p.getByRole('button', { name: /^My test draft/ }).click()
   await heading('Edit draft')
   assert.equal(await p.getByLabel('Title').inputValue(), 'My test draft')
@@ -999,6 +1018,21 @@ try {
     await click('Confirm connection')
     await p.getByRole('button', { name: `Add ${label} account` }).waitFor()
   }
+  // The note below the cards is as far from them as they are from each other.
+  const gaps = await p.evaluate(() => {
+    const [one, two] = document.querySelectorAll('#connections > .card')
+    const box = (el) => el.getBoundingClientRect()
+    return [
+      box(two).top - box(one).bottom,
+      box(two.nextElementSibling).top - box(two).bottom,
+    ]
+  })
+  assert.deepEqual(gaps, [16, 16])
+  if (process.env.SCREENSHOT_ACCOUNTS)
+    for (const width of [1200, 375]) {
+      await p.setViewportSize({ width, height: 800 })
+      await p.screenshot({ path: `${process.env.SCREENSHOT_ACCOUNTS}${width}.png` })
+    }
   assert.equal(await overflow(), 0)
   await visit('Create')
   // An only account needs no choosing.

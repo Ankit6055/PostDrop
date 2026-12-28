@@ -168,7 +168,8 @@ Each platform has its own still image, and an account with its own text has its 
 It is a frame of the video or an uploaded JPG, PNG or WebP. The browser turns both into a
 JPEG of at most 2 MB, which `/api/images` stores next to the videos, with the same limits
 and cleanup. A frame is dropped when its video is replaced. An uploaded image stays.
-The shared images are chosen below the phone preview, where an image can also be dropped.
+The shared images are chosen below the phone preview once there's a video, and an image can
+also be dropped there.
 
 Instagram gets a signed `cover_url`. YouTube gets the image through `thumbnails.set`,
 which the upload permission covers, once processing is over, or after half an hour. The
