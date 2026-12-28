@@ -4,10 +4,11 @@ import {
   ChevronDown,
   History as HistoryIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { api } from '../shared/api'
 import { AccountChoice } from '../shared/choice'
 import { Empty, Head, page, when } from '../shared/page'
+import { Bone, Loading } from '../shared/skeleton'
 import { accountOf, isActive, status, type Job } from '../publishing/delivery'
 import { expired, type Account } from '../accounts/accounts'
 import { platformName, type Post } from '../compose/draft'
@@ -36,7 +37,12 @@ function History({ job }: { job: Job }) {
           {error}
         </p>
       ) : (
-        !items && <small>Loading…</small>
+        !items && (
+          <Loading what="attempts" className="grid gap-3 py-2">
+            <Bone className="w-64" />
+            <Bone className="w-48" after={1} />
+          </Loading>
+        )
       )}
       {items?.length === 0 && <small>No recorded attempts.</small>}
       {items?.map((a, i) => (
@@ -95,6 +101,7 @@ export function Stuck({ job, accounts }: { job: Job; accounts?: Account[] }) {
 
 export function Posts({
   past = false,
+  pending,
   jobs,
   posts,
   accounts,
@@ -102,6 +109,8 @@ export function Posts({
   busy,
 }: {
   past?: boolean
+  // Takes the place of the posts until they're known.
+  pending?: ReactNode
   jobs: Job[]
   posts: Post[]
   accounts?: Account[]
@@ -123,6 +132,7 @@ export function Posts({
     </section>
   )
   function list() {
+    if (pending) return pending
     if (!rows.length)
       return past ? (
         <Empty icon={HistoryIcon} title="No history yet">

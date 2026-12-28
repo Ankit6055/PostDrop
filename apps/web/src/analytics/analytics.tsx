@@ -1,25 +1,30 @@
 import { ChartColumn, ChevronRight } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Overview } from '../../../api/src/insights/statistics'
 import type { Account, Accounts } from '../accounts/accounts'
 import { PlatformIcon } from '../shared/brand'
 import { Spark } from './chart'
+import { Bone } from '../shared/skeleton'
 import { platformName, platforms } from '../compose/draft'
 import { AccountChoice } from '../shared/choice'
 import { Empty, Head, page, Segments, useSaved } from '../shared/page'
 import { Channel } from './channel'
 import { metrics, labelOf, amount } from './metrics'
 import { Problem, Change } from './parts'
+import { NumbersLoading } from './skeleton'
 import { useStats } from './stats'
-import { bone, fading, term, value } from './table'
+import { fading, term, value } from './table'
 
 const periods = { '7': '7 days', '30': '30 days', '90': '90 days' }
 
 export function Analytics({
   data,
+  pending,
   plan,
 }: {
   data?: Accounts
+  // Takes the place of the accounts until they're known.
+  pending: ReactNode
   // Starts a post for a time.
   plan: (time: number) => void
 }) {
@@ -60,6 +65,7 @@ export function Analytics({
           />
         )}
       </Head>
+      {!data && pending}
       {data && !accounts.length && (
         <Empty
           icon={ChartColumn}
@@ -143,10 +149,12 @@ function Row({
 }) {
   const { data, error, waiting, retry } = useStats<Overview>(a.id, days)
   return (
-    <div className={
+    <div
+      className={
         'channel-row relative grid min-h-16.5 grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)_120px_16px] items-center gap-x-5 gap-y-2.5 px-4 py-2.5 hover:bg-soft max-lg:grid-cols-[minmax(0,1fr)_16px] ' +
         (waiting ? fading : '')
-      }>
+      }
+    >
       <button
         type="button"
         // The whole row opens the account.
@@ -157,13 +165,17 @@ function Row({
         <b>
           <bdi>{a.label}</bdi>
         </b>
-        <small>
-          {data
-            ? followersOf(data, a)
-            : error
-              ? 'No statistics'
-              : 'Loading…'}
-        </small>
+        {data || error ? (
+          <small>{data ? followersOf(data, a) : 'No statistics'}</small>
+        ) : (
+          <span
+            className="flex h-[1lh] items-center text-caption"
+            role="img"
+            aria-label="Loading"
+          >
+            <Bone className="w-24" />
+          </span>
+        )}
       </button>
       {data ? (
         <>
@@ -183,7 +195,7 @@ function Row({
       ) : error ? (
         <Problem error={error} account={a} retry={retry} />
       ) : (
-        <div className={bone + 'min-h-6 rounded-md max-lg:[grid-area:2/1]'} />
+        <NumbersLoading />
       )}
       <ChevronRight className="text-muted" aria-hidden />
     </div>

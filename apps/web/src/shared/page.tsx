@@ -1,5 +1,11 @@
 import type { LucideIcon } from 'lucide-react'
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 
 const media = (text: string) => {
   const query = matchMedia(text)
@@ -17,7 +23,51 @@ export const useTablet = media('(max-width: 960px)')
 // the browser, needs more room.
 export const useNarrow = media('(max-width: 68.75em)')
 // Where people asked for less motion.
-export const useStill = media('(prefers-reduced-motion: reduce)')
+const useStill = media('(prefers-reduced-motion: reduce)')
+
+// The highlight slides from the last choice to the new one. Each choice has its
+// own, so it's always in the right place, and only the way there is animated.
+// Choices that were not shown before, as after a resize, start with theirs in
+// place.
+export function useSlide<T extends HTMLElement>(choice: string, shown = true) {
+  const group = useRef<T>(null)
+  // Null when nothing is chosen, and undefined before the choices are there.
+  const last = useRef<HTMLElement | null>(undefined)
+  const slide = useRef<Animation>(undefined)
+  const still = useStill()
+  useLayoutEffect(() => {
+    const from = last.current
+    const to = shown
+      ? group.current!.querySelector<HTMLElement>(
+          ':is([aria-current], [aria-pressed=true]) .pill',
+        )
+      : undefined
+    last.current = to
+    // Measured on its way, so a quick second click carries on from there.
+    const start = from?.getBoundingClientRect()
+    slide.current?.cancel()
+    if (still || !to || from === undefined || from === to) return
+    const timing = { duration: 200, easing: 'ease' }
+    if (!start) {
+      slide.current = to.animate({ opacity: [0, 1] }, timing)
+      return
+    }
+    const end = to.getBoundingClientRect()
+    const x = start.left - end.left
+    const y = start.top - end.top
+    slide.current = to.animate(
+      {
+        transform: [`translate(${x}px, ${y}px)`, 'none'],
+        // Scaling it instead would bend its corners.
+        ...(start.width !== end.width && {
+          width: [start.width + 'px', end.width + 'px'],
+        }),
+      },
+      timing,
+    )
+  }, [choice, shown, still])
+  return group
+}
 
 // A choice this browser remembers.
 export function useSaved(key: string, choices: string[], otherwise: string) {
@@ -138,9 +188,11 @@ export function Segments({
   value: string
   choose: (key: string) => void
 }) {
+  const group = useSlide<HTMLDivElement>(value)
   return (
     <div
-      className="inline-flex gap-0.5 rounded-control bg-soft p-0.5 in-[.calendar-bar]:ml-auto in-[.panel]:flex-wrap max-md:in-[.calendar-bar]:m-0 max-md:in-[.calendar-bar]:flex-[1_1_100%] max-md:in-[.head]:w-full"
+      ref={group}
+      className="isolate inline-flex gap-0.5 rounded-control bg-soft p-0.5 in-[.calendar-bar]:ml-auto in-[.panel]:flex-wrap max-md:in-[.calendar-bar]:m-0 max-md:in-[.calendar-bar]:flex-[1_1_100%] max-md:in-[.head]:w-full"
       role="group"
       aria-label={label}
     >
@@ -148,10 +200,11 @@ export function Segments({
         <button
           key={key}
           type="button"
-          className="min-h-7.5 rounded-lg px-3 text-caption font-[520] whitespace-nowrap text-muted hover:text-ink aria-pressed:bg-control aria-pressed:text-ink aria-pressed:shadow-[0_0_0_1px_var(--line),var(--lift)] max-md:min-h-9.5 max-md:in-[.calendar-bar]:flex-1 max-md:in-[.head]:flex-1"
+          className="group relative min-h-7.5 rounded-lg px-3 text-caption font-[520] whitespace-nowrap text-muted hover:text-ink aria-pressed:text-ink max-md:min-h-9.5 max-md:in-[.calendar-bar]:flex-1 max-md:in-[.head]:flex-1"
           aria-pressed={value === key}
           onClick={() => choose(key)}
         >
+          <i className="pill pointer-events-none absolute inset-0 -z-1 rounded-[inherit] group-aria-pressed:bg-control group-aria-pressed:shadow-[0_0_0_1px_var(--line),var(--lift)]" />
           {name}
         </button>
       ))}

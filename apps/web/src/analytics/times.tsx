@@ -3,6 +3,7 @@ import type { Post } from '../../../api/src/insights/statistics'
 import { bestTimes, firstDay, nextTime } from '../shared/dates'
 import { when } from '../shared/page'
 import { amount } from './metrics'
+import { TimesLoading } from './skeleton'
 import { below, Panel } from './parts'
 
 const parts = ['Night', 'Morning', 'Afternoon', 'Evening']
@@ -40,13 +41,15 @@ export function BestTimes({
   if (!best || !best.average || count < enough)
     return (
       <Panel title="Best times to post">
-        <p className="py-2.5">
-          {posts
-            ? `Publish at least ${enough} posts in this period to see which times work best.`
-            : failed
-              ? 'These come from your posts, which couldn’t be loaded.'
-              : 'Loading…'}
-        </p>
+        {posts || failed ? (
+          <p className="py-2.5">
+            {posts
+              ? `Publish at least ${enough} posts in this period to see which times work best.`
+              : 'These come from your posts, which couldn’t be loaded.'}
+          </p>
+        ) : (
+          <TimesLoading />
+        )}
       </Panel>
     )
   const winner = best.posts.reduce((a, b) =>

@@ -8,6 +8,7 @@ import { useNarrow, when } from '../shared/page'
 import { metrics, labelOf, decimal, amount, share } from './metrics'
 import { below, Notice, Panel, Problem } from './parts'
 import { useStats } from './stats'
+import { VideosLoading } from './skeleton'
 import { cell, fading, first, grid, line, term, value } from './table'
 import { enough } from './times'
 
@@ -64,7 +65,7 @@ export function PostList({
         {error ? (
           <Problem error={error} account={a} retry={retry} />
         ) : (
-          <p className="py-2.5">Loading…</p>
+          <VideosLoading />
         )}
       </Panel>
     )

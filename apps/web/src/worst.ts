@@ -14,6 +14,8 @@ const states = {
   empty: 'Empty',
   one: 'One',
   many: '500 rows',
+  slow: 'Loading',
+  numbers: 'Loading numbers',
 }
 type State = keyof typeof states
 type Data = {
@@ -363,6 +365,8 @@ const worst = (): Data => {
 const make: Record<State, () => Data> = {
   demo: kind,
   worst,
+  slow: kind,
+  numbers: kind,
   empty: () => ({
     ...kind(),
     accounts: { mode: 'demo', accounts: [], pending: [] },
@@ -448,6 +452,12 @@ export function start() {
     const post = data.posts.find((p) => path === '/api/posts/' + p.id)
     if (path === '/api/auth/get-session')
       return Response.json({ user: data.user, session: { id: 's' } })
+    // These answers never come.
+    if (
+      (chosen === 'slow' && /^\/api\/(accounts|posts|jobs)$/.test(path)) ||
+      (chosen === 'numbers' && path.startsWith('/api/analytics/'))
+    )
+      return new Promise<Response>(() => {})
     if (method === 'GET') {
       if (path === '/api/accounts') return Response.json(data.accounts)
       if (path === '/api/posts') return Response.json(data.posts)
