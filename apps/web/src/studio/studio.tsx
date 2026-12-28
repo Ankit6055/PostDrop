@@ -30,7 +30,7 @@ import {
 } from '../compose/draft'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect, useRef } from 'react'
-import { api, endSession, upload } from '../shared/api'
+import { api, endSession, patiently, upload } from '../shared/api'
 import { ask as askToClose, forget, recall, remember } from '../shared/keep'
 export type Video = {
   id: string
@@ -70,21 +70,30 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   }
   // Follow posts closely while one is moving, and not at all in a hidden tab.
   const moving = jobs.some(startsSoon)
-  const unreachable = useRef(false)
+  const checking = useRef(false)
+  const outage = useRef('')
   useEffect(() => {
     const check = () => {
-      if (document.hidden) return
-      reload().then(
-        () => {
-          if (unreachable.current) say('')
-          unreachable.current = false
-        },
-        (e) => {
-          // Once is enough. The next answer clears it.
-          if (!unreachable.current) warn(e.message)
-          unreachable.current = true
-        },
-      )
+      if (document.hidden || checking.current) return
+      checking.current = true
+      patiently(reload)
+        .then(
+          () => {
+            const over = outage.current
+            outage.current = ''
+            // Another message may have taken its place.
+            if (over)
+              show((m) => (m.text === over ? { text: '', error: false } : m))
+          },
+          (e) => {
+            // Once is enough. The next answer clears it.
+            if (!outage.current) warn(e.message)
+            outage.current = e.message
+          },
+        )
+        .finally(() => {
+          checking.current = false
+        })
     }
     check()
     const timer = setInterval(check, moving ? 5000 : 30000)
@@ -97,7 +106,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   // A job that loses its grant also flags the account.
   const blocked = jobs.filter((j) => j.status === 'attention').length
   useEffect(() => {
-    if (blocked) refresh().catch((e) => warn(e.message))
+    if (blocked) patiently(refresh).catch((e) => warn(e.message))
   }, [blocked])
   const [posts, setPosts] = useState<Post[]>([])
   const [restored] = useState(() => recall(user.id))
@@ -130,8 +139,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   }, [message])
   const load = async () => setPosts(await api('/posts'))
   useEffect(() => {
-    refresh().catch((e) => warn(e.message))
-    load().catch((e) => warn(e.message))
+    patiently(refresh).catch((e) => warn(e.message))
+    patiently(load).catch((e) => warn(e.message))
     if (restored) say('Your unsaved changes are back.')
   }, [restored])
   // Where the last click was, and in which dialog, if any.
