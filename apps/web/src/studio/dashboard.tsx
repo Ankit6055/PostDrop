@@ -67,10 +67,13 @@ export const channelKey = (j: Job) => j.provider + ':' + j.external
 
 export function ChannelFilter({
   jobs,
+  some,
   value,
   choose,
 }: {
   jobs: Job[]
+  // Whether these are only posts of the accounts chosen in the sidebar.
+  some?: boolean
   value: string
   choose: (channel: string) => void
 }) {
@@ -81,6 +84,7 @@ export function ChannelFilter({
     <AccountChoice
       className="w-auto max-w-[min(50%,260px)] max-md:in-[.planning~section]:w-full max-md:in-[.planning~section]:max-w-none"
       label="Filter by account"
+      some={some}
       accounts={channels.map((j) => ({
         provider: j.provider,
         value: channelKey(j),
@@ -108,6 +112,8 @@ export function Posts({
   past = false,
   pending,
   jobs,
+  hidden,
+  problem,
   posts,
   accounts,
   open,
@@ -117,13 +123,18 @@ export function Posts({
   // Takes the place of the posts until they're known.
   pending?: ReactNode
   jobs: Job[]
+  // The posts of accounts that aren't shown, when only some are.
+  hidden?: { these: string; jobs: Job[]; show: () => void }
+  // Why older posts are missing.
+  problem?: string
   posts: Post[]
   accounts?: Account[]
   open: (post: string) => void
   busy: boolean
 }) {
   const [filter, choose] = useState('')
-  const all = jobs.filter((j) => isActive(j) !== past)
+  const mine = (j: Job) => isActive(j) !== past
+  const all = jobs.filter(mine)
   // Its last post may have moved to the other list meanwhile.
   const current = all.some((j) => channelKey(j) === filter) ? filter : ''
   const rows = all.filter((j) => !current || channelKey(j) === current)
@@ -131,13 +142,34 @@ export function Posts({
   return (
     <section className={page}>
       <Head title={past ? 'History' : 'Scheduled'}>
-        <ChannelFilter jobs={all} value={current} choose={choose} />
+        <ChannelFilter
+          jobs={all}
+          some={!!hidden}
+          value={current}
+          choose={choose}
+        />
       </Head>
+      {problem && (
+        <p className="error mb-3">Some older posts are missing. {problem}</p>
+      )}
       {list()}
     </section>
   )
   function list() {
     if (pending) return pending
+    if (!rows.length && hidden?.jobs.some(mine))
+      return (
+        <Empty
+          icon={past ? HistoryIcon : CalendarClock}
+          title={
+            (past ? 'No history for ' : 'Nothing is scheduled for ') +
+            hidden.these
+          }
+          action={{ label: 'Show all accounts', run: hidden.show }}
+        >
+          Posts of your other accounts are hidden.
+        </Empty>
+      )
     if (!rows.length)
       return past ? (
         <Empty icon={HistoryIcon} title="No history yet">

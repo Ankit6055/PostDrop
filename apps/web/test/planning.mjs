@@ -154,6 +154,16 @@ try {
   assert.equal(await focused(), 'Remove long trail')
   await short.getByLabel('Tags').fill('hiking,')
   await short.getByText('Tags: long trail, hiking').waitFor()
+  // Several go with quick clicks in one place, as each makes room for the next.
+  await short.getByLabel('Tags').fill('aaaa,bbbb,cccc,dddd,')
+  const cross = await button('Remove aaaa').boundingBox()
+  await p.mouse.move(cross.x + cross.width / 2, cross.y + cross.height / 2)
+  for (const clickCount of [1, 2, 3]) {
+    await p.mouse.down({ clickCount })
+    await p.mouse.up({ clickCount })
+  }
+  await button('Remove dddd').click()
+  assert.equal(await short.locator('.word-list > span').count(), 2)
   // A click lands, even if the tag that was being typed moves what it's on.
   const long = 'the view over the whole valley from the highest hut at sunrise'
   await short.getByLabel('Tags').fill(long)
@@ -470,8 +480,8 @@ try {
   const row = p.getByRole('button', { name: /^@sample.creator/ })
   await row.click()
   await p.getByText('These numbers are made up.').waitFor()
-  assert.equal(await focused(), 'Back to all accounts')
-  await click('Back to all accounts')
+  assert.equal(await focused(), 'Back to accounts')
+  await click('Back to accounts')
   await row.waitFor()
   assert.match(await focused(), /^@sample.creator/)
   await row.press('Enter')
@@ -510,7 +520,7 @@ try {
   await pick(dropdown(p, 'Account'), 'Sample channel')
   await p.getByText(/Numbers from YouTube Analytics/).waitFor()
   await p.locator('.tile').getByText(/^Before: /).first().waitFor()
-  await click('Back to all accounts')
+  await click('Back to accounts')
   assert.match(await focused(), /^Sample channel/)
   await pick(dropdown(p, 'Account'), 'Sample channel')
   await p.locator('.tile').getByText(/^Before: /).first().waitFor()

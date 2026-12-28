@@ -8,6 +8,8 @@ import { Dialog } from '../shared/dialog'
 import { Email } from '../shared/email'
 import { PolicyLinks, toHeading, when } from '../shared/page'
 import { googleAccessUrl } from '../legal/policy'
+import { covers, has, type Scope } from '../studio/scope'
+import { Elsewhere } from '../studio/switcher'
 export type Platform = 'instagram' | 'youtube'
 export type Account = {
   id: string
@@ -150,10 +152,15 @@ function Renewal({ account: a, demo }: { account: Account; demo: boolean }) {
 export function Connections({
   data,
   jobs,
+  scope,
+  showAll,
   refresh,
 }: {
+  // Every account, since what happens to one can affect those not shown.
   data: Accounts
   jobs: Job[]
+  scope: Scope
+  showAll: () => void
   refresh: () => Promise<unknown>
 }) {
   const [busy, set] = useState(false),
@@ -230,8 +237,17 @@ export function Connections({
           is posted.
         </p>
       )}
+      {scope.length > 0 && (
+        <Elsewhere className="mb-4" show={showAll}>
+          Your other accounts are hidden.
+        </Elsewhere>
+      )}
       {platforms.map((p) => {
-        const mine = data.accounts.filter((a) => a.provider === p)
+        // A consent that waits for an answer is always there to give it.
+        if (!covers(scope, p) && !data.pending.some((a) => a.provider === p))
+          return null
+        const every = data.accounts.filter((a) => a.provider === p)
+        const mine = every.filter((a) => has(scope, a))
         const soon = data.soon?.includes(p)
         return (
           <section key={p} className="card [.card+&]:mt-4" aria-label={platformName[p]}>
@@ -239,8 +255,10 @@ export function Connections({
               <PlatformIcon name={p} />
               <b className="flex-none">{platformName[p]}</b>
               <small>
-                {mine.length
-                  ? mine.length + ' connected'
+                {every.length
+                  ? every.length > mine.length
+                    ? `${mine.length} of ${every.length} shown`
+                    : mine.length + ' connected'
                   : soon
                     ? 'Coming soon'
                     : 'Not connected'}
@@ -250,13 +268,13 @@ export function Connections({
                   className="secondary ml-auto"
                   disabled={busy}
                   aria-label={
-                    mine.length
+                    every.length
                       ? `Add ${platformName[p]} account`
                       : 'Connect ' + p
                   }
                   onClick={() => act('/connect/' + p, {})}
                 >
-                  {mine.length ? 'Add account' : 'Connect'}
+                  {every.length ? 'Add account' : 'Connect'}
                 </button>
               )}
             </div>

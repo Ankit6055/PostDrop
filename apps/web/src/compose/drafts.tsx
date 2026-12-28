@@ -3,23 +3,31 @@ import { FileVideo, Trash2 } from 'lucide-react'
 import { PlatformIcon } from '../shared/brand'
 import { platforms, type Post } from './draft'
 import { brief } from '../shared/brief'
+import type { Job } from '../publishing/delivery'
 import { when } from '../shared/page'
 
 export function DraftRow({
   post,
+  others,
   active,
+  shows,
   busy,
   open,
   remove,
 }: {
   post: Post
-  active: boolean
+  // How many accounts it goes to that the studio doesn't show now.
+  others: number
+  // Its posts that aren't done yet, of any account.
+  active: Job[]
+  shows: (j: Job) => boolean
   busy: boolean
   open: () => void
   remove: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const title = post.draft.title.trim() || post.name
+  const inUse = active.length > 0
   return (
     <div className="draft flex items-center pr-2.5 hover:bg-soft">
       <button className="row min-h-12 min-w-0 flex-1 justify-start gap-2.5 py-2 pr-1.5 pl-4 text-left font-[520] max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-0.5 max-md:py-3" disabled={busy} onClick={open}>
@@ -52,21 +60,35 @@ export function DraftRow({
       </button>
       <dialog className="review" ref={dialog} aria-label="Delete draft">
         <b dir="auto">{title}</b>
-        <h2>{active ? 'This draft is in use' : 'Delete this draft?'}</h2>
+        <h2>{inUse ? 'This draft is in use' : 'Delete this draft?'}</h2>
         <p>
-          {active
+          {inUse
             ? 'Cancel its scheduled posts, or wait for publishing to finish. Then you can delete it.'
             : 'This permanently deletes the draft, its video and its covers from PostDrop. Anything already published stays on Instagram and YouTube.'}
         </p>
+        {inUse
+          ? !active.every(shows) && (
+              <p>
+                Some of those posts are for accounts you’re not viewing. Choose
+                All accounts to see them.
+              </p>
+            )
+          : others > 0 && (
+              <p>
+                It’s also meant for{' '}
+                {others === 1 ? 'an account' : others + ' accounts'} you’re not
+                viewing.
+              </p>
+            )}
         <div className="bar">
           <button
             type="button"
             className="secondary"
             onClick={() => dialog.current?.close()}
           >
-            {active ? 'Close' : 'Keep draft'}
+            {inUse ? 'Close' : 'Keep draft'}
           </button>
-          {!active && (
+          {!inUse && (
             <button
               type="button"
               className="primary danger"

@@ -24,9 +24,11 @@ const views = [
 ]
 // With data, these are screens of their own.
 const dialogs = ['plan', 'post', 'day', 'confirm', 'reconnect', 'disconnect']
-const more = ['channel', 'video', 'table', 'choice', 'moment', ...dialogs]
+const more = ['channel', 'video', 'table', 'choice', 'moment', 'switcher', ...dialogs]
 // Only the worst data has a connection to confirm.
 const most = [...more, 'connect']
+// What differs when only some accounts are shown.
+const scoped = ['create', 'scheduled', 'drafts', 'connections', 'switcher']
 // Where to begin for the ones that have no address.
 const on = {
   create: 'drafts',
@@ -40,12 +42,13 @@ const on = {
   video: 'analytics',
   table: 'analytics',
   choice: 'analytics',
+  switcher: 'scheduled',
   confirm: 'drafts',
   connect: 'connections',
   reconnect: 'connections',
   disconnect: 'connections',
 }
-async function sweep(views, state, large = false) {
+async function sweep(views, state, { large = false, only } = {}) {
   // Times with AM and PM take more room, and those without have more zeros.
   const p = await b.newPage({ locale: state === 'demo' ? 'en-GB' : 'en-US' })
   p.setDefaultTimeout(15000)
@@ -61,6 +64,11 @@ async function sweep(views, state, large = false) {
     p.goto(`http://localhost:5199/?data=${state}#${view}`)
   const press = (name) =>
     p.getByRole('button', { name, exact: true }).first().click()
+  if (only) {
+    await open('scheduled')
+    await press(/^Accounts shown/)
+    await press(only)
+  }
   for (const view of views) {
     // The list of a day is for phones.
     await p.setViewportSize({ width: view === 'day' ? 375 : 1280, height: 900 })
@@ -150,6 +158,12 @@ async function sweep(views, state, large = false) {
       await p.getByLabel('Account', { exact: true }).click()
       await p.getByRole('listbox').waitFor()
     }
+    if (view === 'switcher') {
+      await press(/^Accounts shown/)
+      await p.locator('.switcher').waitFor()
+    }
+    if (only && ['create', 'connections'].includes(view))
+      await p.locator('.elsewhere-note:visible').waitFor()
     if (view === 'confirm') await press('Simulate now')
     if ((on[view] ?? view) === 'connections' && state === 'worst') {
       await p.getByRole('dialog').waitFor()
@@ -237,7 +251,7 @@ async function sweep(views, state, large = false) {
         return [...found]
       }, large)
       for (const x of found)
-        problems.push(`${state}${large ? ', large text' : ''}, ${view} at ${width}px: ${x}`)
+        problems.push(`${state}${large ? ', large text' : ''}${only ? ', some accounts' : ''}, ${view} at ${width}px: ${x}`)
       // The two shapes the studio has.
       if (!large && [1280, 375].includes(width))
         for (const x of await barriers(p)) problems.push(`${state}, ${view} at ${width}px: ${x}`)
@@ -324,14 +338,19 @@ try {
     outside('/privacy'),
     ...views.flatMap((list) => [
       ...['demo', 'worst', 'empty', 'one'].map((state) => sweep(list, state)),
-      sweep(list, 'worst', true),
+      sweep(list, 'worst', { large: true }),
     ]),
+    // One with a very short name, so the note names nobody, and one that leaves
+    // a single account to name.
+    sweep(scoped, 'worst', { only: /^@j/ }),
+    sweep(scoped, 'worst', { only: /^@j/, large: true }),
+    sweep(scoped, 'demo', { only: /^Jane Travels/ }),
     sweep(['scheduled', 'drafts', 'history', 'connections'], 'slow'),
     sweep(['analytics'], 'slow'),
     sweep(['analytics', 'channel', 'statistics'], 'numbers'),
     sweep(more, 'demo'),
     sweep(most, 'worst'),
-    sweep(most, 'worst', true),
+    sweep(most, 'worst', { large: true }),
   ])
   assert.deepEqual(problems, [])
   console.log('Worst-case data fits on every screen, and everyone can use it')

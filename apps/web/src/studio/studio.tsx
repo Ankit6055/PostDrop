@@ -10,11 +10,17 @@ import { brief } from '../shared/brief'
 import { FileName } from '../shared/file-name'
 import { Empty, Head, page, toHeading, when } from '../shared/page'
 import { DraftRow } from '../compose/drafts'
-import { isActive, Publishing, startsSoon, type Job } from '../publishing/delivery'
+import {
+  accountOf,
+  isActive,
+  Publishing,
+  startsSoon,
+  useOlder,
+  type Job,
+} from '../publishing/delivery'
 import {
   Connections,
-  ending,
-  expired,
+  type Account,
   type Accounts,
   type Platform,
 } from '../accounts/accounts'
@@ -27,12 +33,28 @@ import {
   currentFrames,
   empty,
   platformName,
+  platforms,
   settle,
   type Draft,
   type Post,
 } from '../compose/draft'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect, useRef, type ReactNode } from 'react'
+import {
+  aim,
+  amend,
+  askFor,
+  beyond,
+  covers,
+  has,
+  offer,
+  showsDraft,
+  showsJob,
+  showing,
+  type Scope,
+} from './scope'
+import { Elsewhere, Switcher, useScope } from './switcher'
+import { attention, stopped, troubled } from './attention'
 import { api, endSession, patiently, upload } from '../shared/api'
 import {
   AccountsLoading,
@@ -70,7 +92,15 @@ type Question = {
 function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const view = useView()
   const [accounts, update] = useState<Accounts>()
-  const refresh = async () => update(await api('/accounts'))
+  const refresh = async () => {
+    const next: Accounts = await api('/accounts')
+    update(next)
+    return next
+  }
+  const connected = accounts?.accounts
+  const { scope, several, choose } = useScope(user.id, connected)
+  // Names the accounts shown, to notice when they change.
+  const shown = scope.join()
   const [jobs, setJobs] = useState<Job[]>([])
   // Until the first answer, no posts isn't the same as none.
   const [loaded, arrive] = useState(false)
@@ -128,6 +158,9 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const [d, set] = useState(restored?.d ?? empty)
   // The version of the draft being edited, or 0 for a new one.
   const [base, setBase] = useState(restored?.base ?? 0)
+  // A new post goes to the accounts shown now. That's only worked out here until
+  // it's saved, so a look at another account changes nothing.
+  const draft = base ? d : aim(d, scope, connected)
   // The file being uploaded, played from this device.
   const [preview, showPreview] = useState<{ url: string; alt: boolean }>()
   // Files picked since the page opened keep playing from here once uploaded.
@@ -155,7 +188,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     setPosts(await api('/posts'))
     list(true)
   }
-  const fetchAll = (asks: (() => Promise<void>)[]) => {
+  const fetchAll = (asks: (() => Promise<unknown>)[]) => {
     miss(false)
     for (const ask of asks)
       patiently(ask).catch((e) => {
@@ -167,7 +200,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     fetchAll([refresh, load])
     if (restored) say('Your unsaved changes are back.')
   }, [restored])
-  // Where the last click was, and in which dialog, if any.
+  // Where the last click was, and in which dialog, menu or note, if any.
   const last = useRef({ layer: null as Element | null, x: 0, y: 0 })
   // Locking the composer takes the focus from the button that was pressed.
   const pressed = useRef<Element | null>(null)
@@ -198,7 +231,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     }
   }
   function edit(next: Partial<Draft>) {
-    set(currentFrames({ ...d, ...next }, [video?.id, extra?.id]))
+    set(currentFrames(amend(d, draft, next), [video?.id, extra?.id]))
     say('')
   }
   // A frame only makes sense with the video it came from.
@@ -212,14 +245,20 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   }
   async function open(key?: string) {
     const p = key ? await api('/posts/' + key) : null
-    const draft = { ...empty, ...p?.draft }
+    const next: Draft = { ...empty, ...p?.draft }
     setId(key || crypto.randomUUID())
-    set(draft)
-    setLook({ p: draft.instagram || !draft.youtube ? 'instagram' : 'youtube' })
+    set(next)
+    // A draft for several accounts begins with one that's shown.
+    const goes = platforms.filter((x) => next[x])
+    const seen = goes.find((x) => key && covers(scope, x)) ?? goes[0]
+    setLook({
+      p: seen ?? 'instagram',
+      id: next.channels?.find((c) => c.provider === seen && has(scope, c))?.id,
+    })
     setVideo(p?.video || null)
     setExtra(p?.extra || null)
     setBase(p?.updated ?? 0)
-    keep(content(draft, p?.video, p?.extra))
+    keep(content(next, p?.video, p?.extra))
     // The time was for the post that was here before.
     plan(undefined)
     toTop()
@@ -260,9 +299,20 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       go('create')
     })
   }
-  const settled = settle(d, accounts?.accounts)
+  const sent = jobs.filter((j) => j.post === id)
+  // Also where the saved draft goes, so that what was just unticked stays.
+  const goals: Draft[] = base ? [draft, JSON.parse(kept)[0]] : [draft]
+  const offered = connected && offer(scope, connected, goals, sent)
+  const offers = platforms.filter(
+    (p) => covers(scope, p) || goals.some((x) => x[p]),
+  )
+  const others = beyond(scope, draft, connected ?? [])
+  const jobFor = (a: Account) => sent.find((j) => accountOf(j, [a]))
+  const waiting = others.map(jobFor).some((j) => j && isActive(j))
+  const unsent = others.map(jobFor).some((j) => !j || j.status === 'canceled')
+  const settled = settle(draft, offered)
   async function save(key = id, from = base) {
-    if (!video || (!d.instagram && !d.youtube))
+    if (!video || (!draft.instagram && !draft.youtube))
       throw Error('Choose a video and at least one destination.')
     conflicted.current = true
     const { updated } = await api(
@@ -370,7 +420,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     watch.observe(view)
     return () => watch.disconnect()
   }, [])
-  const targets = targetsFor(d, accounts?.accounts)
+  const targets = targetsFor(draft, offered, offers)
   const target = targetFor(targets, look)
   // Instagram gets its own export when there is one.
   const playing = target.p === 'instagram' ? extra || video : video
@@ -386,7 +436,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const editing = (p: Platform) => (next: Partial<Draft>, id?: string) => {
     edit(next)
     const other = p === 'instagram' ? 'youtube' : 'instagram'
-    setLook({ p: next[p] === false && d[other] ? other : p, id })
+    setLook({ p: next[p] === false && draft[other] ? other : p, id })
   }
   function picker(alt = false) {
     const current = alt ? extra : video
@@ -415,15 +465,21 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       </label>
     )
   }
-  const upcoming = jobs.filter(isActive).length
-  // A deleted draft can't be retried, so it needs no review.
-  const unresolved = jobs.filter(
-    (j) => !j.gone && ['failed', 'attention'].includes(j.status),
-  ).length
+  // The posts of the accounts shown. Which account a post belongs to is only
+  // known once the accounts are.
+  const older = useOlder(jobs, askFor(scope))
+  const sorted = !scope.length || !!connected
+  const listing = loaded && sorted && (older.complete || !!older.problem)
+  const visible = sorted
+    ? older.jobs.filter((j) => showsJob(scope, j, connected))
+    : []
+  const drafts = posts.filter((p) => showsDraft(scope, p.draft))
+  const upcoming = visible.filter(isActive).length
+  const unresolved = visible.filter(stopped).length
   const accountAlert =
     !!accounts &&
     (accounts.pending.length > 0 ||
-      accounts.accounts.some((a) => expired(a) || ending(a)))
+      accounts.accounts.some((a) => troubled(a) && has(scope, a)))
   const badges = {
     create: uploading && {
       text: progress + '%',
@@ -433,9 +489,9 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       text: String(upcoming),
       label: upcoming + ' in progress or scheduled',
     },
-    drafts: posts.length && {
-      text: String(posts.length),
-      label: posts.length + ' saved',
+    drafts: drafts.length && {
+      text: String(drafts.length),
+      label: drafts.length + ' saved',
     },
     history: unresolved && {
       text: String(unresolved),
@@ -448,6 +504,36 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       alert: true,
     },
   }
+  function showOnly(next: Scope) {
+    choose(next)
+    // A draft for other accounts makes way for a new post. It's saved, so
+    // nothing is lost, unless there's still something to finish.
+    if (base && !busy && !unsaved && !slot && !showsDraft(next, d))
+      void run(() => open())
+  }
+  // Leads to where an account is connected, which has to be shown there.
+  function manage(p: Platform, account?: Account) {
+    if (account ? !has(scope, account) : !covers(scope, p)) choose([])
+    go('connections')
+  }
+  const showAll = () => showOnly([])
+  // An account that was just connected would be missing otherwise.
+  function welcome({ accounts: next }: Accounts) {
+    const fresh = (a: Account) => !connected?.some((x) => x.id === a.id)
+    if (next.some((a) => fresh(a) && !has(scope, a)))
+      choose(showing(next.filter((a) => fresh(a) || has(scope, a)), next))
+  }
+  const these =
+    connected?.filter((a) => has(scope, a)).length === 1
+      ? 'this account'
+      : 'these accounts'
+  const hidden = scope.length
+    ? {
+        these,
+        jobs: jobs.filter((j) => !showsJob(scope, j, connected)),
+        show: showAll,
+      }
+    : undefined
   const until = (known: boolean, skeleton: ReactNode) =>
     known ? undefined : missed ? (
       <Notice retry={() => fetchAll([refresh, load, reload])}>
@@ -460,11 +546,12 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     <div
       className="studio flex h-svh bg-paper text-sm leading-[1.45] tracking-[-0.006em] wrap-anywhere max-md:block max-md:h-auto max-md:min-h-svh max-md:bg-main"
       onClickCapture={(e) => {
-        // The rest of a double click that opened or closed a dialog isn't meant
-        // for whatever is under the pointer now. Clicks on something locked
-        // count as well, but aren't seen here, so the place has to match too.
+        // The rest of a double click that opened or closed a dialog, a menu or a
+        // note isn't meant for whatever is under the pointer now. Clicks on
+        // something locked count as well, but aren't seen here, so the place has
+        // to match too.
         const { layer, x, y } = last.current
-        const now = (e.target as Element).closest('dialog')
+        const now = (e.target as Element).closest('dialog, .switcher, .fleeting')
         // Two taps of a finger can be 20 pixels apart.
         const near = Math.hypot(e.clientX - x, e.clientY - y) < 24
         if (e.detail > 1 && near && now !== layer) {
@@ -473,7 +560,24 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         } else last.current = { layer: now, x: e.clientX, y: e.clientY }
       }}
     >
-      <Sidebar view={view} badges={badges}>
+      <Sidebar
+        view={view}
+        badges={badges}
+        switcher={
+          several && (connected || !missed)
+            ? (rail, tag) => (
+                <Switcher
+                  accounts={connected}
+                  scope={scope}
+                  choose={showOnly}
+                  {...attention(scope, connected ?? [], jobs)}
+                  rail={rail}
+                  tag={tag}
+                />
+              )
+            : undefined
+        }
+      >
         <Profile
           user={user}
           current={view === 'account'}
@@ -527,50 +631,69 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               </button>
             </p>
           )}
+          {others.length > 0 && (
+            <Elsewhere className="mb-4" show={showAll}>
+              This post is also for{' '}
+              {others.length === 1 ? (
+                <>
+                  <bdi>{others[0].label.trim()}</bdi>, which you’re not viewing.
+                </>
+              ) : (
+                others.length + ' accounts you’re not viewing.'
+              )}{' '}
+              {waiting && 'What’s scheduled there stays as it is. '}
+              {unsent &&
+                `Nothing ${waiting ? 'else ' : ''}is sent there unless you tick it.`}
+            </Elsewhere>
+          )}
           <div className="composer grid min-w-0 grid-cols-[minmax(0,1fr)_296px] items-start gap-5 md:max-lg:grid-cols-[minmax(0,1fr)_248px] md:max-lg:gap-4 max-md:grid-cols-1">
             <div className="grid min-w-0 gap-5">
               {/* The preview stays usable while a video uploads. */}
               <fieldset className="editor grid min-w-0 gap-4" disabled={busy}>
-                <ChannelCard
-                  key={id + 'instagram'}
-                  p="instagram"
-                  d={d}
-                  edit={editing('instagram')}
-                  accounts={accounts?.accounts ?? []}
-                  problem={(extra || video)?.instagram}
-                  advice={(extra || video)?.advice}
-                  footage={footage(extra || video)}
-                  run={run}
-                >
-                  {video && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {picker(true)}{' '}
-                      {extra && (
-                        <>
-                          <button
-                            className="quiet"
-                            title={extra.name}
-                            onClick={() => swap(video, null)}
-                          >
-                            Remove {brief(extra.name)}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </ChannelCard>
-                <ChannelCard
-                  key={id + 'youtube'}
-                  p="youtube"
-                  d={d}
-                  edit={editing('youtube')}
-                  accounts={accounts?.accounts ?? []}
-                  problem={video?.youtube}
-                  footage={footage(video)}
-                  run={run}
-                />
+                {offers.includes('instagram') && (
+                  <ChannelCard
+                    key={id + 'instagram'}
+                    p="instagram"
+                    d={draft}
+                    edit={editing('instagram')}
+                    accounts={offered ?? []}
+                    problem={(extra || video)?.instagram}
+                    advice={(extra || video)?.advice}
+                    footage={footage(extra || video)}
+                    run={run}
+                  >
+                    {video && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {picker(true)}{' '}
+                        {extra && (
+                          <>
+                            <button
+                              className="quiet"
+                              title={extra.name}
+                              onClick={() => swap(video, null)}
+                            >
+                              Remove {brief(extra.name)}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </ChannelCard>
+                )}
+                {offers.includes('youtube') && (
+                  <ChannelCard
+                    key={id + 'youtube'}
+                    p="youtube"
+                    d={draft}
+                    edit={editing('youtube')}
+                    accounts={offered ?? []}
+                    problem={video?.youtube}
+                    footage={footage(video)}
+                    run={run}
+                  />
+                )}
               </fieldset>
-              {accounts && video && (
+              {accounts && offered && video && (
                 <fieldset className="publishing min-w-0" disabled={busy}>
                   <Publishing
                     key={id}
@@ -580,8 +703,10 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                       original: video.id,
                       alternate: extra?.id ?? null,
                     }}
-                    accounts={accounts.accounts}
-                    jobs={jobs.filter((j) => j.post === id)}
+                    accounts={offered}
+                    shows={(a) => has(scope, a)}
+                    manage={manage}
+                    jobs={sent}
                     problems={{
                       instagram: (extra || video).instagram,
                       youtube: video.youtube,
@@ -670,7 +795,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                   <p className="text-balance text-white opacity-72">Drop an MP4 or MOV here</p>
                   {picker()}
                 </Phone>
-                {!d[target.p] && (
+                {!draft[target.p] && (
                   <small>
                     This post isn’t going to {platformName[target.p]}.
                   </small>
@@ -706,9 +831,9 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               </div>
               <CoverCard
                 key={id + 'cover'}
-                d={d}
+                d={draft}
                 edit={(next, p) => (p ? editing(p)(next) : edit(next))}
-                accounts={accounts?.accounts ?? []}
+                accounts={offered ?? []}
                 footage={{
                   instagram: footage(extra || video),
                   youtube: footage(video),
@@ -722,9 +847,10 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         {view === 'calendar' && (
           <Calendar
             jobs={jobs}
-            loaded={loaded}
+            loaded={loaded && sorted}
             posts={posts}
-            accounts={accounts?.accounts}
+            accounts={connected}
+            scope={scope}
             busy={busy}
             working={
               unsaved ? d.title.trim() || video?.name || 'your post' : undefined
@@ -747,10 +873,12 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         {view === 'scheduled' && (
           <Posts
             key="scheduled"
-            pending={until(loaded, <PostsLoading />)}
-            jobs={jobs}
+            pending={until(listing, <PostsLoading />)}
+            jobs={visible}
+            hidden={hidden}
+            problem={older.problem}
             posts={posts}
-            accounts={accounts?.accounts}
+            accounts={connected}
             busy={busy}
             open={reopen}
           />
@@ -759,10 +887,12 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           <Posts
             key="history"
             past
-            pending={until(loaded, <PostsLoading />)}
-            jobs={jobs}
+            pending={until(listing, <PostsLoading />)}
+            jobs={visible}
+            hidden={hidden}
+            problem={older.problem}
             posts={posts}
-            accounts={accounts?.accounts}
+            accounts={connected}
             busy={busy}
             open={reopen}
           />
@@ -771,14 +901,16 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           <section className={page}>
             <Head title="Drafts" />
             {until(listed, <DraftsLoading />) ??
-              (posts.length ? (
+              (drafts.length ? (
                 <div className="card list">
-                  {posts.map((p) => (
+                  {drafts.map((p) => (
                     <DraftRow
                       key={p.id}
                       post={p}
                       busy={busy}
-                      active={jobs.some((j) => j.post === p.id && isActive(j))}
+                      others={beyond(scope, p.draft, connected ?? []).length}
+                      active={jobs.filter((j) => j.post === p.id && isActive(j))}
+                      shows={(j) => showsJob(scope, j, connected)}
                       open={() => reopen(p.id)}
                       remove={() =>
                         run(async () => {
@@ -791,6 +923,14 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     />
                   ))}
                 </div>
+              ) : posts.length ? (
+                <Empty
+                  icon={FileVideo}
+                  title={`No drafts for ${these}`}
+                  action={{ label: 'Show all accounts', run: showAll }}
+                >
+                  Drafts for your other accounts are hidden.
+                </Empty>
               ) : (
                 <Empty icon={FileVideo} title="No drafts yet">
                   Save a video as a draft to finish it later.
@@ -800,7 +940,10 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         )}
         {view === 'analytics' && (
           <Analytics
-            data={accounts}
+            // Starts over with the accounts it's about.
+            key={shown}
+            accounts={connected?.filter((a) => has(scope, a))}
+            scoped={scope.length > 0}
             pending={until(!!accounts, <OverviewLoading />)}
             plan={compose}
           />
@@ -813,7 +956,9 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               <Connections
                 data={accounts}
                 jobs={jobs}
-                refresh={() => Promise.all([refresh(), reload()])}
+                scope={scope}
+                showAll={showAll}
+                refresh={() => Promise.all([refresh().then(welcome), reload()])}
               />
             )}
           </section>

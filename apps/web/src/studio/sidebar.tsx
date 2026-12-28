@@ -170,10 +170,13 @@ export function Planning({ view, badges }: { view: View; badges: Badges }) {
 export function Sidebar({
   view,
   badges,
+  switcher,
   children,
 }: {
   view: View
   badges: Badges
+  // Gets whether there's only room for icons, and how a name beside one looks.
+  switcher?: (rail: boolean, name: string) => ReactNode
   children: ReactNode
 }) {
   const phone = usePhone()
@@ -239,10 +242,18 @@ export function Sidebar({
       <div className="side-top flex h-13 flex-none items-center justify-between pr-1 pl-2.75 in-[.narrow]:h-auto in-[.narrow]:flex-col in-[.narrow]:p-0 max-md:mr-auto max-md:h-auto max-md:pr-0 max-md:pl-1">
         <a className="brand in-[.narrow]:h-13" href="#create" aria-label="PostDrop">
           <img width="36" height="36" src="/favicon.svg" alt="" />
-          <span className="in-[.narrow]:hidden">PostDrop</span>
+          <span
+            // Gives its room to the accounts on a phone.
+            className={
+              'in-[.narrow]:hidden ' + (switcher ? 'max-md:hidden' : '')
+            }
+          >
+            PostDrop
+          </span>
         </a>
         {collapse}
       </div>
+      {switcher?.(rail, name)}
       <nav
         ref={nav}
         // Above the view, for the names that appear beside the icons.

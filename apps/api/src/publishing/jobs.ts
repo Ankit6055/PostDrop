@@ -430,8 +430,9 @@ export function jobRoutes(app: Hono<AppEnv>) {
     return c.json(rows)
   })
   app.get('/api/jobs', async (c) => {
-    // The calendar can ask for one stretch of time.
-    const { from, to } = c.req.query()
+    // The calendar can ask for one stretch of time, and the studio for the
+    // platforms and accounts it shows.
+    const { from, to, in: shown } = c.req.query()
     const span =
       from === undefined && to === undefined ? [] : [from, to].map(Number)
     check(
@@ -444,9 +445,14 @@ export function jobRoutes(app: Hono<AppEnv>) {
  CASE WHEN j.status='scheduled' THEN j.metadata END AS metadata,CASE WHEN j.status='scheduled' THEN p.draft END AS draft,c.id AS account
  FROM publish_jobs j JOIN media_assets a ON a.id=j.asset JOIN posts p ON p.id=j.post
  LEFT JOIN connected_accounts c ON c.owner=j.owner AND c.provider=j.provider AND c.mode=j.mode AND c.external=j.external
- WHERE j.owner=? AND j.mode=?${span.length ? ' AND j.due>=? AND j.due<?' : ''} ORDER BY j.status IN ('scheduled','uploading','processing') DESC,j.updated DESC LIMIT 500`,
+ WHERE j.owner=? AND j.mode=?${span.length ? ' AND j.due>=? AND j.due<?' : ''}${shown ? ' AND EXISTS(SELECT 1 FROM json_each(?) WHERE value IN (j.provider,c.id))' : ''} ORDER BY j.status IN ('scheduled','uploading','processing') DESC,j.updated DESC LIMIT 500`,
     )
-      .bind(c.var.user.id, mode(c.env), ...span)
+      .bind(
+        c.var.user.id,
+        mode(c.env),
+        ...span,
+        ...(shown ? [JSON.stringify(shown.split(','))] : []),
+      )
       .all<Row>()
     return c.json(
       results.map(({ metadata, draft, ...j }) => ({

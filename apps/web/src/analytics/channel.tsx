@@ -53,7 +53,7 @@ export function Channel({
         <button
           type="button"
           className="menu -ml-2 flex-none"
-          aria-label="Back to all accounts"
+          aria-label="Back to accounts"
           autoFocus={focused}
           onClick={back}
         >

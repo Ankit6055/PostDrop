@@ -1,7 +1,7 @@
 import { ChartColumn, ChevronRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { Overview } from '../../../api/src/insights/statistics'
-import type { Account, Accounts } from '../accounts/accounts'
+import type { Account } from '../accounts/accounts'
 import { PlatformIcon } from '../shared/brand'
 import { Spark } from './chart'
 import { Bone } from '../shared/skeleton'
@@ -18,11 +18,14 @@ import { accountRow, fading, term, value } from './table'
 const periods = { '7': '7 days', '30': '30 days', '90': '90 days' }
 
 export function Analytics({
-  data,
+  accounts: known,
+  scoped,
   pending,
   plan,
 }: {
-  data?: Accounts
+  accounts?: Account[]
+  // Whether these are only the ones that were chosen in the sidebar.
+  scoped: boolean
   // Takes the place of the accounts until they're known.
   pending: ReactNode
   // Starts a post for a time.
@@ -36,7 +39,7 @@ export function Analytics({
   const [chosen, choose] = useState('')
   // The account that was opened from its row. The focus follows it in and out.
   const [visited, visit] = useState('')
-  const accounts = data?.accounts ?? []
+  const accounts = known ?? []
   const account =
     accounts.length === 1
       ? accounts[0]
@@ -48,6 +51,7 @@ export function Analytics({
           <AccountChoice
             className="w-auto max-w-[min(50%,260px)]"
             label="Account"
+            some={scoped}
             accounts={accounts.map((a) => ({ ...a, value: a.id }))}
             value={account?.id ?? ''}
             choose={(id) => {
@@ -65,8 +69,8 @@ export function Analytics({
           />
         )}
       </Head>
-      {!data && pending}
-      {data && !accounts.length && (
+      {!known && pending}
+      {known && !accounts.length && (
         <Empty
           icon={ChartColumn}
           title="No accounts yet"
