@@ -5,8 +5,18 @@ import type { Account, Accounts } from './accounts/accounts'
 import type { Job } from './publishing/delivery'
 import { empty, type Draft, type Post } from './compose/draft'
 import type { Video } from './studio/studio'
-import { sampleOverview, samplePosts } from '../../api/src/insights/sample'
-import type { Overview, Posts } from '../../api/src/insights/statistics'
+import {
+  sampleOverview,
+  samplePosts,
+  sampleVideo,
+} from '../../api/src/insights/sample'
+import type {
+  Overview,
+  Posts,
+  VideoStats,
+} from '../../api/src/insights/statistics'
+import * as sample from '../../api/src/videos/sample'
+import type { Reply } from '../../api/src/videos/types'
 
 const states = {
   demo: 'Demo data',
@@ -24,7 +34,9 @@ type Data = {
   posts: Post[]
   jobs: Job[]
   // Shapes the statistics of an account, or fails for it.
-  stats?: (a: Account, answer: Overview | Posts) => object | null
+  stats?: (a: Account, answer: Overview | Posts | VideoStats) => object | null
+  // What YouTube has about a video, by the end of the address.
+  tools?: Record<string, object>
 }
 
 const now = Date.now()
@@ -80,6 +92,7 @@ const kind = (): Data => {
   const ig = account('instagram', '17841400000000001', '@jane.travels')
   const yt = account('youtube', 'UC1234567890', 'Jane Travels @janetravels', {
     email: 'jane@example.com',
+    extras: ['manage', 'revenue'],
   })
   return {
     user: {
@@ -153,6 +166,7 @@ const worst = (): Data => {
       {
         email:
           'christopher.alexander.montgomery.the.third@northwind-industries-holdings.example.com',
+        extras: ['manage'],
       },
     ),
     account('youtube', 'UCaWQYlVnPzPyN4rJ0sKx9bB', '👩🏽‍💻 Priya ', { email: '' }),
@@ -196,6 +210,8 @@ const worst = (): Data => {
         ...Array.from({ length: 14 }, (_, i) => 'sunrise hike ' + (i + 1)),
       ],
       ai: true,
+      paid: true,
+      partner: '@northwind.outdoor.adventures_e',
     },
   }
   const channels = [...ig, ...yt].map((a, i) => ({
@@ -212,9 +228,68 @@ const worst = (): Data => {
   const reason =
     'The outcome is unclear. Check the platform before you try again, so nothing is published twice.'
   const huge = (x: number | null) => x && x * 98765
+  // A length or a share can't be that high.
+  const most = (stats: Record<string, number | null>) =>
+    Object.fromEntries(
+      Object.entries(stats).map(([k, v]) => [
+        k,
+        ['watched', 'percent'].includes(k) ? v : huge(v),
+      ]),
+    )
+  const said = (id: string, author: string): Reply => ({
+    id,
+    author,
+    text: caption,
+    at: now - 400 * day,
+  })
+  const long = '@christophermontgomeryalpinejo'
   return {
+    tools: {
+      '': { title, description: caption, tags: text.short.tags, link: '' },
+      comments: {
+        next: 'more',
+        comments: [
+          {
+            ...said('c1', long),
+            likes: 1234567,
+            open: true,
+            replies: [said('c1.1', '@j'), said('c1.2', long)],
+          },
+          { ...said('c2', '‎@نور'), text: '🦊', likes: 1, open: false, replies: [] },
+        ],
+      },
+      playlists: {
+        playlists: Array.from({ length: 50 }, (_, i) => ({
+          id: 'PL' + i,
+          title: i % 3 ? title + i : '',
+        })),
+      },
+      captions: {
+        captions: ['zh-Hant', 'es-419', 'xx-unknown'].map((language, i) => ({
+          id: language,
+          language,
+          name: i ? title : '',
+          automatic: true,
+        })),
+      },
+    },
     stats: (a, answer) => {
       if (a.insights === false) return null
+      if ('moments' in answer)
+        return {
+          ...answer,
+          problem: 'YouTube’s limit for reading statistics is used up. Try again in an hour.',
+          moments: answer.moments.map((m, i) => ({
+            ...m,
+            at: m.at * 1000,
+            watching: i ? m.watching : 1234,
+            against: i % 5 ? m.against : null,
+          })),
+          // With days that are missing.
+          reach: answer.reach
+            .filter((_, i) => i % 6 !== 2)
+            .map((x) => ({ ...x, impressions: huge(x.impressions)! })),
+        }
       // Nothing at all, as for a new account.
       if (a === yt[1])
         return 'posts' in answer
@@ -228,6 +303,9 @@ const worst = (): Data => {
               ages: [],
               genders: [],
               countries: [],
+              formats: [],
+              searches: [],
+              subscribed: [],
             }
       if ('posts' in answer)
         return {
@@ -237,13 +315,9 @@ const worst = (): Data => {
             title: [caption, '', title, 'نور الهدى'][i % 4],
             link: 'https://example.com/' + i,
             image: i % 2 ? 'https://example.com/missing.jpg' : '',
-            stats: Object.fromEntries(
-              Object.entries(p.stats).map(([k, v]) => [
-                k,
-                // A length or a share can't be that high.
-                !i ? null : ['watched', 'percent'].includes(k) ? v : huge(v),
-              ]),
-            ),
+            stats: i
+              ? most(p.stats)
+              : Object.fromEntries(Object.keys(p.stats).map((k) => [k, null])),
           })),
         }
       return {
@@ -272,6 +346,20 @@ const worst = (): Data => {
         countries: answer.countries.map((c, i) => ({
           key: ['GS', 'ZZ', 'XK'][i] ?? c.key,
           value: huge(c.value)!,
+        })),
+        formats: answer.formats?.flatMap((f) => [
+          { ...f, stats: most(f.stats) },
+          ...(f.key === 'video'
+            ? [{ key: 'other', stats: { ...f.stats, watched: null } }]
+            : []),
+        ]),
+        searches: answer.searches?.map((x, i) => ({
+          key: [title, 'نور الهدى'][i] ?? x.key,
+          value: huge(x.value)!,
+        })),
+        subscribed: answer.subscribed?.map((x) => ({
+          ...x,
+          value: huge(x.value)!,
         })),
       }
     },
@@ -387,7 +475,9 @@ const make: Record<State, () => Data> = {
     // Every number is one too.
     const single = (n: number | null) => n && 1
     data.stats = (_, answer) =>
-      'posts' in answer
+      'moments' in answer
+        ? answer
+        : 'posts' in answer
         ? {
             more: false,
             posts: answer.posts.slice(0, 1).map((p) => ({
@@ -477,14 +567,27 @@ export function start() {
             reason: j.reason,
           })),
         )
-      const [, id, list] =
-        path.match(/^\/api\/analytics\/([^/]+)(\/posts)?$/) ?? []
+      const tool = path.match(/^\/api\/videos\/[^/]+\/([^/]+)\/?(\w*)$/)
+      if (tool) {
+        const made: Record<string, object> = {
+          '': sample.details(tool[1]),
+          comments: sample.comments(searchParams.has('held')),
+          playlists: { playlists: sample.playlists },
+          captions: { captions: sample.captions },
+        }
+        return Response.json((data.tools ?? made)[tool[2]])
+      }
+      const [, id, list, one] =
+        path.match(/^\/api\/analytics\/([^/]+)(\/posts|\/videos\/([^/]+))?$/) ??
+        []
       const asked = data.accounts.accounts.find((a) => a.id === id)
       if (asked) {
         const days = Number(searchParams.get('days'))
-        const answer = list
-          ? samplePosts(asked, days)
-          : sampleOverview(asked, days)
+        const answer = one
+          ? sampleVideo(asked, days, one)
+          : list
+            ? samplePosts(asked, days)
+            : sampleOverview(asked, days)
         const shaped = data.stats ? data.stats(asked, answer) : answer
         return shaped
           ? Response.json({

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { createDb } from '../db'
 import { connections } from '../db/schema'
 import { lostAccess, report } from '../shared'
+import { reachKept } from '../insights/reach'
 import { dayOf } from '../insights/statistics'
 
 type Env = CloudflareBindings
@@ -55,6 +56,12 @@ export async function retain(e: Env) {
     // Only today's count matters. A week of them helps when something is off.
     e.DB.prepare('DELETE FROM youtube_uploads WHERE day<?').bind(
       dayOf(now - 7 * day),
+    ),
+    e.DB.prepare('DELETE FROM youtube_quota WHERE day<?').bind(
+      dayOf(now - 7 * day),
+    ),
+    e.DB.prepare('DELETE FROM reach_days WHERE day<?').bind(
+      dayOf(now - reachKept * day),
     ),
   ])
 }

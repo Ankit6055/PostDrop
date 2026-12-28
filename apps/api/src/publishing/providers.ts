@@ -443,10 +443,19 @@ export async function advance(
     cp.again = Date.now() + startWait(cp.starts)
     // Google counts every request that starts an upload, even one it refuses.
     if (!(await admit())) return spent
+    const { tags = [], ai, paid, partner } = d.short ?? {}
+    // YouTube only reads the parts that the address names.
+    const parts = [
+      'snippet',
+      'status',
+      ...(paid || partner ? ['paidProductPlacementDetails'] : []),
+      ...(partner ? ['brandPartner'] : []),
+    ]
     // Without the address in its answer, no video can come of a request. So
     // sending another one is safe, whatever happened to this one.
     const r = await get(
-      'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status',
+      'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=' +
+        parts.join(),
       {
         method: 'POST',
         headers: {
@@ -458,18 +467,32 @@ export async function advance(
           snippet: {
             title: d.title,
             description: d.description,
-            ...(d.short?.tags.length && { tags: d.short.tags }),
+            ...(tags.length && { tags }),
           },
           status: {
             privacyStatus: d.privacy,
             selfDeclaredMadeForKids: d.audience === 'kids',
-            ...(d.short?.ai && { containsSyntheticMedia: true }),
+            ...(ai && { containsSyntheticMedia: true }),
           },
+          ...((paid || partner) && {
+            paidProductPlacementDetails: { hasPaidProductPlacement: true },
+          }),
+          ...(partner && {
+            brandPartner: partner.startsWith('@')
+              ? { channelHandle: partner }
+              : { channelId: partner },
+          }),
         }),
       },
     ).catch((error) => report('provider', error, { job: j.id }))
     if (!r?.ok) {
       const o = r ? await wait(r) : processing
+      if (o === failed && partner)
+        return {
+          ...failed,
+          reason:
+            'YouTube rejected this video. Check the brand partner’s channel, or leave it out, then retry.',
+        }
       if (o.status !== 'processing') return o
       const asked = r ? pause(r) : 0
       // Asking again any sooner than YouTube wants would only waste a try.

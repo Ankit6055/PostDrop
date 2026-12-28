@@ -51,6 +51,7 @@ export async function removeUser(e: CloudflareBindings, owner: string) {
     db
       .prepare("DELETE FROM media_assets WHERE owner=? AND status IN ('removing','removed')")
       .bind(owner),
+    db.prepare('DELETE FROM youtube_quota WHERE owner=?').bind(owner),
     db.prepare('DELETE FROM user WHERE id=?').bind(owner),
   ])
 }

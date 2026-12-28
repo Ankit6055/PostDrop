@@ -21,7 +21,10 @@ export type Account = {
   problem?: string
   // Whether its statistics may be read.
   insights?: boolean
+  // What else it lets PostDrop do. Only YouTube has these.
+  extras?: Extra[]
 }
+type Extra = 'manage' | 'revenue'
 type Pending = Omit<Account, 'expires'> & {
   // The connected account this consent was meant to renew.
   account: string | null
@@ -43,8 +46,9 @@ export const ending = (a: Account) =>
   !expired(a) &&
   a.expires < Date.now() + 7 * 86400000
 
-export async function reconnect(a: Account) {
-  const { url } = await api('/connect/' + a.provider, { account: a.id })
+// Asks for the same access again, and for anything named here on top.
+export async function reconnect(a: Account, extras: Extra[] = []) {
+  const { url } = await api('/connect/' + a.provider, { account: a.id, extras })
   // Unsaved work is kept for when the browser returns.
   release()
   if (url) return location.assign(url)

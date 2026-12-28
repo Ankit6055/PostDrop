@@ -15,7 +15,8 @@ one lockfile and one `wrangler.jsonc`, and every command runs from the top folde
 Source files are grouped by feature. The web app has `accounts`, `analytics`, `calendar`,
 `compose`, `landing`, `legal`, `publishing`, `sign-in` and `studio` (the signed-in frame and
 its smaller pages), with what they have in common in `shared`. The API has `accounts`,
-`insights`, `media` and `publishing`, next to `db` and `lib`.
+`insights`, `media`, `publishing` and `videos` (changes to videos that are already on YouTube),
+next to `db` and `lib`.
 
 [Open the Cloudflare demo](https://postdrop.stream)
 
@@ -353,6 +354,37 @@ Before live use, add `instagram_business_manage_insights` to the Meta app (App R
 for other people's accounts), and enable the YouTube Analytics API and add
 `yt-analytics.readonly` to the Google consent screen. Apply migration 0010 before
 deploying this code. Statistics have only run against mocked providers.
+
+#### YouTube: more numbers, and changes after posting
+A channel also shows engaged views, Shorts next to long videos, what people searched for, and
+how many viewers subscribe. **Details** on a video (`/api/analytics/:account/videos/:video`)
+shows which moments people keep watching and how its thumbnail does.
+
+- Google only gives thumbnail numbers as daily files. `reach.ts` orders them per channel, and
+  the cron looks for new ones every six hours. Counting starts with the order, the first file
+  takes about two days, and days are kept for 28 days in `reach_days`. Each is shown as
+  YouTube reports it and never added up.
+- Google doesn't say whether the click rate in those files is a fraction or a percentage.
+  `parse` takes a file for percentages when any rate in it is above 1. **Compare the first
+  real file with YouTube Studio.**
+
+Two permissions are optional. Connecting asks for neither, and **Continue to Google** in
+Analytics asks for one where it's needed. What Google granted is in `extras` of the account.
+
+| Permission | Scope | For |
+| --- | --- | --- |
+| `manage` | `youtube.force-ssl` | Comments, title, description, tags, playlists and captions (`videos.ts`) |
+| `revenue` | `yt-analytics-monetary.readonly` | Estimated revenue, for channels in the Partner Program |
+
+- Every change first checks that the video belongs to the channel. A change whose answer is
+  unclear is never sent again by itself; the creator is told to look on YouTube.
+- Changes share the 10,000 quota units a day that publishing needs too. `quota.ts` stops at
+  5,000 for all creators and 1,500 for each. Most changes take 50 and captions take 400.
+- Shorts can also carry the paid promotion label and name a brand partner.
+
+Before live use, enable the YouTube Reporting API in the Google Cloud project, and add both
+scopes to the consent screen and its verification. Apply migration 0014 before deploying this
+code. All of this has only run against mocks.
 
 #### Post options
 Instagram Reels can start as a trial, stay out of the feed, invite up to three

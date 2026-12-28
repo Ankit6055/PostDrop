@@ -5,7 +5,7 @@ import {
   proxyUpload,
   signed,
 } from '../src/media/media.ts'
-import { crowded, tagLength } from '../src/publishing/text.ts'
+import { crowded, tagLength, isPartner } from '../src/publishing/text.ts'
 import { access, exchange, seal, unseal } from '../src/accounts/accounts.ts'
 import { advance } from '../src/publishing/providers.ts'
 
@@ -98,6 +98,7 @@ test('mock consent checks granted scopes, stores encrypted credentials and exact
     'refresh',
   )
   assert.equal(yt.insights, 0)
+  assert.equal(yt.extras, '')
   statistics = true
   assert.equal((await exchange(env, 'instagram', 'code')).insights, 1)
   denied = true
@@ -152,9 +153,11 @@ test('mock provider initiation preserves requested destination fields and checkp
 })
 test('options reach the provider only when they were chosen', async (t) => {
   let sent,
+    to,
     reply = () => Response.json({ id: 'container' })
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     sent = init.body
+    to = url
     return reply(url)
   })
   const run = (provider, options) =>
@@ -206,6 +209,28 @@ test('options reach the provider only when they were chosen', async (t) => {
   await run('youtube', { short: { tags: ['one', 'two words'], ai: true } })
   assert.deepEqual(JSON.parse(sent).snippet.tags, ['one', 'two words'])
   assert.equal(JSON.parse(sent).status.containsSyntheticMedia, true)
+  assert.equal('paidProductPlacementDetails' in JSON.parse(sent), false)
+  // YouTube ignores what the address doesn't name.
+  const promoted = async (partner) => {
+    const o = await run('youtube', { short: { tags: [], ai: false, paid: true, partner } })
+    const { paidProductPlacementDetails: paid, brandPartner } = JSON.parse(sent)
+    return { o, paid, brandPartner, part: new URL(to).searchParams.get('part') }
+  }
+  const paid = { hasPaidProductPlacement: true }
+  let r = await promoted('')
+  assert.deepEqual([r.paid, r.brandPartner], [paid, undefined])
+  assert.equal(r.part, 'snippet,status,paidProductPlacementDetails')
+  r = await promoted('@brand')
+  assert.deepEqual([r.paid, r.brandPartner], [paid, { channelHandle: '@brand' }])
+  assert.equal(r.part, 'snippet,status,paidProductPlacementDetails,brandPartner')
+  const id = 'UC' + 'a'.repeat(22)
+  assert.deepEqual((await promoted(id)).brandPartner, { channelId: id })
+  reply = () => Response.json({ error: { code: 400, errors: [{ reason: 'invalidVideoMetadata' }] } }, { status: 400 })
+  assert.match((await promoted('@nobody')).o.reason, /brand partner/)
+})
+test('a brand partner is a handle or a channel', () => {
+  for (const x of ['@brand', '@नमस्ते', '@a.b-c_d', 'UC' + 'x'.repeat(22)]) assert.ok(isPartner(x), x)
+  for (const x of ['', 'brand', '@ab', '@a b c', 'https://youtube.com/@brand', 'UCshort']) assert.ok(!isPartner(x), x)
 })
 test('caption and tag limits count as the platforms do', () => {
   assert.equal(crowded('#a '.repeat(30) + '@b '.repeat(20)), false)

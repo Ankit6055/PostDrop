@@ -137,7 +137,8 @@ const checkThemes = async () => {
     await resize({ width, height: 800 })
     const boxes = () =>
       p.evaluate(() =>
-        [...document.querySelectorAll('.studio *')].map(
+        // The light over a line that's loading never stands still.
+        [...document.querySelectorAll('.studio *:not(.bone > *)')].map(
           (el) => {
             const { x, y, width, height } = el.getBoundingClientRect()
             const { borderWidth, borderRadius } = getComputedStyle(el)

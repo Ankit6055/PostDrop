@@ -17,7 +17,12 @@ import { capitalize, when } from '../shared/page'
 import { MomentField } from '../shared/moment'
 import { soon } from '../shared/dates'
 import { chosenOptions } from '../compose/options'
-import { crowded, tagLength } from '../../../api/src/publishing/text'
+import {
+  badPartner,
+  crowded,
+  isPartner,
+  tagLength,
+} from '../../../api/src/publishing/text'
 export type Job = {
   title: string
   id: string
@@ -87,6 +92,7 @@ function missing(p: Platform, t: Text) {
     return 'Shorten the description. Emoji and non-English letters count as more than one character on YouTube.'
   if (tagLength(t.short?.tags ?? []) > 500)
     return 'Remove some tags. Together they can have up to 500 characters.'
+  if (t.short?.partner && !isPartner(t.short.partner)) return badPartner
   return /[<>]/.test(t.title + t.description)
     ? 'Remove < and > from the title and description.'
     : ''

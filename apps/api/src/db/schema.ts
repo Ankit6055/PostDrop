@@ -5,6 +5,7 @@ import {
   integer,
   index,
   primaryKey,
+  real,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
@@ -67,6 +68,8 @@ const identity = () => ({
   expires: integer().notNull(),
   // Whether the creator also let PostDrop read this account's statistics.
   insights: integer(),
+  // What else the creator allowed on YouTube, as in 'manage revenue'.
+  extras: text(),
 })
 export const connections = sqliteTable(
   'connected_accounts',
@@ -104,6 +107,49 @@ export const insights = sqliteTable(
     primaryKey({ columns: [t.account, t.kind] }),
     index('old_insights').on(t.at),
   ],
+)
+// YouTube prepares how often thumbnails were seen as one file a day. This is the
+// order for those files, and how far they were read.
+export const reachOrders = sqliteTable('reach_orders', {
+  account: text()
+    .primaryKey()
+    .references(() => connections.id, { onDelete: 'cascade' }),
+  // YouTube's own name for the order, once there is one.
+  job: text(),
+  // When YouTube made the last file that was read.
+  seen: text(),
+  attempted: integer().notNull(),
+})
+// What those files say about each video, as YouTube gives it.
+export const reachDays = sqliteTable(
+  'reach_days',
+  {
+    account: text()
+      .notNull()
+      .references(() => connections.id, { onDelete: 'cascade' }),
+    // As YYYY-MM-DD.
+    day: text().notNull(),
+    video: text().notNull(),
+    impressions: integer().notNull(),
+    // How many of a hundred led to a view.
+    rate: real(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.account, t.video, t.day] }),
+    index('reach_by_day').on(t.day),
+  ],
+)
+// What each creator used of the YouTube quota that everyone shares, by Pacific
+// day. Uploads have an allowance of their own.
+export const quotaDays = sqliteTable(
+  'youtube_quota',
+  {
+    // As YYYY-MM-DD.
+    day: text().notNull(),
+    owner: text().notNull(),
+    used: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.owner] })],
 )
 export const grants = sqliteTable('oauth_grants', {
   ...identity(),

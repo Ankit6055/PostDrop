@@ -70,6 +70,7 @@ export function Chart({
   show,
   short,
   name,
+  by = 'day',
 }: {
   label: string
   days: string[]
@@ -81,6 +82,8 @@ export function Chart({
   show: (n: number) => string
   short: (n: number) => string
   name: (day: string) => string
+  // What one step is called, if it isn't a day.
+  by?: string
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -133,7 +136,7 @@ export function Chart({
       style={{ height }}
       tabIndex={0}
       role="group"
-      aria-label={label + ' by day. Use the arrow keys to read each day.'}
+      aria-label={`${label} by ${by}. Use the arrow keys to read each ${by}.`}
       onKeyDown={move}
       onBlur={() => pick(undefined)}
       onPointerDown={point}

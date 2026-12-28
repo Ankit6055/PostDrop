@@ -7,6 +7,7 @@ import {
   type Post,
   type Posts,
   type Span,
+  type VideoStats,
 } from './statistics'
 
 // Made-up statistics for the demo. The same account and day always give the
@@ -168,6 +169,10 @@ export function sampleOverview(a: Account, days: number): Overview {
     followers,
     totals: {
       views: all,
+      engaged: {
+        now: Math.round(all.now * 0.71),
+        before: Math.round(all.before * 0.71),
+      },
       minutes: {
         now: Math.round((all.now * watched.now) / 60),
         before: Math.round((all.before * watched.before) / 60),
@@ -179,6 +184,7 @@ export function sampleOverview(a: Account, days: number): Overview {
       shares: shared,
       gained,
       lost,
+      revenue: { now: all.now * 0.00031, before: all.before * 0.00031 },
     },
     daily: {
       views: daysIn(now).map((day) => views(a, day)),
@@ -197,6 +203,37 @@ export function sampleOverview(a: Account, days: number): Overview {
       key: String(key),
       value: Math.round(all.now * lean(String(key), +x)),
     })),
+    formats: (
+      [
+        ['short', 0.84, watched.now, 68],
+        ['video', 0.16, 214, 37],
+      ] as const
+    ).map(([key, share, length, percent]) => {
+      const seen = Math.round(all.now * share)
+      return {
+        key,
+        stats: {
+          views: seen,
+          engaged: Math.round(seen * (key === 'short' ? 0.66 : 0.97)),
+          minutes: Math.round((seen * length) / 60),
+          watched: length,
+          percent,
+        },
+      }
+    }),
+    searches: [
+      ['how to edit reels faster', 0.031],
+      ['drone settings for beginners', 0.022],
+      ['4 day packing list', 0.013],
+      ['desk setup small room', 0.009],
+    ].map(([key, x]) => ({
+      key: String(key),
+      value: Math.round(all.now * +x),
+    })),
+    subscribed: [
+      { key: 'UNSUBSCRIBED', value: Math.round(all.now * 0.81) },
+      { key: 'SUBSCRIBED', value: Math.round(all.now * 0.19) },
+    ],
     ...people,
   }
 }
@@ -234,6 +271,7 @@ export function samplePosts(a: Account, days: number): Posts {
         id: 'sample-' + day,
         title: titles[Math.floor(r('title') * titles.length)],
         kind: ig ? (r('kind') > 0.85 ? 'post' : 'reel') : 'video',
+        ...(!ig && { format: r('format') > 0.8 ? 'video' : 'short' }),
         at: midnight(day) + hour * 3600000 + Math.floor(r('m') * 4) * 900000,
         link: '',
         image: '',
@@ -250,6 +288,7 @@ export function samplePosts(a: Account, days: number): Posts {
             }
           : {
               views: seen,
+              engaged: Math.round(seen * (0.55 + 0.3 * r('engaged'))),
               minutes: Math.round((seen * watched) / 60),
               watched,
               percent: 40 + 45 * r('percent'),
@@ -257,6 +296,7 @@ export function samplePosts(a: Account, days: number): Posts {
               comments,
               shares: shared,
               gained: count('gained'),
+              revenue: seen * 0.00031,
             },
       }
     })
@@ -265,5 +305,32 @@ export function samplePosts(a: Account, days: number): Posts {
       ? posts.sort((x, y) => y.at - x.at).slice(0, 40)
       : posts.sort((x, y) => y.stats.views! - x.stats.views!),
     more: ig && posts.length > 40,
+  }
+}
+export function sampleVideo(a: Account, days: number, video: string): VideoStats {
+  const { now } = spans(a.provider, days)
+  const r = (name: string) => chance(a.external + video + name)
+  const length = 18 + Math.round(40 * r('length'))
+  const hold = 0.35 + 0.45 * r('hold')
+  return {
+    ...now,
+    moments: Array.from({ length: 100 }, (_, i) => {
+      const x = (i + 1) / 100
+      // Many leave right away, and the last moment is often seen again.
+      const watching =
+        100 * (hold + (1.12 - hold) * Math.exp(-9 * x) + (x > 0.97 ? 0.06 : 0))
+      return {
+        at: x * length,
+        watching,
+        against: 100 * Math.min(1, 0.3 + 0.5 * r('against') + 0.2 * x),
+      }
+    }),
+    reach: daysIn(now)
+      .slice(-28)
+      .map((day) => ({
+        day,
+        impressions: Math.round(views(a, day) * (0.2 + 0.3 * r(day))),
+        rate: 2 + 7 * r(day + 'rate'),
+      })),
   }
 }

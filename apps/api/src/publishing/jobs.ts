@@ -19,7 +19,15 @@ import {
 } from '../media/media'
 import { check, input, lostAccess, report } from '../shared'
 import { dayOf, midnight, shift } from '../insights/statistics'
-import { crowded, reelDefaults, shortDefaults, tagLength } from './text'
+import {
+  badPartner,
+  crowded,
+  fitsTags,
+  fitsYouTube,
+  isPartner,
+  reelDefaults,
+  shortDefaults,
+} from './text'
 import {
   advance,
   checks,
@@ -382,16 +390,14 @@ async function validate(
     )
   if (p === 'youtube' && d.short)
     check(
-      tagLength(d.short.tags) <= 500 && !/[<>]/.test(d.short.tags.join()),
+      fitsTags(d.short.tags),
       'YouTube allows up to 500 characters of tags, without < or >.',
     )
+  if (p === 'youtube' && d.short?.partner)
+    check(isPartner(d.short.partner), badPartner)
   if (p === 'youtube')
     check(
-      d.title.trim() &&
-        d.privacy &&
-        d.audience &&
-        !/[<>]/.test(d.title + d.description) &&
-        new TextEncoder().encode(d.description).length <= 5000,
+      d.privacy && d.audience && fitsYouTube(d.title, d.description),
       'Check title, description, visibility and audience',
     )
   check(

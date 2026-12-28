@@ -215,7 +215,16 @@ test('a draft is written down the same way, whatever order it arrives in', async
     privacy: fc.constantFrom('', 'private', 'public', 'unlisted'),
     audience: fc.constantFrom('', 'kids', 'general'),
     thumbnail: image,
-    short: fc.record({ tags: fc.array(fc.string({ minLength: 1 }), { maxLength: 9 }), ai: fc.boolean() }),
+    short: fc.record(
+      {
+        tags: fc.array(fc.string({ minLength: 1 }), { maxLength: 9 }),
+        ai: fc.boolean(),
+        paid: fc.boolean(),
+        partner: fc.constantFrom('', '@brand'),
+      },
+      // Drafts from before promotions stay as they were.
+      { requiredKeys: ['tags', 'ai'] },
+    ),
   }
   const channel = fc.oneof(
     fc.record({ provider: fc.constant('instagram'), id: fc.uuid(), custom: fc.option(fc.record(reel)) }),

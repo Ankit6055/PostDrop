@@ -214,6 +214,36 @@ const requests = {
   'PATCH /api/jobs/:id': { path: '/api/jobs/' + id.job, body: { version: 1, action: 'cancel' }, other: 404 },
   'GET /api/analytics/:id': { path: '/api/analytics/' + id.account, other: 404 },
   'GET /api/analytics/:id/posts': { path: `/api/analytics/${id.account}/posts`, other: 404 },
+  'GET /api/analytics/:id/videos/:video': { path: `/api/analytics/${id.account}/videos/v1`, other: 404 },
+  'GET /api/videos/:account/:video': { path: `/api/videos/${id.account}/v1`, other: 404 },
+  'PUT /api/videos/:account/:video': {
+    path: `/api/videos/${id.account}/v1`,
+    body: { title: 'T', description: '', tags: [] },
+    other: 404,
+  },
+  'GET /api/videos/:account/:video/comments': { path: `/api/videos/${id.account}/v1/comments`, other: 404 },
+  'POST /api/videos/:account/:video/replies': {
+    path: `/api/videos/${id.account}/v1/replies`,
+    body: { comment: 'c1', text: 'Hi' },
+    other: 404,
+  },
+  'POST /api/videos/:account/:video/moderation': {
+    path: `/api/videos/${id.account}/v1/moderation`,
+    body: { comment: 'c1', status: 'rejected' },
+    other: 404,
+  },
+  'GET /api/videos/:account/:video/playlists': { path: `/api/videos/${id.account}/v1/playlists`, other: 404 },
+  'POST /api/videos/:account/:video/playlists': {
+    path: `/api/videos/${id.account}/v1/playlists`,
+    body: { playlist: 'PL1' },
+    other: 404,
+  },
+  'GET /api/videos/:account/:video/captions': { path: `/api/videos/${id.account}/v1/captions`, other: 404 },
+  'POST /api/videos/:account/:video/captions': {
+    path: `/api/videos/${id.account}/v1/captions`,
+    body: { language: 'en', text: '1\n00:00:00,000 --> 00:00:01,000\nHi' },
+    other: 404,
+  },
 }
 const each = Object.entries(requests).map(([route, r]) => {
   const [method, path] = route.split(' ')
