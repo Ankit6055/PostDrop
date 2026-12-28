@@ -7,6 +7,7 @@ import { median } from '../shared/dates'
 import { useNarrow, when } from '../shared/page'
 import { metrics, labelOf, decimal, amount, share } from './metrics'
 import { below, Notice, Panel, Problem } from './parts'
+import { Loading } from '../shared/skeleton'
 import { useStats } from './stats'
 import { VideosLoading } from './skeleton'
 import { cell, fading, first, grid, line, term, value } from './table'
@@ -65,7 +66,9 @@ export function PostList({
         {error ? (
           <Problem error={error} account={a} retry={retry} />
         ) : (
-          <VideosLoading />
+          <Loading what="posts">
+            <VideosLoading />
+          </Loading>
         )}
       </Panel>
     )

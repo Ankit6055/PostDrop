@@ -8,7 +8,7 @@ import { useState, type ReactNode } from 'react'
 import { api } from '../shared/api'
 import { AccountChoice } from '../shared/choice'
 import { Empty, Head, page, when } from '../shared/page'
-import { Bone, Loading } from '../shared/skeleton'
+import { Bone, Loading, postRow } from '../shared/skeleton'
 import { accountOf, isActive, status, type Job } from '../publishing/delivery'
 import { expired, type Account } from '../accounts/accounts'
 import { platformName, type Post } from '../compose/draft'
@@ -18,10 +18,13 @@ function History({ job }: { job: Job }) {
     { at: number; status: string; reason: string; version: number }[]
   >()
   const [error, say] = useState('')
+  // A closed one has nothing on its way.
+  const [opened, open] = useState(false)
   return (
     <details
       className="group col-[2/-1] text-caption text-muted"
       onToggle={(e) => {
+        open(e.currentTarget.open)
         if (!e.currentTarget.open) return
         say('')
         api('/jobs/' + job.id + '/attempts')
@@ -37,6 +40,7 @@ function History({ job }: { job: Job }) {
           {error}
         </p>
       ) : (
+        opened &&
         !items && (
           <Loading what="attempts" className="grid gap-3 py-2">
             <Bone className="w-64" />
@@ -148,8 +152,7 @@ export function Posts({
         {rows.map((j) => {
           const post = posts.find((p) => p.id === j.post)
           return (
-            // Every row is its own grid, so a fixed last column keeps them aligned.
-            <article key={j.id} className="record grid grid-cols-[auto_minmax(0,1.5fr)_minmax(0,1fr)_140px] items-center gap-x-3.5 gap-y-1 px-4 py-3 max-md:grid-cols-[auto_minmax(0,1fr)] max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:py-3.5 max-md:*:nth-[n+3]:col-start-2 max-md:*:nth-[n+3]:col-end-auto max-md:*:nth-[n+3]:justify-self-start">
+            <article key={j.id} className={'record ' + postRow}>
               <PlatformIcon name={j.provider} />
               <div>
                 <b dir="auto">{j.title || post?.name || 'Video'}</b>
