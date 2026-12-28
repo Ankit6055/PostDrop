@@ -6,10 +6,11 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../shared/api'
+import { AccountChoice } from '../shared/choice'
 import { Empty, Head, page, when } from '../shared/page'
 import { accountOf, isActive, status, type Job } from '../publishing/delivery'
 import { expired, type Account } from '../accounts/accounts'
-import { platformName, platforms, type Post } from '../compose/draft'
+import { platformName, type Post } from '../compose/draft'
 
 function History({ job }: { job: Job }) {
   const [items, set] = useState<
@@ -66,28 +67,17 @@ export function ChannelFilter({
   const channels = [...new Map(jobs.map((j) => [channelKey(j), j])).values()]
   if (channels.length < 2) return null
   return (
-    <select
-      className="w-auto max-w-[min(50%,260px)] text-ellipsis max-md:in-[.planning~section]:w-full max-md:in-[.planning~section]:max-w-none"
-      aria-label="Filter by account"
+    <AccountChoice
+      className="w-auto max-w-[min(50%,260px)] max-md:in-[.planning~section]:w-full max-md:in-[.planning~section]:max-w-none"
+      label="Filter by account"
+      accounts={channels.map((j) => ({
+        provider: j.provider,
+        value: channelKey(j),
+        label: j.label || 'Disconnected accounts',
+      }))}
       value={value}
-      onChange={(e) => choose(e.target.value)}
-    >
-      <option value="">All accounts</option>
-      {platforms.map((p) => {
-        const mine = channels.filter((j) => j.provider === p)
-        return (
-          mine.length > 0 && (
-            <optgroup key={p} label={platformName[p]}>
-              {mine.map((j) => (
-                <option key={channelKey(j)} value={channelKey(j)}>
-                  {j.label || 'Disconnected accounts'}
-                </option>
-              ))}
-            </optgroup>
-          )
-        )
-      })}
-    </select>
+      choose={choose}
+    />
   )
 }
 // Tells when the account a post is waiting for can't publish it.

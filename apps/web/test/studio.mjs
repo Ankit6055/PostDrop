@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createUser, signIn } from '../../api/test/identity.mjs'
+import { dropdown, pick } from './pick.mjs'
 import { checkHighlight } from './highlight.mjs'
 const buffer = execFileSync('ffmpeg', [
   '-loglevel',
@@ -601,7 +602,7 @@ const checkCovers = async () => {
     p
       .locator('.composer aside input[accept^=video]')
       .setInputFiles({ name, mimeType: 'video/mp4', buffer })
-  await look.selectOption({ label: 'YouTube Short' })
+  await pick(look, 'YouTube Short')
   await replace('other.mp4', other)
   await p.getByText(/came from the old video/).waitFor({ timeout: 15000 })
   await cover.getByText('Instagram shows the first frame.').waitFor()
@@ -851,7 +852,7 @@ try {
     return route.continue()
   })
   const phone = p.locator('.phone')
-  look = p.getByLabel('Preview as', { exact: true })
+  look = dropdown(p, 'Preview as')
   await phone.getByText('Add your video').waitFor()
   // The prompt is mid-screen, clear of the app's icons, and all of it works.
   for (const width of [1200, 800, 375]) {
@@ -895,7 +896,7 @@ try {
     )
   await phone.locator('video[src^="blob:"]').waitFor()
   await paused(false)
-  await look.selectOption({ label: 'YouTube Short' })
+  await pick(look, 'YouTube Short')
   await phone.getByText('Subscribe', { exact: true }).waitFor()
   await click('Pause video')
   await paused(true)
@@ -906,12 +907,12 @@ try {
   // It follows the text being written, and the platforms that are left.
   await p.getByPlaceholder('Write your Reel caption…').fill('First line\nSecond line')
   await phone.getByText('First line').waitFor()
-  assert.equal(await look.inputValue(), 'instagram')
+  assert.equal(await look.innerText(), 'Instagram Reel')
   await phone.getByRole('button', { name: 'First line' }).click()
   await phone.locator('.open').waitFor()
   await p.getByRole('checkbox', { name: 'Instagram Reel' }).uncheck()
-  assert.equal(await look.inputValue(), 'youtube')
-  await look.selectOption({ label: 'Instagram Reel' })
+  assert.equal(await look.innerText(), 'YouTube Short')
+  await pick(look, 'Instagram Reel')
   await p.getByText('This post isn’t going to Instagram.').waitFor()
   await p.getByRole('checkbox', { name: 'Instagram Reel' }).check()
   await p.getByPlaceholder('Write your Reel caption…').fill('')
@@ -932,8 +933,8 @@ try {
   await breakVideo()
   await phone.locator('video[src^="/api/media/"]').waitFor()
   await p.getByLabel('Title').fill('My test draft')
-  await p.getByLabel('Visibility').selectOption('private')
-  await p.getByLabel('Made for kids?').selectOption('general')
+  await pick(dropdown(p, 'Visibility'), 'Private')
+  await pick(dropdown(p, 'Made for kids?'), 'No')
   await click('Save draft')
   await p.getByText('Draft saved.').waitFor()
   await p.getByLabel('Title').fill('Unsaved title')
@@ -1210,16 +1211,7 @@ try {
   await p.getByText('Schedule canceled for 1 account.').waitFor()
   await visit('History')
   assert.equal(await p.locator('.record').count(), 3)
-  await p
-    .getByLabel('Filter by account')
-    .selectOption({ label: 'Sample channel' })
-  assert.equal(
-    await p
-      .locator('.head select')
-      .evaluate((el) => getComputedStyle(el).paddingRight),
-    '32px',
-    'The filter text must clear its arrow',
-  )
+  await pick(dropdown(p, 'Filter by account'), 'Sample channel')
   assert.equal(await p.locator('.record').count(), 1)
   assert.equal(await overflow(), 0)
   if (process.env.SCREENSHOT)

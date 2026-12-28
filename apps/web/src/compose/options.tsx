@@ -9,6 +9,7 @@ import {
 } from '../../../api/src/publishing/text'
 import type { Platform } from '../accounts/accounts'
 import type { Reel, Short, Text } from './draft'
+import { Choice } from '../shared/choice'
 import { field } from '../shared/page'
 
 // What was chosen beyond the usual, in the words of the review before posting.
@@ -159,10 +160,10 @@ function Words({
           onBlur={(e) => {
             const field = e.currentTarget
             // Adding it moves what's below, so a click there has to land first.
-            // A select and anything locked don't tell when it's let go.
+            // Anything locked doesn't tell when it's let go.
             if (
               !document.querySelector(':active') ||
-              document.querySelector(':is(select, :disabled):active')
+              document.querySelector(':disabled:active')
             )
               return add(text)
             const done = new AbortController()
@@ -218,20 +219,25 @@ export function ReelOptions({ value, edit }: Props) {
   const trial = !!reel.trial
   return (
     <More chosen={chosenOptions('instagram', value)}>
-      <label className={field}>
-        Who sees it first
-        <select
-          className="text-ellipsis"
-          value={reel.trial}
-          onChange={(e) => set({ trial: e.target.value as Reel['trial'] })}
-        >
-          <option value="">Everyone</option>
-          <option value="manual">People who don’t follow you</option>
-          <option value="auto">
-            People who don’t follow you, then everyone if it does well
-          </option>
-        </select>
-      </label>
+      <Choice
+        titled
+        label="Who sees it first"
+        groups={[
+          {
+            options: [
+              { value: '', label: 'Everyone' },
+              { value: 'manual', label: 'People who don’t follow you' },
+              {
+                value: 'auto',
+                label:
+                  'People who don’t follow you, then everyone if it does well',
+              },
+            ],
+          },
+        ]}
+        value={reel.trial}
+        choose={(trial) => set({ trial: trial as Reel['trial'] })}
+      />
       {trial && (
         <small className="font-[420]">
           This is a trial Reel. Instagram doesn’t offer them to every account,

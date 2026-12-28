@@ -239,14 +239,8 @@
   }
   /* Text fields. Smaller text would make iOS zoom into a focused one. */
   input:not([type='checkbox'], [type='file']),
-  select,
   textarea {
     @apply block min-h-9 w-full min-w-0 rounded-control border border-line bg-control px-2.75 py-1.75 text-sm leading-[1.45] font-[420] max-md:min-h-10.5 max-md:text-base;
-  }
-  select {
-    @apply appearance-none bg-no-repeat pr-8;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-    background-position: right 10px center;
   }
   progress {
     accent-color: var(--action);
@@ -426,7 +420,7 @@
     outline-offset: 2px;
   }
   .studio
-    :where(input:not([type='checkbox'], [type='file']), select, textarea):focus {
+    :where(input:not([type='checkbox'], [type='file']), textarea):focus {
     border-color: var(--accent);
     outline: none;
     box-shadow: 0 0 0 1px var(--accent);

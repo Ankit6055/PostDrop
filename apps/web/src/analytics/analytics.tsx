@@ -5,6 +5,7 @@ import type { Account, Accounts } from '../accounts/accounts'
 import { PlatformIcon } from '../shared/brand'
 import { Spark } from './chart'
 import { platformName, platforms } from '../compose/draft'
+import { AccountChoice } from '../shared/choice'
 import { Empty, Head, page, Segments, useSaved } from '../shared/page'
 import { Channel } from './channel'
 import { metrics, labelOf, amount } from './metrics'
@@ -39,31 +40,16 @@ export function Analytics({
     <section className={page}>
       <Head title="Analytics">
         {accounts.length > 1 && (
-          <select
-            className="w-auto max-w-[min(50%,260px)] text-ellipsis"
-            aria-label="Account"
+          <AccountChoice
+            className="w-auto max-w-[min(50%,260px)]"
+            label="Account"
+            accounts={accounts.map((a) => ({ ...a, value: a.id }))}
             value={account?.id ?? ''}
-            onChange={(e) => {
-              choose(e.target.value)
+            choose={(id) => {
+              choose(id)
               visit('')
             }}
-          >
-            <option value="">All accounts</option>
-            {platforms.map((p) => {
-              const mine = accounts.filter((a) => a.provider === p)
-              return (
-                mine.length > 0 && (
-                  <optgroup key={p} label={platformName[p]}>
-                    {mine.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                )
-              )
-            })}
-          </select>
+          />
         )}
         {accounts.length > 0 && (
           <Segments

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
 import { createUser, signIn } from '../../api/test/identity.mjs'
+import { dropdown, pick } from './pick.mjs'
 
 const video = execFileSync(
   'ffmpeg',
@@ -99,8 +100,8 @@ try {
   await p.getByLabel('Caption').fill('Up early #hike')
   await p.getByText('1 of 30 hashtags').waitFor()
   await p.getByLabel('Title').fill('My trail')
-  await p.getByLabel('Visibility').selectOption('public')
-  await p.getByLabel('Made for kids?').selectOption('general')
+  await pick(dropdown(p, 'Visibility'), 'Public')
+  await pick(dropdown(p, 'Made for kids?'), 'No')
   const [reel, short] = [p.locator('.channel').first(), p.locator('.channel').last()]
   await reel.getByText('More options').click()
   const people = reel.getByLabel('Collaborators')
@@ -111,10 +112,14 @@ try {
   await people.fill('')
   await reel.getByText('With @second.creator').waitFor()
   await reel.getByLabel('Label it as made with AI').check()
-  await reel.getByLabel(/^Who sees it first/).selectOption('auto')
+  const audience = dropdown(p, 'Who sees it first')
+  await pick(
+    audience,
+    'People who don’t follow you, then everyone if it does well',
+  )
   assert.equal(await people.isDisabled(), true)
   await reel.getByText(/Trial Reel, shared with everyone if it does well/).waitFor()
-  await reel.getByLabel(/^Who sees it first/).selectOption('')
+  await pick(audience, 'Everyone')
   await short.getByText('More options').click()
   await short.getByLabel('Tags').fill('hiking, long trail, hiking')
   await short.getByLabel('Tags').press('Enter')
@@ -178,6 +183,20 @@ try {
   await reveal(add, 'Next week')
   await add.click()
   assert.equal(await dialog.locator('input').inputValue(), field(18))
+  // The calendar beside the field sets the day, then the time, and closes by
+  // itself. Escape closes it alone.
+  const start = p.locator('dialog input[type=datetime-local]')
+  const times = p.getByRole('listbox', { name: 'Time' })
+  await click('Choose date and time')
+  await times.waitFor()
+  await p.keyboard.press('Escape')
+  await times.waitFor({ state: 'hidden' })
+  await click('Choose date and time')
+  await p.locator(`[data-slot=calendar-day][data-value="${field(18, thursday).slice(0, 10)}"]`).click()
+  assert.equal(await start.inputValue(), field(18, thursday))
+  await times.getByRole('option', { name: '16:00' }).click()
+  await times.waitFor({ state: 'hidden' })
+  assert.equal(await start.inputValue(), field(16, thursday))
   // A double click opens it or closes it, and doesn't go on to what's below.
   const { x, y } = await button('Go back').boundingBox()
   await click('Go back')
@@ -210,7 +229,6 @@ try {
   await click('My trail')
   await p.getByRole('heading', { name: 'Edit draft' }).waitFor()
   const planned = p.locator('.planned').getByText(/Planned for/)
-  const start = dialog.locator('input[type=datetime-local]')
   await planned.waitFor()
   await click('Schedule')
   assert.equal(await start.inputValue(), field(16))
@@ -335,7 +353,7 @@ try {
   assert.equal(await button('Month').getAttribute('aria-pressed'), 'true')
   await p.locator('.month').waitFor()
   await reveal(chip, 'Next month')
-  await p.getByLabel('Filter by account').selectOption({ label: 'Sample channel' })
+  await pick(dropdown(p, 'Filter by account'), 'Sample channel')
   await chip.click()
   await click('Cancel schedule')
   await dialog.getByText(/on 1 account/).waitFor()
@@ -461,12 +479,12 @@ try {
 
   // YouTube's own numbers stay as they are.
   await visit('Analytics')
-  await p.getByLabel('Account', { exact: true }).selectOption({ label: 'Sample channel' })
+  await pick(dropdown(p, 'Account'), 'Sample channel')
   await p.getByText(/Numbers from YouTube Analytics/).waitFor()
   await p.locator('.tile').getByText(/^Before: /).first().waitFor()
   await click('Back to all accounts')
   assert.match(await focused(), /^Sample channel/)
-  await p.getByLabel('Account', { exact: true }).selectOption({ label: 'Sample channel' })
+  await pick(dropdown(p, 'Account'), 'Sample channel')
   await p.locator('.tile').getByText(/^Before: /).first().waitFor()
   assert.equal(await p.locator('.change:is(.up, .down), .hit, .times').count(), 0)
   // A failure can be tried again.
