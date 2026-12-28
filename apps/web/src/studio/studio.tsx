@@ -638,6 +638,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                   youtube: video.youtube,
                 }}
                 demo={accounts.mode === 'demo'}
+                upcoming={accounts.soon}
                 unsaved={unsaved}
                 slot={slot}
                 submit={(fn, { asSaved, keepTime } = {}) =>

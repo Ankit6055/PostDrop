@@ -175,6 +175,7 @@ function live(t) {
     ).json()
   return {
     db,
+    call,
     accounts: () => call('/api/accounts', null, 'GET'),
     confirm: (id) => call('/api/confirm', { id }),
     async consent(name, account) {
@@ -218,4 +219,12 @@ test('renewing with the wrong account adds it and never replaces the other', asy
   assert.equal(accounts[0].id, a.id)
   assert.equal(accounts[0].problem, null)
   assert.equal(accounts[0].insights, true)
+})
+test('a platform without keys is coming soon, and can’t be connected', async (t) => {
+  const w = live(t)
+  const { soon } = await w.call('/api/accounts', null, 'GET')
+  assert.deepEqual(soon, ['youtube'])
+  const refused = await w.call('/api/connect/youtube', {})
+  assert.deepEqual(refused, { error: 'YouTube is coming soon.' })
+  assert.match((await w.call('/api/connect/instagram', {})).url, /^https:\/\/www\.instagram\.com\//)
 })

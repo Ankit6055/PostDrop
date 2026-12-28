@@ -626,6 +626,8 @@ try {
     await q.getByRole('button', { name: view, exact: true }).tap()
     await q.locator('.calendar h2').getByText(year).waitFor()
   }
+  // A request can still be waiting for its answer.
+  await q.unrouteAll({ behavior: 'ignoreErrors' })
   await phone.close()
   assert.deepEqual(errors, [])
   console.log('Calendar, statistics and post options passed in Chrome')
