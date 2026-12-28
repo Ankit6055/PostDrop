@@ -1,6 +1,6 @@
 import { PlatformIcon } from '../shared/brand'
 import { FileVideo, Plus } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import type { Account } from '../accounts/accounts'
 import { api } from '../shared/api'
 import { Stuck } from '../studio/dashboard'
@@ -9,31 +9,6 @@ import type { Post } from '../compose/draft'
 import { when } from '../shared/page'
 import type { Slot } from '../shared/dates'
 import { isAhead } from './time'
-
-// Opens itself, and is gone once closed. Closing it, even as another one takes
-// its place, gives the focus back to what opened it.
-export function Dialog({
-  name,
-  close,
-  children,
-}: {
-  name: string
-  close: () => void
-  children: (close: () => void) => ReactNode
-}) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useLayoutEffect(() => {
-    const el = dialog.current!
-    el.showModal()
-    el.querySelector<HTMLElement>('[data-last]')?.focus()
-    return () => el.close()
-  }, [])
-  return (
-    <dialog ref={dialog} className="review" aria-label={name} onClose={close}>
-      {children(() => dialog.current?.close())}
-    </dialog>
-  )
-}
 
 export function Details({
   slot,

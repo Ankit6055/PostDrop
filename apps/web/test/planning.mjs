@@ -80,9 +80,9 @@ try {
   await p.getByText('No accounts yet').waitFor()
   await p.getByRole('link', { name: 'Connect an account' }).click()
   await click('Connect instagram')
-  await click('Confirm connection')
+  await click('Connect account')
   await click('Connect youtube')
-  await click('Confirm connection')
+  await click('Connect account')
   await button('Disconnect Sample channel').waitFor()
 
   // Options of each platform, kept with the draft.
@@ -488,7 +488,9 @@ try {
     p.getByRole('button', { name: 'Reconnect' }).first().click(),
   )
   await p.unroute('**/api/analytics/**')
-  await p.getByText(/already connected. Renew/).waitFor()
+  await dialog.getByText(/already connected/).waitFor()
+  await click('Renew access')
+  await dialog.waitFor({ state: 'detached' })
 
   // On a phone the lists move under Calendar, and the week is a list of days.
   await p.setViewportSize({ width: 375, height: 800 })
