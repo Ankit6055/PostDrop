@@ -5,6 +5,7 @@ import { platformName, platforms } from '../compose/draft'
 import { isActive, type Job } from '../publishing/delivery'
 import { release } from '../shared/keep'
 import { Dialog } from '../shared/dialog'
+import { Email } from '../shared/email'
 import { PolicyLinks, toHeading, when } from '../shared/page'
 import { googleAccessUrl } from '../legal/policy'
 export type Platform = 'instagram' | 'youtube'
@@ -13,6 +14,9 @@ export type Account = {
   provider: Platform
   label: string
   external: string
+  // The Google account of a channel. Empty when it has none to show, and missing
+  // when it was connected before PostDrop asked.
+  email?: string | null
   expires: number
   problem?: string
   // Whether its statistics may be read.
@@ -75,11 +79,25 @@ function takeProblem() {
 }
 const provider = { instagram: 'Instagram', youtube: 'Google' }
 
+// What tells accounts with the same name apart.
+const Which = ({ account: a }: { account: Account | Pending }) => (
+  <small className="block wrap-anywhere">
+    {a.email && (
+      <>
+        <Email address={a.email} /> ·{' '}
+      </>
+    )}
+    {a.external}
+  </small>
+)
 const Who = ({ account: a }: { account: Account | Pending }) => (
-  <b>
-    <PlatformIcon name={a.provider} />
-    <bdi>{a.label}</bdi>
-  </b>
+  <>
+    <b>
+      <PlatformIcon name={a.provider} />
+      <bdi>{a.label}</bdi>
+    </b>
+    <Which account={a} />
+  </>
 )
 
 // What a consent that came back would do.
@@ -89,7 +107,6 @@ function Consent({ pending: a, accounts }: { pending: Pending; accounts: Account
   return (
     <>
       <Who account={a} />
-      <small className="block">{a.external}</small>
       <h2>{known ? 'Renew access?' : 'Connect this account?'}</h2>
       {meant && meant.external !== a.external && (
         <p className="error">
@@ -248,6 +265,7 @@ export function Connections({
                       <b>
                         <bdi>{a.label}</bdi>
                       </b>
+                      <Which account={a} />
                       <small>
                         {isKnown(a, data.accounts)
                           ? 'Access not renewed yet'
@@ -273,7 +291,7 @@ export function Connections({
                     <b>
                       <bdi>{a.label}</bdi>
                     </b>
-                    <small>{a.external}</small>
+                    <Which account={a} />
                     {ending(a) && (
                       <small className="error">
                         Access ends {when(a.expires)}. Reconnect to keep
@@ -285,6 +303,11 @@ export function Connections({
                         Permission expired. Reconnect to keep posting.
                       </small>
                     )}
+                    {!expired(a) &&
+                      a.provider === 'youtube' &&
+                      a.email == null && (
+                        <small>Reconnect to see which email it uses.</small>
+                      )}
                     {!expired(a) && a.insights === false && (
                       <small>
                         Reconnect and allow statistics to see its analytics.

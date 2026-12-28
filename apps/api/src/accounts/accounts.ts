@@ -29,6 +29,8 @@ const statistics = {
   instagram: 'instagram_business_manage_insights',
   youtube: 'https://www.googleapis.com/auth/yt-analytics.readonly',
 }
+// Tells channels of different Google accounts apart. Posting works without it.
+const identity = ['openid', 'email']
 // Also said when a consent can't be used because an older one is still ending.
 const ending = () =>
   new Refusal(
@@ -152,6 +154,19 @@ export async function channel(token: string) {
       (snippet.customUrl ? '\u200e' + snippet.customUrl : ''),
   }
 }
+// The token comes straight from Google, so its signature needs no check.
+function emailOf(token?: string) {
+  try {
+    const claims = token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const { email } = JSON.parse(new TextDecoder().decode(bytes(claims)))
+    // A Brand Account has a made-up address that its owner has never seen.
+    return typeof email === 'string' && !email.endsWith('@pages.plusgoogle.com')
+      ? email
+      : ''
+  } catch {
+    return ''
+  }
+}
 export function professional(type: string) {
   if (!['BUSINESS', 'MEDIA_CREATOR', 'CREATOR'].includes(type))
     throw new Refusal(
@@ -210,6 +225,7 @@ export async function exchange(
   return {
     external: String(external),
     label,
+    email: ig ? null : emailOf(result.id_token),
     secret: await seal(e, p + external, {
       access: token.access_token,
       refresh: token.refresh_token,
@@ -291,6 +307,8 @@ export async function extend(e: Env, a: Account) {
     .run()
 }
 type Sample = { external: string; label: string }
+const sampleEmail = (external: string) =>
+  external.replace('demo-youtube', 'sample') + '@example.com'
 // Demo accounts are numbered, so several can be connected.
 async function nextSample(e: Env, owner: string, p: string): Promise<Sample> {
   const { results } = await e.DB.prepare(
@@ -317,14 +335,14 @@ export function accountRoutes(app: Hono<AppEnv>) {
     const args = [c.var.user.id, mode(c.env)]
     const accounts = (
       await c.env.DB.prepare(
-        "SELECT id,provider,external,label,problem,expires,(mode='demo' OR insights IS 1) AS insights FROM connected_accounts WHERE owner=? AND mode=? ORDER BY provider,label COLLATE NOCASE,external",
+        "SELECT id,provider,external,label,email,problem,expires,(mode='demo' OR insights IS 1) AS insights FROM connected_accounts WHERE owner=? AND mode=? ORDER BY provider,label COLLATE NOCASE,external",
       )
         .bind(...args)
         .all()
     ).results.map((a) => ({ ...a, insights: !!a.insights }))
     const pending = (
       await c.env.DB.prepare(
-        "SELECT id,provider,external,label,account FROM oauth_grants WHERE owner=? AND mode=? AND session=? AND stage='preview' AND updated>? ORDER BY updated DESC",
+        "SELECT id,provider,external,label,email,account FROM oauth_grants WHERE owner=? AND mode=? AND session=? AND stage='preview' AND updated>? ORDER BY updated DESC",
       )
         .bind(...args, c.var.session.id, Date.now() - 600000)
         .all()
@@ -373,14 +391,16 @@ export function accountRoutes(app: Hono<AppEnv>) {
           redirect_uri,
           state: id,
           response_type: 'code',
-          scope: [...scopes[p], statistics[p]].join(ig ? ',' : ' '),
+          scope: [...scopes[p], statistics[p], ...(ig ? [] : identity)].join(
+            ig ? ',' : ' ',
+          ),
           ...(ig
             ? { force_reauth: 'true', enable_fb_login: 'false' }
             : { access_type: 'offline', prompt: 'consent select_account' }),
         })
     }
     await e.DB.prepare(
-      "INSERT INTO oauth_grants(id,owner,session,provider,updated,stage,mode,external,label,secret,expires,account) VALUES(?,?,?,?,?,?,?,?,?,'',?,?)",
+      "INSERT INTO oauth_grants(id,owner,session,provider,updated,stage,mode,external,label,email,secret,expires,account) VALUES(?,?,?,?,?,?,?,?,?,?,'',?,?)",
     )
       .bind(
         id,
@@ -392,6 +412,7 @@ export function accountRoutes(app: Hono<AppEnv>) {
         mode(e),
         sample?.external ?? '',
         sample?.label ?? '',
+        sample && p === 'youtube' ? sampleEmail(sample.external) : null,
         // Demo accounts don't expire.
         Date.now() + 3650 * 86400000,
         account ?? null,
@@ -426,9 +447,17 @@ export function accountRoutes(app: Hono<AppEnv>) {
       )
         throw ending()
       await e.DB.prepare(
-        "UPDATE oauth_grants SET external=?,label=?,secret=?,expires=?,insights=?,stage='preview' WHERE id=?",
+        "UPDATE oauth_grants SET external=?,label=?,email=?,secret=?,expires=?,insights=?,stage='preview' WHERE id=?",
       )
-        .bind(a.external, a.label, a.secret, a.expires, a.insights, id)
+        .bind(
+          a.external,
+          a.label,
+          a.email,
+          a.secret,
+          a.expires,
+          a.insights,
+          id,
+        )
         .run()
       return back()
     } catch (error) {
@@ -456,9 +485,9 @@ export function accountRoutes(app: Hono<AppEnv>) {
     const [r] = await db.batch([
       db
         .prepare(
-          `INSERT INTO connected_accounts(id,owner,provider,mode,external,label,secret,expires,updated,insights)
- SELECT id,owner,provider,mode,external,label,secret,expires,updated,insights FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=? AND stage='preview' AND updated>?
- ON CONFLICT(owner,mode,provider,external) DO UPDATE SET label=excluded.label,secret=excluded.secret,expires=excluded.expires,updated=excluded.updated,insights=excluded.insights,problem=NULL,checked=NULL`,
+          `INSERT INTO connected_accounts(id,owner,provider,mode,external,label,email,secret,expires,updated,insights)
+ SELECT id,owner,provider,mode,external,label,email,secret,expires,updated,insights FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=? AND stage='preview' AND updated>?
+ ON CONFLICT(owner,mode,provider,external) DO UPDATE SET label=excluded.label,email=excluded.email,secret=excluded.secret,expires=excluded.expires,updated=excluded.updated,insights=excluded.insights,problem=NULL,checked=NULL`,
         )
         .bind(...args, Date.now() - 600000),
       db

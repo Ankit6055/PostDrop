@@ -78,7 +78,9 @@ const at = (days: number, hours: number, minutes = 0) => {
 
 const kind = (): Data => {
   const ig = account('instagram', '17841400000000001', '@jane.travels')
-  const yt = account('youtube', 'UC1234567890', 'Jane Travels @janetravels')
+  const yt = account('youtube', 'UC1234567890', 'Jane Travels @janetravels', {
+    email: 'jane@example.com',
+  })
   return {
     user: {
       id: 'u',
@@ -148,8 +150,12 @@ const worst = (): Data => {
       'youtube',
       'UCzWQYlVnPzPyN4rJ0sKx9bA',
       'Christopher Alexander Montgomery III: Alpine Journeys, Camping & Outdoor Cooking @christophermontgomeryalpinejo',
+      {
+        email:
+          'christopher.alexander.montgomery.the.third@northwind-industries-holdings.example.com',
+      },
     ),
-    account('youtube', 'UCaWQYlVnPzPyN4rJ0sKx9bB', '👩🏽‍💻 Priya '),
+    account('youtube', 'UCaWQYlVnPzPyN4rJ0sKx9bB', '👩🏽‍💻 Priya ', { email: '' }),
     account('youtube', 'UCbWQYlVnPzPyN4rJ0sKx9bC', 'نور الهدى عبد الرحمن \u200e@noor', {
       problem: 'reconnect',
     }),

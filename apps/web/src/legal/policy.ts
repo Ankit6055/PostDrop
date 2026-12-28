@@ -4,7 +4,7 @@
 // Set these where the site is built, as in README.md. What is missing is said
 // to be missing. Nothing may be made up here.
 export type Operator = { name?: string; contact?: string; country?: string }
-export const updated = '26 December 2026'
+export const updated = '29 December 2026'
 
 const escape = (s: string) =>
   s.replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
@@ -47,7 +47,7 @@ export function policies(o: Operator) {
   <li><b>Your PostDrop account.</b> When you sign in with Google, we receive your name, email address, profile picture and Google account ID. We also store the sign-in tokens Google issues, encrypted.</li>
   <li><b>Sessions.</b> When you sign in, we store a session record with your IP address and browser type.</li>
   <li><b>Your videos, images and drafts.</b> The files you upload, cover images made from them, their technical details such as length and size, and your captions, titles, descriptions and settings.</li>
-  <li><b>Connected accounts.</b> If you connect Instagram or YouTube, we store that account’s ID, its name, and the access tokens needed to work for you. The tokens are encrypted.</li>
+  <li><b>Connected accounts.</b> If you connect Instagram or YouTube, we store that account’s ID, its name, and the access tokens needed to work for you. For YouTube, we also store the email address of the Google account you connected it with. The tokens are encrypted.</li>
   <li><b>Statistics,</b> only if you allow them. When you open Analytics, we keep a copy of the answer from Instagram or YouTube: totals such as views, reach, watch time, likes and followers, summaries of your audience by age group, gender and country, and the titles, links and numbers of your posts.</li>
   <li><b>Publishing history.</b> For each post: the destination, the text you submitted, times, status, any error, and its link or ID.</li>
 </ul>
@@ -63,6 +63,7 @@ export function policies(o: Operator) {
   <li><b>View your YouTube account</b>, used to identify your channel, check how a video you posted was processed and who can see it, and show your subscriber count and videos in Analytics.</li>
   <li><b>View YouTube Analytics reports</b>, used to show your channel’s statistics to you. This one is optional. Posting works without it.</li>
 </ul>
+<p>It also asks Google for your email address, used only to show you which Google account each channel was connected with.</p>
 <p>PostDrop’s use and transfer to any other app of information received from Google APIs will adhere to the ${link('https://developers.google.com/terms/api-services-user-data-policy', 'Google API Services User Data Policy')}, including the Limited Use requirements. Google’s own handling of your data is covered by the ${googlePrivacy}.</p>
 <p>When you disconnect a YouTube channel in PostDrop, we ask Google right away to end the access. Google ends it for the whole Google account at once, so other channels you connected with the same Google account have to be connected again, and signing in to PostDrop with it may ask for permission again. Videos on YouTube aren’t affected. You can also remove PostDrop’s access yourself at any time in your ${googleAccess}.</p>
 
@@ -82,7 +83,7 @@ export function policies(o: Operator) {
 <p>We use only the cookies needed to sign you in and keep you signed in. PostDrop also stores a few things in your browser:</p>
 <ul>
   <li><b>Unsaved work.</b> The text, settings and file details of a post you haven’t saved, so that a reload doesn’t lose them. They stay in that browser tab until you save, sign out there or close it.</li>
-  <li><b>Your choices,</b> such as the theme, the calendar view, the sidebar’s width and whether your email is hidden. They stay until you clear your browser’s data.</li>
+  <li><b>Your choices,</b> such as the theme, the calendar view, the sidebar’s width and whether email addresses are hidden. They stay until you clear your browser’s data.</li>
   <li><b>A small marker</b> that tells your open PostDrop tabs when you sign in or out.</li>
 </ul>
 

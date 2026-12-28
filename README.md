@@ -315,6 +315,12 @@ default allowance is 100 video uploads a day for the whole app, across all
 creators and channels. Apply migration 0008 before deploying this code. Real
 sign-ins with several accounts have only run against mocks.
 
+Connecting YouTube also asks Google for the account's email address (`openid email`), so
+Connected accounts can say which Google account each channel uses. Channels connected
+before this ask to be reconnected to show it. Brand Accounts have no real address, so only
+their channel ID is shown, and Instagram doesn't share one. Hide email in the profile menu
+covers these too. Apply migration 0013 before deploying this code.
+
 #### Calendar
 The calendar shows a week or a month of posts, and on a phone a list of days. A post
 to several accounts is one entry. Dragging it, or Change time in its details, moves

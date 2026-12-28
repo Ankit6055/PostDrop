@@ -28,6 +28,7 @@ test('the privacy policy covers what YouTube requires and what PostDrop does', (
     /https:\/\/policies\.google\.com\/privacy/,
     /https:\/\/security\.google\.com\/settings\/security\/permissions/,
     /three permissions/,
+    /which Google account each channel was connected with/,
     /View YouTube Analytics reports/,
     /whole Google account at once/,
     /age group, gender and country/,
