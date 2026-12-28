@@ -1,16 +1,27 @@
-import { Bone, Loading } from '../shared/skeleton'
-import { tile } from './parts'
-import { tiles } from './table'
+import type { ReactNode } from 'react'
+import { useNarrow } from '../shared/page'
+import { Bone, Line, Loading } from '../shared/skeleton'
+import { figure, panel, tile } from './parts'
+import { accountRow, tiles } from './table'
 
 // The numbers of an account's row, and the line beside them.
 export const NumbersLoading = () => (
   <>
-    <div className="grid grid-cols-3 gap-x-3.5 max-lg:[grid-area:2/1]">
-      {['w-12', 'w-16', 'w-20'].map((width, i) => (
-        <div key={i} className="grid content-center gap-2.5">
-          <Bone className={width} after={i} />
-          <Bone className="h-3 w-10" after={i} />
-          <Bone className="w-12 lg:hidden" after={i} />
+    <div className="grid grid-cols-3 gap-x-3.5 gap-y-2 max-lg:[grid-area:2/1]">
+      {['w-12', 'w-14', 'w-18'].map((width, i) => (
+        <div key={i}>
+          <Line className="text-xs">
+            <Bone className={width} after={i} />
+          </Line>
+          <div className="flex flex-wrap gap-x-1.5">
+            <Line>
+              <Bone className="h-3 w-10" after={i} />
+            </Line>
+            {/* Below the number where there's no room beside it. */}
+            <Line className="text-xs max-md:w-full">
+              <Bone className="w-10" after={i} />
+            </Line>
+          </div>
         </div>
       ))}
     </div>
@@ -26,84 +37,231 @@ export const OverviewLoading = () => (
           <Bone className="size-5 rounded-md" after={i} />
           <Bone className="h-2.5 w-20" after={i} />
         </div>
-        <div className="grid min-h-16.5 grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)_120px_16px] items-center gap-x-5 gap-y-3.5 px-4 py-2.5 max-lg:min-h-32 max-lg:grid-cols-[minmax(0,1fr)_16px]">
-          <div className="grid grid-cols-1 gap-2.5">
-            <Bone className="h-2.5 w-36" after={i} />
-            <Bone className="w-24" after={i} />
+        <div className={accountRow}>
+          <div className="grid min-w-0 grid-cols-1">
+            <Line>
+              <Bone className="h-2.5 w-36" after={i} />
+            </Line>
+            <Line className="text-caption">
+              <Bone className="w-24" after={i} />
+            </Line>
           </div>
           <NumbersLoading />
+          <Bone className="size-4" after={i} />
         </div>
       </div>
     ))}
   </Loading>
 )
 
-const heights = [34, 52, 41, 66, 58, 82, 47, 61, 90, 72, 55, 78, 64, 86]
-const Heading = ({ width }: { width: string }) => (
-  <div className="flex min-h-8.5 items-center">
-    <Bone className={'h-2.5 ' + width} />
+const Board = ({
+  width,
+  wide,
+  tools,
+  children,
+}: {
+  width: string
+  wide?: boolean
+  tools?: ReactNode
+  children: ReactNode
+}) => (
+  <div className={panel(wide)}>
+    <div className="flex min-h-8.5 flex-wrap items-center gap-2">
+      <Line className="mr-auto">
+        <Bone className={'h-2.5 ' + width} />
+      </Line>
+      {tools}
+    </div>
+    {children}
   </div>
 )
-export const ChannelLoading = ({ count }: { count: number }) => (
-  <Loading what="statistics" className="grid grid-cols-1 gap-4">
-    <div className={tiles}>
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className={tile + 'gap-3.5! max-md:gap-3!'}>
-          <Bone className="mt-1.5 w-16" after={i} />
-          <Bone className="h-5 w-20" after={i} />
-          <Bone className="w-12" after={i} />
-        </div>
+const bars = ['w-full', 'w-3/5', 'w-2/5', 'w-1/2', 'w-1/4', 'w-1/5', 'w-1/12']
+const BarsLoading = ({ count }: { count: number }) => (
+  <div className="grid gap-2.75">
+    {bars.slice(0, count).map((size, i) => (
+      <div key={size} className="grid gap-y-1.25">
+        <Line className="justify-between">
+          <Bone className="w-24" after={i} />
+          <Bone className="w-9" after={i} />
+        </Line>
+        <Bone className={'h-1.5 ' + size} after={i} />
+      </div>
+    ))}
+  </div>
+)
+// The area under a line, like the chart that takes its place.
+const ChartLoading = () => (
+  <div className="flex h-57.5 pt-3.5 pr-3.5 pb-6.5">
+    <div className="-my-1 flex w-11.5 flex-none flex-col items-end justify-between pr-2.5">
+      {[0, 1, 2, 3].map((i) => (
+        <Bone key={i} className="w-5" after={i} />
       ))}
     </div>
-    <div className="card grid gap-3 px-4 pt-3.5 pb-4">
-      <Heading width="w-24" />
-      <div className="flex h-56 items-end gap-[2%] border-b border-line">
-        {heights.map((height, i) => (
-          <span key={i} className="flex-1" style={{ height: height + '%' }}>
-            <Bone className="h-full rounded-b-none" after={i} />
-          </span>
+    <div className="relative min-w-0 flex-1">
+      <div className="absolute inset-0 flex flex-col justify-between">
+        {[0, 1, 2, 3].map((i) => (
+          <i key={i} className="border-t border-line" />
+        ))}
+      </div>
+      <Bone className="h-full rounded-none [clip-path:polygon(0_72%,8%_66%,14%_30%,20%_70%,30%_62%,40%_68%,45%_18%,50%_66%,62%_72%,70%_76%,76%_62%,88%_72%,100%_64%,100%_100%,0_100%)]" />
+      <div className="absolute inset-x-0 top-full flex justify-between pt-2.5">
+        {[0, 1, 2, 3].map((i) => (
+          <Bone key={i} className="w-9" after={i} />
         ))}
       </div>
     </div>
-    <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
-      {['w-32', 'w-24'].map((width) => (
-        <div key={width} className="card grid gap-3 px-4 pt-3.5 pb-4">
-          <Heading width={width} />
-          {['w-full', 'w-3/4', 'w-1/2'].map((size, i) => (
-            <div key={size} className="grid gap-2.5 py-1">
-              <Bone className="w-28" after={i} />
-              <Bone className={'h-1.5 ' + size} after={i} />
+  </div>
+)
+
+export const ChannelLoading = ({ ig }: { ig: boolean }) => (
+  <Loading what="statistics" className="grid grid-cols-1 gap-4">
+    <div className={tiles}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} className={tile}>
+          <Line className="text-caption">
+            <Bone className="w-16" after={i} />
+          </Line>
+          <Line className={figure}>
+            <Bone className="h-5 w-20" after={i} />
+          </Line>
+          <Line className="text-xs">
+            <Bone className="w-12" after={i} />
+          </Line>
+        </div>
+      ))}
+    </div>
+    <div className="flex flex-wrap gap-4">
+      <Board
+        wide
+        width="w-20"
+        tools={
+          <>
+            <Bone
+              className={
+                'h-8.5 rounded-control max-md:h-10.5 ' + (ig ? 'w-44' : 'w-69')
+              }
+            />
+            <Bone className="h-8.5 w-21 rounded-control max-md:h-9.5" />
+          </>
+        }
+      >
+        <ChartLoading />
+        <Line className="text-caption">
+          <Bone className="w-28" />
+        </Line>
+      </Board>
+      <Board width="w-32">
+        <BarsLoading count={ig ? 2 : 5} />
+      </Board>
+      <Board width="w-24">
+        <BarsLoading count={ig ? 4 : 3} />
+      </Board>
+      {ig && (
+        <Board width="w-36">
+          <TimesLoading />
+        </Board>
+      )}
+      <Board width="w-10">
+        <BarsLoading count={7} />
+      </Board>
+      <Board width="w-16">
+        <BarsLoading count={3} />
+      </Board>
+      <Board width="w-36">
+        <BarsLoading count={6} />
+      </Board>
+    </div>
+    <Board wide width="w-40">
+      <VideosLoading />
+    </Board>
+  </Loading>
+)
+
+const titles = ['w-52', 'w-40', 'w-60', 'w-44', 'w-56']
+const About = ({ i }: { i: number }) => (
+  <div className="flex min-w-0 items-center gap-2.75">
+    <Bone className="h-12 w-9 rounded-md" after={i} />
+    <div className="grid min-w-0 flex-1 grid-cols-1">
+      <Line>
+        <Bone className={'h-2.5 ' + titles[i]} after={i} />
+      </Line>
+      <Line className="text-xs">
+        <Bone className="w-24" after={i} />
+      </Line>
+    </div>
+  </div>
+)
+// Cards where the table of posts doesn't fit, like the posts themselves.
+export function VideosLoading() {
+  const cards = useNarrow()
+  if (cards)
+    return (
+      <div className="list">
+        {titles.map((title, i) => (
+          <div key={title} className="grid grid-cols-1 gap-2.5 py-3">
+            <About i={i} />
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(7.25rem,100%),1fr))] gap-2">
+              {[0, 1, 2, 3].map((n) => (
+                <div key={n}>
+                  <Line className="text-xs">
+                    <Bone className="w-14" after={i} />
+                  </Line>
+                  <Line>
+                    <Bone className="h-2.5 w-9" after={i} />
+                  </Line>
+                </div>
+              ))}
             </div>
+          </div>
+        ))}
+      </div>
+    )
+  const columns =
+    'grid grid-cols-[minmax(230px,2.5fr)_repeat(8,minmax(0,1fr))] items-center gap-x-5 py-2 pr-2.5'
+  const numbers = [0, 1, 2, 3, 4, 5, 6, 7]
+  return (
+    <div className="list">
+      <div className={columns}>
+        <span className="flex h-6 items-center">
+          <Bone className="w-10" />
+        </span>
+        {numbers.map((n) => (
+          <Bone key={n} className="w-12 justify-self-end" />
+        ))}
+      </div>
+      {titles.map((title, i) => (
+        <div key={title} className={columns}>
+          <About i={i} />
+          {numbers.map((n) => (
+            <Bone key={n} className="w-8 justify-self-end" after={i} />
           ))}
         </div>
       ))}
     </div>
-  </Loading>
-)
-
-export const VideosLoading = () => (
-  <Loading what="posts" className="list">
-    {['w-52', 'w-40', 'w-60', 'w-44'].map((width, i) => (
-      <div key={width} className="flex min-h-15 items-center gap-6">
-        <div className="mr-auto grid min-w-0 flex-1 grid-cols-1 gap-2.5">
-          <Bone className={'h-2.5 ' + width} after={i} />
-          <Bone className="w-24" after={i} />
-        </div>
-        {[0, 1, 2, 3].map((n) => (
-          <Bone key={n} className="w-10 max-lg:hidden" after={i} />
-        ))}
-      </div>
-    ))}
-  </Loading>
-)
+  )
+}
 
 export const TimesLoading = () => (
-  <Loading what="best times" className="grid gap-3">
-    <Bone className="my-1.5 w-3/4" />
-    <div className="grid grid-cols-7 gap-0.5">
-      {Array.from({ length: 28 }, (_, i) => (
-        <Bone key={i} className="h-7.5 rounded-[5px]" after={i % 7} />
+  <>
+    <Line>
+      <Bone className="w-3/4" />
+    </Line>
+    {/* The panel makes room for a table by this name. */}
+    <div className="times grid grid-cols-[58px_repeat(7,minmax(0,1fr))] items-center gap-0.5 p-0.5 text-2xs">
+      <span />
+      {[0, 1, 2, 3, 4, 5, 6].map((day) => (
+        <Line key={day} className="justify-center">
+          <Bone className="w-2" after={day} />
+        </Line>
       ))}
+      {Array.from({ length: 32 }, (_, i) =>
+        i % 8 ? (
+          <Bone key={i} className="h-7.5 rounded-[5px]" after={i % 8} />
+        ) : (
+          <Bone key={i} className="w-10" />
+        ),
+      )}
     </div>
-  </Loading>
+    <Bone className="h-8.5 w-56 rounded-control max-md:h-9.5" />
+  </>
 )

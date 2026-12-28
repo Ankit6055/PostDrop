@@ -145,6 +145,12 @@ export function Tile({
 // A button under what a panel shows.
 export const below =
   'h-auto max-w-full justify-self-start text-left whitespace-normal'
+export const panel = (wide?: boolean) =>
+  'card panel grid grow shrink grid-cols-1 content-start gap-3 px-4 pt-3.5 pb-4 ' +
+  // Seven columns of numbers need more room than the rest.
+  (wide
+    ? 'basis-full'
+    : 'basis-[min(300px,100%)] has-[.times]:basis-[min(380px,100%)]')
 export function Panel({
   title,
   tools,
@@ -158,13 +164,7 @@ export function Panel({
 }) {
   return (
     <section
-      className={
-        'card panel grid grow shrink grid-cols-1 content-start gap-3 px-4 pt-3.5 pb-4 ' +
-        // Seven columns of numbers need more room than the rest.
-        (wide
-          ? 'basis-full'
-          : 'basis-[min(300px,100%)] has-[.times]:basis-[min(380px,100%)]')
-      }
+      className={panel(wide)}
     >
       <div className="flex min-h-8.5 flex-wrap items-center gap-2">
         <h2 className="mr-auto">{title}</h2>

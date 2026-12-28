@@ -13,7 +13,7 @@ import { metrics, labelOf, amount } from './metrics'
 import { Problem, Change } from './parts'
 import { NumbersLoading } from './skeleton'
 import { useStats } from './stats'
-import { fading, term, value } from './table'
+import { accountRow, fading, term, value } from './table'
 
 const periods = { '7': '7 days', '30': '30 days', '90': '90 days' }
 
@@ -151,7 +151,8 @@ function Row({
   return (
     <div
       className={
-        'channel-row relative grid min-h-16.5 grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)_120px_16px] items-center gap-x-5 gap-y-2.5 px-4 py-2.5 hover:bg-soft max-lg:grid-cols-[minmax(0,1fr)_16px] ' +
+        'channel-row relative hover:bg-soft ' +
+        accountRow +
         (waiting ? fading : '')
       }
     >

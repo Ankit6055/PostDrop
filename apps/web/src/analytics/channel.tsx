@@ -73,7 +73,7 @@ export function Channel({
             <Problem error={error} account={a} retry={retry} />
           </div>
         ) : (
-          <ChannelLoading count={5} />
+          <ChannelLoading ig={ig} />
         )}
       </div>
     )

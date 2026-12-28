@@ -2,6 +2,7 @@ import { CalendarClock } from 'lucide-react'
 import type { Post } from '../../../api/src/insights/statistics'
 import { bestTimes, firstDay, nextTime } from '../shared/dates'
 import { when } from '../shared/page'
+import { Loading } from '../shared/skeleton'
 import { amount } from './metrics'
 import { TimesLoading } from './skeleton'
 import { below, Panel } from './parts'
@@ -48,7 +49,9 @@ export function BestTimes({
               : 'These come from your posts, which couldn’t be loaded.'}
           </p>
         ) : (
-          <TimesLoading />
+          <Loading what="best times" className="grid gap-3">
+            <TimesLoading />
+          </Loading>
         )}
       </Panel>
     )
