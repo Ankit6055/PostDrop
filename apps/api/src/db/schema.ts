@@ -60,6 +60,9 @@ const identity = () => ({
   mode: text().notNull(),
   external: text().notNull(),
   label: text().notNull(),
+  // The Google account a channel was connected with. Empty when Google gave no
+  // real one, and missing for Instagram and for channels connected before this.
+  email: text(),
   secret: text().notNull(),
   expires: integer().notNull(),
   // Whether the creator also let PostDrop read this account's statistics.

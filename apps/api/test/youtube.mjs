@@ -78,6 +78,42 @@ test('connecting says whose problem it is', async (t) => {
   assert.equal(await connect(() => api(401, 'authError')), 'permissions')
   assert.equal(await connect(one), null)
 })
+test('a channel says which Google account it was connected with', async (t) => {
+  const w = await world(t)
+  const scope = ['youtube.upload', 'youtube.readonly']
+    .map((s) => 'https://www.googleapis.com/auth/' + s)
+    .join(' ')
+  const token = (claims) =>
+    'e30.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.signature'
+  const list = async () => (await w.call('/accounts', null, 'GET')).body
+  const email = async () => (await list()).accounts.find((a) => a.external === 'E2').email
+  const connect = async (id_token) => {
+    w.on((u) =>
+      u.pathname === '/token'
+        ? Response.json({ access_token: 'a', refresh_token: 'r', expires_in: 3599, scope, id_token })
+        : Response.json({ items: [{ id: 'E2', snippet: { title: 'T' } }] }),
+    )
+    const consent = new URL((await w.call('/connect/youtube', {})).body.url).searchParams
+    const asked = consent.get('scope').split(' ')
+    assert.ok(asked.includes('openid') && asked.includes('email'))
+    await w.call('/connect/youtube/callback?code=c&state=' + consent.get('state'), null, 'GET')
+    const [pending] = (await list()).pending
+    assert.equal((await w.call('/confirm', { id: pending.id })).status, 200)
+    assert.equal(await email(), pending.email)
+    return pending.email
+  }
+  // Connected before PostDrop asked.
+  assert.equal((await list()).accounts.find((a) => a.external === 'E1').email, null)
+  assert.equal(await connect(token({ email: 'jané+1@example.org' })), 'jané+1@example.org')
+  // Reconnecting with another account that manages the channel replaces it.
+  assert.equal(await connect(token({ email: 'other@example.org' })), 'other@example.org')
+  // None of these keep a channel from being connected.
+  assert.equal(await connect(token({ email: 'brand-1@pages.plusgoogle.com' })), '')
+  assert.equal(await connect(token({})), '')
+  assert.equal(await connect('nonsense'), '')
+  assert.equal(await connect(undefined), '')
+  assert.doesNotMatch(w.logs.join(), /example\.org/)
+})
 test('a replaced refresh token is kept', async (t) => {
   const w = await world(t)
   const renew = async (extra) => {

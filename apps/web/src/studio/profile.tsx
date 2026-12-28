@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { User } from './account'
 import { authClient } from '../lib/auth-client'
+import { Email, hideEmails, useEmailsHidden } from '../shared/email'
 import { initial } from '../shared/page'
 import { setTheme, toggleTheme, useTheme } from '../shared/theme'
 
@@ -87,8 +88,9 @@ export function Profile({
   signOut: () => void
   warn: (text: string) => void
 }) {
+  const hidden = useEmailsHidden()
   // Google doesn't promise a name.
-  const name = user.name.trim() || user.email
+  const name = user.name.trim() || (hidden ? 'Your account' : user.email)
   const menu = useRef<HTMLDivElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const removal = useRef<HTMLDialogElement>(null)
@@ -97,13 +99,6 @@ export function Profile({
   const themes = useRef<HTMLDivElement>(null)
   const leave = useRef(0)
   const theme = useTheme()
-  const [hidden, hide] = useState(() => {
-    try {
-      return localStorage.getItem('postdrop-email') === 'hidden'
-    } catch {
-      return false
-    }
-  })
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (e.code !== 'KeyL' || !e.shiftKey || e.altKey || e.repeat) return
@@ -125,14 +120,6 @@ export function Profile({
         () => themes.current?.hidePopover(),
         250,
       )
-  }
-  function toggleEmail() {
-    hide(!hidden)
-    try {
-      localStorage.setItem('postdrop-email', hidden ? 'shown' : 'hidden')
-    } catch {
-      // It still hides on this page when storage is blocked.
-    }
   }
   async function save(picked?: File) {
     lock(true)
@@ -170,18 +157,7 @@ export function Profile({
         <b className="text-sm font-[520]" dir="auto">
           {name}
         </b>
-        {hidden ? (
-          // The address itself stays off the page, not just out of focus.
-          <small
-            className="text-xs font-normal blur-[4px] select-none"
-            role="img"
-            aria-label="Email hidden"
-          >
-            hidden@example.com
-          </small>
-        ) : (
-          <small className="text-xs font-normal">{user.email}</small>
-        )}
+        <Email as="small" className="text-xs font-normal" address={user.email} />
       </span>
     </>
   )
@@ -249,7 +225,7 @@ export function Profile({
             type="button"
             className={item}
             aria-pressed={hidden}
-            onClick={toggleEmail}
+            onClick={() => hideEmails(!hidden)}
           >
             <EyeOff className="text-muted" />
             Hide email
