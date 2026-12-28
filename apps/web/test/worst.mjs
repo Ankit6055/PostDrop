@@ -24,7 +24,7 @@ const views = [
 ]
 // With data, these are screens of their own.
 const dialogs = ['plan', 'post', 'day', 'confirm', 'reconnect', 'disconnect']
-const more = ['channel', 'table', 'choice', 'moment', ...dialogs]
+const more = ['channel', 'video', 'table', 'choice', 'moment', ...dialogs]
 // Only the worst data has a connection to confirm.
 const most = [...more, 'connect']
 // Where to begin for the ones that have no address.
@@ -37,6 +37,7 @@ const on = {
   day: 'calendar',
   statistics: 'analytics',
   channel: 'analytics',
+  video: 'analytics',
   table: 'analytics',
   choice: 'analytics',
   confirm: 'drafts',
@@ -105,6 +106,16 @@ async function sweep(views, state, large = false) {
       if (state === 'numbers') {
         // There's no chart to look at yet.
       } else if (view === 'table') await press('Table')
+      else if (view === 'video') {
+        await p.getByRole('button', { name: /^Details of / }).last().click()
+        // With everything it can show.
+        await press('Reply')
+        await press('Show the ones it has')
+        await p.locator('.video .chart').first().press('End')
+        await p.locator('.tip').first().waitFor()
+        await p.locator('.comments textarea').waitFor()
+        await p.getByText(/made by YouTube/).first().waitFor()
+      }
       else {
         // With the numbers of its last day.
         await p.locator('.chart svg').waitFor()

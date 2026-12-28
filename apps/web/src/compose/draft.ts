@@ -12,7 +12,13 @@ export type Reel = {
   collaborators: string[]
   ai: boolean
 }
-export type Short = { tags: string[]; ai: boolean }
+export type Short = {
+  tags: string[]
+  ai: boolean
+  // Newer than the two above, so some drafts lack them.
+  paid?: boolean
+  partner?: string
+}
 export type Text = {
   caption: string
   // Instagram's still image, and YouTube's. Drafts from before have neither.

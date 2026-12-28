@@ -33,6 +33,18 @@ const statistics = {
 }
 // Tells channels of different Google accounts apart. Posting works without it.
 const identity = ['openid', 'email']
+// Only asked for when the creator turns the feature on, since few need them.
+export const extra = z.enum(['manage', 'revenue'])
+export type Extra = z.infer<typeof extra>
+const extraScopes: Record<Extra, string> = {
+  // Google has nothing narrower for comments, playlists, captions and text.
+  manage: 'https://www.googleapis.com/auth/youtube.force-ssl',
+  revenue: 'https://www.googleapis.com/auth/yt-analytics-monetary.readonly',
+}
+export const extrasOf = (a: { mode: string; extras: string | null }) =>
+  a.mode === 'demo'
+    ? extra.options
+    : extra.options.filter((x) => a.extras?.split(' ').includes(x))
 // Also said when a consent can't be used because an older one is still ending.
 const ending = () =>
   new Refusal(
@@ -234,6 +246,9 @@ export async function exchange(
     }),
     expires: Date.now() + token.expires_in * 1000,
     insights: allowed.includes(statistics[p]) ? 1 : 0,
+    extras: extra.options
+      .filter((x) => allowed.includes(extraScopes[x]))
+      .join(' '),
   }
 }
 export async function connection(
@@ -338,11 +353,15 @@ export function accountRoutes(app: Hono<AppEnv>) {
     const args = [c.var.user.id, mode(c.env)]
     const accounts = (
       await c.env.DB.prepare(
-        "SELECT id,provider,external,label,email,problem,expires,(mode='demo' OR insights IS 1) AS insights FROM connected_accounts WHERE owner=? AND mode=? ORDER BY provider,label COLLATE NOCASE,external",
+        "SELECT id,provider,external,label,email,problem,expires,mode,extras,(mode='demo' OR insights IS 1) AS insights FROM connected_accounts WHERE owner=? AND mode=? ORDER BY provider,label COLLATE NOCASE,external",
       )
         .bind(...args)
-        .all()
-    ).results.map((a) => ({ ...a, insights: !!a.insights }))
+        .all<Account>()
+    ).results.map(({ mode, extras, ...a }) => ({
+      ...a,
+      insights: !!a.insights,
+      ...(a.provider === 'youtube' && { extras: extrasOf({ mode, extras }) }),
+    }))
     const pending = await createDb(c.env.DB)
       .select({
         id: grants.id,
@@ -376,13 +395,22 @@ export function accountRoutes(app: Hono<AppEnv>) {
       (p === 'instagram' ? 'Instagram' : 'YouTube') + ' is coming soon.',
       503,
     )
-    const { account } = await input(
+    const { account, extras } = await input(
       c,
-      z.object({ account: z.uuid().optional() }),
+      z.object({
+        account: z.uuid().optional(),
+        // What to ask for on top of what this account already allows.
+        extras: z.array(extra).default([]),
+      }),
     )
     const renewed = account
       ? await createDb(e.DB)
-          .select({ external: connections.external, label: connections.label })
+          .select({
+            external: connections.external,
+            label: connections.label,
+            mode: connections.mode,
+            extras: connections.extras,
+          })
           .from(connections)
           .where(
             and(
@@ -405,6 +433,9 @@ export function accountRoutes(app: Hono<AppEnv>) {
     if (!demo) {
       const { client_id, redirect_uri } = config(e, p)
       const ig = p === 'instagram'
+      // A new consent replaces the old one, so it has to name everything again.
+      const wanted = new Set([...(renewed ? extrasOf(renewed) : []), ...extras])
+      const more = ig ? [] : [...wanted].map((x) => extraScopes[x])
       url =
         (ig
           ? 'https://www.instagram.com/oauth/authorize?'
@@ -414,9 +445,12 @@ export function accountRoutes(app: Hono<AppEnv>) {
           redirect_uri,
           state: id,
           response_type: 'code',
-          scope: [...scopes[p], statistics[p], ...(ig ? [] : identity)].join(
-            ig ? ',' : ' ',
-          ),
+          scope: [
+            ...scopes[p],
+            statistics[p],
+            ...(ig ? [] : identity),
+            ...more,
+          ].join(ig ? ',' : ' '),
           ...(ig
             ? { force_reauth: 'true', enable_fb_login: 'false' }
             : { access_type: 'offline', prompt: 'consent select_account' }),
@@ -505,11 +539,18 @@ export function accountRoutes(app: Hono<AppEnv>) {
     const [r] = await db.batch([
       db
         .prepare(
-          `INSERT INTO connected_accounts(id,owner,provider,mode,external,label,email,secret,expires,updated,insights)
- SELECT id,owner,provider,mode,external,label,email,secret,expires,updated,insights FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=? AND stage='preview' AND updated>?
- ON CONFLICT(owner,mode,provider,external) DO UPDATE SET label=excluded.label,email=excluded.email,secret=excluded.secret,expires=excluded.expires,updated=excluded.updated,insights=excluded.insights,problem=NULL,checked=NULL`,
+          `INSERT INTO connected_accounts(id,owner,provider,mode,external,label,email,secret,expires,updated,insights,extras)
+ SELECT id,owner,provider,mode,external,label,email,secret,expires,updated,insights,extras FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=? AND stage='preview' AND updated>?
+ ON CONFLICT(owner,mode,provider,external) DO UPDATE SET label=excluded.label,email=excluded.email,secret=excluded.secret,expires=excluded.expires,updated=excluded.updated,insights=excluded.insights,extras=excluded.extras,problem=NULL,checked=NULL`,
         )
         .bind(...args, Date.now() - 600000),
+      // What may be read has changed, so nothing older is shown.
+      db
+        .prepare(
+          `DELETE FROM account_insights WHERE account IN (SELECT c.id FROM connected_accounts c JOIN oauth_grants g
+ ON (c.owner,c.mode,c.provider,c.external)=(g.owner,g.mode,g.provider,g.external) WHERE g.id=? AND g.owner=? AND g.session=? AND g.mode=?)`,
+        )
+        .bind(...args),
       db
         .prepare(
           `DELETE FROM oauth_grants WHERE stage='preview' AND (provider,external)=(SELECT provider,external FROM oauth_grants WHERE id=? AND owner=? AND session=? AND mode=?)

@@ -1,11 +1,12 @@
 import type { Hono } from 'hono'
 import { z } from 'zod'
-import { access, graph, mode } from '../accounts/accounts'
+import { access, extrasOf, graph, mode } from '../accounts/accounts'
 import { and, eq } from 'drizzle-orm'
 import { createDb } from '../db'
 import { connections, insights } from '../db/schema'
 import type { AppEnv } from '../index'
-import { sampleOverview, samplePosts } from './sample'
+import { reachOf } from './reach'
+import { sampleOverview, samplePosts, sampleVideo } from './sample'
 import { check, Refusal, report } from '../shared'
 import {
   dayOf,
@@ -15,11 +16,13 @@ import {
   shift,
   spans,
   type Count,
+  type FormatName,
   type Overview,
   type Post,
   type Posts,
   type Span,
   type Total,
+  type VideoStats,
 } from './statistics'
 
 type Env = CloudflareBindings
@@ -414,6 +417,8 @@ const web = (x: unknown) =>
 
 const ytTotals = {
   views: 'views',
+  // Past the first moment, since a view counts as soon as a video starts.
+  engagedViews: 'engaged',
   estimatedMinutesWatched: 'minutes',
   averageViewDuration: 'watched',
   averageViewPercentage: 'percent',
@@ -445,7 +450,27 @@ const reports = (
       }),
     token,
   ).then(table)
-async function youtube(token: string, days: number): Promise<Overview> {
+const formatNames: Record<string, FormatName> = {
+  SHORTS: 'short',
+  VIDEO_ON_DEMAND: 'video',
+  LIVE_STREAM: 'live',
+}
+const formatOf = (r: Record<string, any>) =>
+  formatNames[r.creatorContentType] ?? 'other'
+// What each kind of video has numbers for.
+const perFormat = {
+  views: 'views',
+  engagedViews: 'engaged',
+  estimatedMinutesWatched: 'minutes',
+  averageViewDuration: 'watched',
+  averageViewPercentage: 'percent',
+}
+async function youtube(
+  _: Env,
+  a: Account,
+  token: string,
+  days: number,
+): Promise<Overview> {
   const { now, before } = spans('youtube', days)
   const totals = (span: Span) =>
     reports(token, span, { metrics: Object.keys(ytTotals).join() }).then(
@@ -463,8 +488,30 @@ async function youtube(token: string, days: number): Promise<Overview> {
       .filter((r) => r.value > 0)
   const none: Count[] = []
   const top = { sort: '-views', maxResults: '8' }
-  const [channel, current, previous, byDay, sources, countries, ages, genders] =
-    await Promise.all([
+  // Channels that earn nothing are refused, which isn't a problem.
+  const revenue = async (span: Span) => {
+    const [row] = await part(
+      reports(token, span, { metrics: 'estimatedRevenue' }),
+      [],
+    )
+    return number(row?.estimatedRevenue)
+  }
+  const earns = extrasOf(a).includes('revenue')
+  const [
+    channel,
+    current,
+    previous,
+    byDay,
+    sources,
+    countries,
+    ages,
+    genders,
+    formats,
+    searches,
+    subscribed,
+    earned,
+    earnedBefore,
+  ] = await Promise.all([
       ask(
         'https://www.googleapis.com/youtube/v3/channels?part=statistics&mine=true',
         token,
@@ -483,6 +530,24 @@ async function youtube(token: string, days: number): Promise<Overview> {
       part(count('country', 'views', top), none),
       part(count('ageGroup', 'viewerPercentage'), none),
       part(count('gender', 'viewerPercentage'), none),
+      part(
+        reports(token, now, {
+          dimensions: 'creatorContentType',
+          metrics: Object.keys(perFormat).join(),
+          sort: '-views',
+        }),
+        [],
+      ),
+      part(
+        count('insightTrafficSourceDetail', 'views', {
+          filters: 'insightTrafficSourceType==YT_SEARCH',
+          ...top,
+        }),
+        none,
+      ),
+      part(count('subscribedStatus', 'views', { sort: '-views' }), none),
+      earns ? revenue(now) : null,
+      earns ? revenue(before) : null,
     ])
   const found = new Map(byDay.map((r) => [r.day, r]))
   const daily = (name: string) =>
@@ -495,12 +560,15 @@ async function youtube(token: string, days: number): Promise<Overview> {
       hiddenSubscriberCount || subscriberCount === undefined
         ? null
         : number(Number(subscriberCount)),
-    totals: Object.fromEntries(
-      Object.entries(ytTotals).map(([theirs, ours]) => [
-        ours,
-        { now: number(current[theirs]), before: number(previous[theirs]) },
-      ]),
-    ),
+    totals: {
+      ...Object.fromEntries(
+        Object.entries(ytTotals).map(([theirs, ours]) => [
+          ours,
+          { now: number(current[theirs]), before: number(previous[theirs]) },
+        ]),
+      ),
+      ...(earns && { revenue: { now: earned, before: earnedBefore } }),
+    },
     daily: {
       views: daily('views'),
       minutes: daily('estimatedMinutesWatched'),
@@ -517,11 +585,28 @@ async function youtube(token: string, days: number): Promise<Overview> {
       key: ['female', 'male'].includes(x.key) ? x.key : 'other',
     })),
     countries,
+    formats: formats.map((r) => ({
+      key: formatOf(r),
+      stats: Object.fromEntries(
+        Object.entries(perFormat).map(([theirs, ours]) => [
+          ours,
+          number(r[theirs]),
+        ]),
+      ),
+    })),
+    searches,
+    subscribed,
   }
 }
-async function youtubePosts(token: string, days: number): Promise<Posts> {
+async function youtubePosts(
+  _: Env,
+  a: Account,
+  token: string,
+  days: number,
+): Promise<Posts> {
   const limit = 50
-  const rows = await reports(token, spans('youtube', days).now, {
+  const { now } = spans('youtube', days)
+  const rows = await reports(token, now, {
     dimensions: 'video',
     metrics: Object.keys(ytTotals)
       .filter((m) => m !== 'subscribersLost')
@@ -530,10 +615,39 @@ async function youtubePosts(token: string, days: number): Promise<Posts> {
     maxResults: String(limit),
   })
   if (!rows.length) return { posts: [], more: false }
-  const { items = [] } = await ask(
-    'https://www.googleapis.com/youtube/v3/videos?part=snippet&maxResults=50&id=' +
-      rows.map((r) => encodeURIComponent(r.video)).join(),
-    token,
+  const earns = extrasOf(a).includes('revenue')
+  const best = { sort: '-views', maxResults: String(limit) }
+  const [{ items = [] }, kinds, earned] = await Promise.all([
+    ask(
+      'https://www.googleapis.com/youtube/v3/videos?part=snippet&maxResults=50&id=' +
+        rows.map((r) => encodeURIComponent(r.video)).join(),
+      token,
+    ),
+    part(
+      reports(token, now, {
+        dimensions: 'video,creatorContentType',
+        metrics: 'views',
+        ...best,
+      }),
+      [],
+    ),
+    earns
+      ? part(
+          reports(token, now, {
+            dimensions: 'video',
+            metrics: 'views,estimatedRevenue',
+            ...best,
+          }),
+          [],
+        )
+      : [],
+  ])
+  // One that was live first has two rows, and the most watched one counts.
+  const formats = new Map(
+    kinds.toReversed().map((r) => [r.video, formatOf(r)]),
+  )
+  const revenue = new Map(
+    earned.map((r) => [r.video, number(r.estimatedRevenue)]),
   )
   const known = new Map<string, any>(items.map((v: any) => [v.id, v.snippet]))
   return {
@@ -546,17 +660,76 @@ async function youtubePosts(token: string, days: number): Promise<Posts> {
           id: r.video,
           title: String(s.title ?? ''),
           kind: 'video',
+          format: formats.get(r.video),
           at: Date.parse(s.publishedAt),
           link: 'https://www.youtube.com/watch?v=' + encodeURIComponent(r.video),
           image: web(s.thumbnails?.medium?.url ?? s.thumbnails?.default?.url),
-          stats: Object.fromEntries(
-            Object.entries(ytTotals)
-              .filter(([, ours]) => ours !== 'lost')
-              .map(([theirs, ours]) => [ours, number(r[theirs])]),
-          ),
+          stats: {
+            ...Object.fromEntries(
+              Object.entries(ytTotals)
+                .filter(([, ours]) => ours !== 'lost')
+                .map(([theirs, ours]) => [ours, number(r[theirs])]),
+            ),
+            ...(earns && { revenue: revenue.get(r.video) ?? null }),
+          },
         }
       }),
     more: rows.length === limit,
+  }
+}
+
+// Hours, minutes and seconds, as in PT1M5S.
+export function seconds(duration: unknown) {
+  const [, d, h, m, s] =
+    /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(
+      String(duration),
+    ) ?? []
+  return ((+(d ?? 0) * 24 + +(h ?? 0)) * 60 + +(m ?? 0)) * 60 + +(s ?? 0)
+}
+const percent = (x: unknown) => {
+  const n = number(x)
+  return n === null ? null : n * 100
+}
+export const videoId = z.string().regex(/^[\w-]{1,20}$/)
+async function youtubeVideo(
+  e: Env,
+  a: Account,
+  token: string,
+  days: number,
+  video: string,
+): Promise<VideoStats> {
+  const { now } = spans('youtube', days)
+  const [{ items = [] }, rows, reach] = await Promise.all([
+    ask(
+      'https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails&id=' +
+        encodeURIComponent(video),
+      token,
+    ),
+    part(
+      reports(token, now, {
+        dimensions: 'elapsedVideoTimeRatio',
+        metrics: 'audienceWatchRatio,relativeRetentionPerformance',
+        filters: 'video==' + video,
+        sort: 'elapsedVideoTimeRatio',
+      }),
+      [],
+    ),
+    reachOf(e, a.id, video, now.from),
+  ])
+  check(
+    items[0]?.snippet?.channelId === a.external,
+    'This video isn’t on the channel anymore.',
+    404,
+  )
+  const length = seconds(items[0].contentDetails?.duration)
+  return {
+    ...now,
+    moments: rows.map((r) => ({
+      at: Number(r.elapsedVideoTimeRatio) * length,
+      watching: percent(r.audienceWatchRatio),
+      against: percent(r.relativeRetentionPerformance),
+    })),
+    reach,
   }
 }
 
@@ -565,8 +738,14 @@ export function insightRoutes(app: Hono<AppEnv>) {
   const answer = <T extends object>(
     path: string,
     kind: string,
-    sample: (a: Account, days: number) => T,
-    live: (e: Env, a: Account, token: string, days: number) => Promise<T>,
+    sample: (a: Account, days: number, video: string) => T,
+    live: (
+      e: Env,
+      a: Account,
+      token: string,
+      days: number,
+      video: string,
+    ) => Promise<T>,
   ) =>
     app.get(path, async (c) => {
       const e = c.env
@@ -575,6 +754,8 @@ export function insightRoutes(app: Hono<AppEnv>) {
         .safeParse(c.req.query('days') ?? '30')
       check(days.success, 'Choose 7, 30 or 90 days')
       const n = Number(days.data)
+      const video = c.req.param('video') ?? ''
+      check(!video || videoId.safeParse(video).success, 'Choose a video')
       const db = createDb(e.DB)
       const a = await db
         .select()
@@ -588,10 +769,11 @@ export function insightRoutes(app: Hono<AppEnv>) {
         )
         .get()
       check(a, 'This account is no longer connected.', 404)
+      check(!video || a.provider === 'youtube', 'Choose a YouTube video')
       if (a.mode === 'demo')
-        return c.json({ ...sample(a, n), at: Date.now(), sample: true })
+        return c.json({ ...sample(a, n, video), at: Date.now(), sample: true })
       if (!a.insights) throw denied()
-      const key = kind + ':' + n
+      const key = kind + ':' + (video && video + ':') + n
       const kept = await db
         .select({ at: insights.at, data: insights.data })
         .from(insights)
@@ -615,7 +797,7 @@ export function insightRoutes(app: Hono<AppEnv>) {
             'Too many requests. Wait a minute, then try again.',
             429,
           )
-        const data = await live(e, a, await access(e, a), n)
+        const data = await live(e, a, await access(e, a), n, video)
         const at = Date.now()
         // The account may have been disconnected meanwhile.
         await e.DB.prepare(
@@ -646,7 +828,7 @@ export function insightRoutes(app: Hono<AppEnv>) {
     (e, a, token, days) =>
       a.provider === 'instagram'
         ? instagram(e, a, token, days)
-        : youtube(token, days),
+        : youtube(e, a, token, days),
   )
   answer<Posts>(
     '/api/analytics/:id/posts',
@@ -655,6 +837,12 @@ export function insightRoutes(app: Hono<AppEnv>) {
     (e, a, token, days) =>
       a.provider === 'instagram'
         ? instagramPosts(e, a, token, days)
-        : youtubePosts(token, days),
+        : youtubePosts(e, a, token, days),
+  )
+  answer<VideoStats>(
+    '/api/analytics/:id/videos/:video',
+    'video',
+    sampleVideo,
+    youtubeVideo,
   )
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Hono } from 'hono'
 import { database } from './d1.mjs'
 import { seal } from '../src/accounts/accounts.ts'
-import { insightRoutes } from '../src/insights/insights.ts'
+import { insightRoutes, seconds } from '../src/insights/insights.ts'
 import { dayOf, daysIn, midnight, shift, spans } from '../src/insights/statistics.ts'
 import { retain } from '../src/accounts/retention.ts'
 
@@ -343,7 +343,16 @@ function youtube(u) {
     })
   assert.equal(q.get('ids'), 'channel==MINE')
   const names = [q.get('dimensions'), ...q.get('metrics').split(',')].filter(Boolean)
+  if (q.get('dimensions') === 'video,creatorContentType')
+    return reports(['video', 'creatorContentType', 'views'], [
+      ['a', 'SHORTS', 9],
+      ['a', 'LIVE_STREAM', 2],
+    ])
   const first = {
+    creatorContentType: ['SHORTS', 'VIDEO_ON_DEMAND', 'SOMETHING_NEW'],
+    insightTrafficSourceDetail: ['night hike'],
+    subscribedStatus: ['UNSUBSCRIBED', 'SUBSCRIBED'],
+    elapsedVideoTimeRatio: [0.01, 1],
     day: [q.get('startDate')],
     insightTrafficSourceType: ['SHORTS', 'YT_SEARCH'],
     country: ['IN'],
@@ -361,7 +370,9 @@ test('YouTube: its own numbers, as it reports them', async (t) => {
   const { body } = await w.get('yt?days=90')
   assert.equal(body.followers, 4210)
   assert.deepEqual(body.totals.views, { now: 10, before: 10 })
-  assert.equal(body.totals.minutes.now, 11)
+  assert.equal(body.totals.engaged.now, 11)
+  assert.equal(body.totals.minutes.now, 12)
+  assert.equal(body.totals.revenue, undefined)
   assert.equal(body.daily.views.length, 90)
   const totals = w.calls.map((u) => u.searchParams).filter((q) => q.get('metrics') && !q.get('dimensions'))
   assert.deepEqual(
@@ -375,10 +386,64 @@ test('YouTube: its own numbers, as it reports them', async (t) => {
   assert.deepEqual(body.ages.map((a) => a.key), ['18-24', '65+'])
   assert.deepEqual(body.genders.map((a) => a.key), ['female', 'other'])
   assert.equal(body.sources[0].key, 'SHORTS')
+  assert.deepEqual(body.formats.map((f) => f.key), ['short', 'video', 'other'])
+  assert.deepEqual(body.formats[0].stats, { views: 10, engaged: 11, minutes: 12, watched: 13, percent: 14 })
+  assert.deepEqual(body.searches, [{ key: 'night hike', value: 10 }])
+  assert.deepEqual(body.subscribed.map((x) => x.key), ['UNSUBSCRIBED', 'SUBSCRIBED'])
+  const searched = w.calls.find((u) => /TrafficSourceDetail/.test(u.search)).searchParams
+  assert.equal(searched.get('filters'), 'insightTrafficSourceType==YT_SEARCH')
   const { posts } = (await w.get('yt/posts?days=90')).body
   // A deleted video has views but nothing to show.
   assert.deepEqual(posts.map((p) => p.id), ['a'])
   assert.equal(posts[0].link, 'https://www.youtube.com/watch?v=a')
+  // It was live first, but most people saw it as a Short.
+  assert.equal(posts[0].format, 'short')
+  assert.equal('revenue' in posts[0].stats, false)
+  assert.ok(!w.calls.some((u) => /[Rr]evenue/.test(u.search)))
+})
+test('revenue is only asked for when it was allowed, and may be refused', async (t) => {
+  let earning = true
+  const w = await world(t, (u) =>
+    /Revenue/.test(u.search) && !earning
+      ? Response.json({ error: { code: 403, errors: [{ reason: 'forbidden' }] } }, { status: 403 })
+      : youtube(u),
+  )
+  w.db.exec("UPDATE connected_accounts SET extras='manage revenue' WHERE id='yt'")
+  assert.deepEqual((await w.get('yt')).body.totals.revenue, { now: 10, before: 10 })
+  assert.equal((await w.get('yt/posts')).body.posts[0].stats.revenue, 11)
+  // A channel outside the Partner Program still gets everything else.
+  earning = false
+  w.db.exec('DELETE FROM account_insights')
+  const { totals } = (await w.get('yt')).body
+  assert.deepEqual([totals.revenue, totals.views.now], [{ now: null, before: null }, 10])
+  assert.equal((await w.get('yt/posts')).body.posts[0].stats.revenue, null)
+})
+test('one video: every moment in seconds, and only from this channel', async (t) => {
+  let owner = 'Xyt'
+  const w = await world(t, (u) =>
+    u.pathname.endsWith('/videos')
+      ? Response.json({ items: [{ snippet: { channelId: owner }, contentDetails: { duration: 'PT1M40S' } }] })
+      : youtube(u),
+  )
+  const add = (day, video) =>
+    w.db.prepare("INSERT INTO reach_days VALUES('yt',?,?,40,2.5)").run(day, video)
+  add('2026-12-20', 'v1')
+  add('2026-12-01', 'v1')
+  add('2026-12-20', 'v2')
+  const { body } = await w.get('yt/videos/v1?days=7')
+  assert.deepEqual(body.moments, [
+    { at: 1, watching: 1000, against: 1100 },
+    { at: 100, watching: 1000, against: 1100 },
+  ])
+  assert.deepEqual(body.reach, [{ day: '2026-12-20', impressions: 40, rate: 2.5 }])
+  const q = w.calls.find((u) => /elapsed/.test(u.search)).searchParams
+  assert.equal(q.get('filters'), 'video==v1')
+  owner = 'someone'
+  assert.equal((await w.get('yt/videos/v2?days=7')).status, 404)
+  assert.equal((await w.get('yt/videos/' + encodeURIComponent('v1;country==US') + '?days=7')).status, 400)
+  assert.equal((await w.get('ig/videos/v1?days=7')).status, 400)
+  for (const [text, n] of [['PT5S', 5], ['PT1H1S', 3601], ['P1DT1M', 86460], [undefined, 0]])
+    assert.equal(seconds(text), n)
 })
 test('a channel without any views has no numbers, not an error', async (t) => {
   const w = await world(t, (u) =>
@@ -504,5 +569,9 @@ test('demo numbers are the same every time and agree with each other', async (t)
     const { posts } = (await w.get(id + '/posts?days=30')).body
     assert.ok(posts.length > 3)
     assert.ok(posts.every((p) => p.at < Date.now()))
+    if (id === 'yt') {
+      const { body } = await w.get('yt/videos/v1?days=7')
+      assert.deepEqual([body.moments.length, body.reach.length, body.sample], [100, 7, true])
+    }
   }
 })

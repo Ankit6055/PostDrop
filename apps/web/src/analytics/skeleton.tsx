@@ -116,7 +116,7 @@ const ChartLoading = () => (
 export const ChannelLoading = ({ ig }: { ig: boolean }) => (
   <Loading what="statistics" className="grid grid-cols-1 gap-4">
     <div className={tiles}>
-      {[0, 1, 2, 3, 4].map((i) => (
+      {(ig ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5]).map((i) => (
         <div key={i} className={tile}>
           <Line className="text-caption">
             <Bone className="w-16" after={i} />
@@ -153,6 +153,19 @@ export const ChannelLoading = ({ ig }: { ig: boolean }) => (
       <Board width="w-32">
         <BarsLoading count={ig ? 2 : 5} />
       </Board>
+      {!ig && (
+        <>
+          <Board width="w-40">
+            <BarsLoading count={5} />
+          </Board>
+          <Board width="w-40">
+            <BarsLoading count={5} />
+          </Board>
+          <Board width="w-28">
+            <BarsLoading count={2} />
+          </Board>
+        </>
+      )}
       <Board width="w-24">
         <BarsLoading count={ig ? 4 : 3} />
       </Board>
@@ -174,6 +187,24 @@ export const ChannelLoading = ({ ig }: { ig: boolean }) => (
     <Board wide width="w-40">
       <VideosLoading />
     </Board>
+  </Loading>
+)
+
+export const VideoLoading = () => (
+  <Loading what="statistics" className="grid grid-cols-1 gap-4">
+    {['w-32', 'w-40'].map((width) => (
+      <Board
+        key={width}
+        wide
+        width={width}
+        tools={<Bone className="h-8.5 w-48 rounded-control max-md:h-10.5" />}
+      >
+        <ChartLoading />
+        <Line className="text-caption">
+          <Bone className="w-4/5" />
+        </Line>
+      </Board>
+    ))}
   </Loading>
 )
 

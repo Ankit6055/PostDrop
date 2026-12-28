@@ -39,6 +39,9 @@ const shortOptions = z
   .object({
     tags: z.array(z.string().min(1).max(100)).max(100),
     ai: z.boolean(),
+    // Newer than the two above, so some drafts lack them.
+    paid: z.boolean().optional(),
+    partner: z.string().max(60).optional(),
   })
   .optional()
 const reel = z.object({

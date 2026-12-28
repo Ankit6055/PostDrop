@@ -8,6 +8,8 @@ import { mediaRoutes } from './media/media'
 import { imageRoutes } from './media/images'
 import { accountRoutes } from './accounts/accounts'
 import { insightRoutes } from './insights/insights'
+import { collect } from './insights/reach'
+import { videoRoutes } from './videos/videos'
 import { jobRoutes } from './publishing/jobs'
 import { recover } from './publishing/dispatch'
 import { retain } from './accounts/retention'
@@ -99,6 +101,7 @@ imageRoutes(app)
 accountRoutes(app)
 jobRoutes(app)
 insightRoutes(app)
+videoRoutes(app)
 export { PublishWorkflow } from './publishing/workflow'
 export default {
   fetch: app.fetch,
@@ -109,6 +112,7 @@ export default {
       cleanup,
       revoke,
       retain,
+      collect,
     }))
       await task(e).catch((error) => report(name, error))
   },

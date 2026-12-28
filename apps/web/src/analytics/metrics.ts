@@ -13,10 +13,13 @@ type Metric = {
   label: string
   // In a sentence, as in "1,204 views".
   unit: string
-  kind?: 'minutes' | 'seconds' | 'percent' | 'rate'
+  kind?: 'minutes' | 'seconds' | 'percent' | 'rate' | 'money'
 }
 export const metrics: Record<string, Metric> = {
   views: { label: 'Views', unit: 'views' },
+  // Past the first moment. Views count as soon as a video starts.
+  engaged: { label: 'Engaged views', unit: 'engaged views' },
+  revenue: { label: 'Est. revenue', unit: 'earned', kind: 'money' },
   reach: { label: 'Reach', unit: 'people' },
   interactions: { label: 'Interactions', unit: 'interactions' },
   rate: { label: 'Engagement', unit: 'engagement', kind: 'rate' },
@@ -47,6 +50,14 @@ export const compact = new Intl.NumberFormat(undefined, {
 })
 export const full = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
 export const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
+// YouTube works revenue out in US dollars.
+const money = { style: 'currency', currency: 'USD' } as const
+const dollars = new Intl.NumberFormat(undefined, money)
+const fewDollars = new Intl.NumberFormat(undefined, {
+  ...money,
+  notation: 'compact',
+  maximumSignificantDigits: 3,
+})
 export function amount(
   n: number | null | undefined,
   kind?: Metric['kind'],
@@ -62,6 +73,8 @@ export function amount(
     const two = (x: number) => String(x).padStart(2, '0')
     return h ? `${full.format(h)}:${two(m)}:${two(s)}` : `${m}:${two(s)}`
   }
+  if (kind === 'money')
+    return (long || Math.abs(n) < 10000 ? dollars : fewDollars).format(n)
   if (kind === 'percent' || kind === 'rate') return decimal.format(n) + '%'
   return count.format(n)
 }

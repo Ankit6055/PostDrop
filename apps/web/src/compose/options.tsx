@@ -1,7 +1,9 @@
 import { X } from 'lucide-react'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import {
+  badPartner,
   hashtags,
+  isPartner,
   mentions,
   reelDefaults,
   shortDefaults,
@@ -16,9 +18,11 @@ import { field } from '../shared/page'
 // The longest is last, since the summary above the options is cut short.
 export function chosenOptions(p: Platform, t: Partial<Text>) {
   if (p === 'youtube') {
-    const { tags, ai } = t.short ?? shortDefaults
+    const { tags, ai, paid, partner } = { ...shortDefaults, ...t.short }
     return [
       ai && 'Labeled as altered or synthetic',
+      paid && 'Labeled as a paid promotion',
+      paid && partner && 'Brand partner: ' + partner,
       tags.length > 0 && 'Tags: ' + tags.join(', '),
     ].filter((x) => x !== false)
   }
@@ -278,33 +282,44 @@ export function ReelOptions({ value, edit }: Props) {
     </More>
   )
 }
+export function Tags({
+  values,
+  change,
+}: {
+  values: string[]
+  change: (tags: string[]) => void
+}) {
+  const length = tagLength(values)
+  return (
+    <Words
+      label="Tags"
+      hint={
+        length
+          ? `${length} of 500 characters`
+          : 'Words people may search for. Separate them with commas.'
+      }
+      values={values}
+      most={100}
+      clean={(x) => x.trim().replace(/^#/, '').replace(/\s+/g, ' ')}
+      refuse={(x, others) =>
+        x.length > 100
+          ? 'A tag can have up to 100 characters.'
+          : /[<>]/.test(x)
+            ? 'Tags can’t have < or >.'
+            : tagLength([...others, x]) > 500
+              ? 'All tags together can have up to 500 characters.'
+              : ''
+      }
+      change={change}
+    />
+  )
+}
 export function ShortOptions({ value, edit }: Props) {
-  const short = value.short ?? shortDefaults
+  const short = { ...shortDefaults, ...value.short }
   const set = (next: Partial<Short>) => edit({ short: { ...short, ...next } })
-  const length = tagLength(short.tags)
   return (
     <More chosen={chosenOptions('youtube', value)}>
-      <Words
-        label="Tags"
-        hint={
-          length
-            ? `${length} of 500 characters`
-            : 'Words people may search for. Separate them with commas.'
-        }
-        values={short.tags}
-        most={100}
-        clean={(x) => x.trim().replace(/^#/, '').replace(/\s+/g, ' ')}
-        refuse={(x, others) =>
-          x.length > 100
-            ? 'A tag can have up to 100 characters.'
-            : /[<>]/.test(x)
-              ? 'Tags can’t have < or >.'
-              : tagLength([...others, x]) > 500
-                ? 'All tags together can have up to 500 characters.'
-                : ''
-        }
-        change={(tags) => set({ tags })}
-      />
+      <Tags values={short.tags} change={(tags) => set({ tags })} />
       <label className={tick}>
         <input
           type="checkbox"
@@ -313,6 +328,41 @@ export function ShortOptions({ value, edit }: Props) {
         />
         It has realistic scenes that were altered or made with AI
       </label>
+      <label className={tick}>
+        <input
+          type="checkbox"
+          checked={short.paid}
+          // Without a promotion, there's no partner to name.
+          onChange={(e) =>
+            set({ paid: e.target.checked, ...(!e.target.checked && { partner: '' }) })
+          }
+        />
+        It has a paid promotion, such as a sponsor or a free product
+      </label>
+      {short.paid && (
+        <label className={field}>
+          Brand partner’s channel (optional)
+          <input
+            value={short.partner}
+            maxLength={60}
+            placeholder="@brand"
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => set({ partner: e.target.value.trim() })}
+          />
+          <small
+            className={
+              'font-[420] ' +
+              (short.partner && !isPartner(short.partner) ? 'error' : '')
+            }
+          >
+            {short.partner && !isPartner(short.partner)
+              ? badPartner
+              : 'YouTube lets this brand see how the video does.'}
+          </small>
+        </label>
+      )}
     </More>
   )
 }

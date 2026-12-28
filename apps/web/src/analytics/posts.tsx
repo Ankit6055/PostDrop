@@ -4,7 +4,7 @@ import type { Post, Posts } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'
 import { Choice } from '../shared/choice'
 import { median } from '../shared/dates'
-import { useNarrow, when } from '../shared/page'
+import { Segments, useNarrow, when } from '../shared/page'
 import { metrics, labelOf, decimal, amount, share } from './metrics'
 import { below, Notice, Panel, Problem } from './parts'
 import { Loading } from '../shared/skeleton'
@@ -26,6 +26,7 @@ const columns = {
   ],
   youtube: [
     'views',
+    'engaged',
     'minutes',
     'watched',
     'percent',
@@ -34,6 +35,11 @@ const columns = {
     'shares',
     'gained',
   ],
+}
+export const formats = {
+  short: { one: 'Short', all: 'Shorts' },
+  video: { one: 'Video', all: 'Videos' },
+  live: { one: 'Live', all: 'Live' },
 }
 const statOf = (p: Post, key: string) =>
   key === 'at'
@@ -46,19 +52,28 @@ export function PostList({
   posts: { data, error, waiting, retry },
   days,
   known,
+  opened,
+  open,
 }: {
   account: Account
   posts: ReturnType<typeof useStats<Posts>>
   days: string
   // Whether the page already says that something went wrong.
   known: boolean
+  // The video that was looked at last, which the focus returns to.
+  opened?: string
+  open: (video: Post) => void
 }) {
   // Eight columns don't fit.
   const cards = useNarrow()
   const ig = a.provider === 'instagram'
   const [sort, setSort] = useState(ig ? 'at' : 'views')
   const [all, setAll] = useState(false)
-  const keys = columns[a.provider]
+  const [format, setFormat] = useState('')
+  const keys = [
+    ...columns[a.provider],
+    ...(a.extras?.includes('revenue') ? ['revenue'] : []),
+  ]
   const title = ig ? 'Posts from this period' : 'Top videos in this period'
   if (!data)
     return (
@@ -78,7 +93,12 @@ export function PostList({
   // Comparing with a handful says little, and YouTube doesn't allow it.
   const usual = ig && seen.length >= enough ? median(seen) : 0
   // Posts without the number go last.
-  const rows = [...data.posts].sort(
+  const kinds = Object.keys(formats).filter((key) =>
+    data.posts.some((p) => p.format === key),
+  )
+  // Another period may not have the kind that was chosen.
+  const only = kinds.length > 1 && kinds.includes(format) ? format : ''
+  const rows = data.posts.filter((p) => !only || p.format === only).sort(
     (x, y) => (statOf(y, sort) ?? -1) - (statOf(x, sort) ?? -1),
   )
   const shown = all ? rows : rows.slice(0, 10)
@@ -101,7 +121,19 @@ export function PostList({
         <small className="text-xs font-[420]">
           {when(p.at)}
           {p.kind === 'post' && ' · Post'}
+          {p.format && p.format !== 'other' && ' · ' + formats[p.format].one}
         </small>
+        {!ig && (
+          <button
+            type="button"
+            className="link mt-0.5 text-caption"
+            aria-label={'Details of ' + (p.title.trim() || 'Untitled post')}
+            autoFocus={opened === p.id}
+            onClick={() => open(p)}
+          >
+            Details
+          </button>
+        )}
         {usual > 0 && (p.stats.views ?? 0) >= 1.5 * usual && (
           <small className="hit inline-flex items-center gap-0.5 text-xs font-[420] text-success">
             <ArrowUpRight className="size-3.25" />
@@ -116,8 +148,19 @@ export function PostList({
       title={title}
       wide
       tools={
-        rows.length > 1 &&
-        cards && (
+        <>
+          {kinds.length > 1 && (
+            <Segments
+              label="Kind of video"
+              choices={{
+                '': 'All',
+                ...Object.fromEntries(kinds.map((k) => [k, formats[k as keyof typeof formats].all])),
+              }}
+              value={only}
+              choose={setFormat}
+            />
+          )}
+          {rows.length > 1 && cards && (
           <Choice
             className="w-auto max-w-full"
             label="Sort by"
@@ -133,7 +176,8 @@ export function PostList({
             value={sort}
             choose={setSort}
           />
-        )
+          )}
+        </>
       }
     >
       {(error || data.problem) && !known && (
@@ -176,14 +220,16 @@ export function PostList({
                 {['at', ...keys].map((key) => (
                   <th
                     key={key}
-                    className={cell + first}
+                    className={cell + first + 'align-bottom'}
                     scope="col"
                     aria-sort={sort === key ? 'descending' : undefined}
                   >
                     <button
                       type="button"
                       className={
-                        'min-h-6 gap-0.75 rounded-sm text-xs font-medium whitespace-nowrap hover:text-ink ' +
+                        'min-h-6 gap-0.75 rounded-sm text-xs font-medium hover:text-ink ' +
+                        // Long names take two lines, so every column fits.
+                        (key === 'at' ? '' : 'text-right wrap-normal ') +
                         (sort === key ? 'text-ink' : 'text-muted')
                       }
                       onClick={() => setSort(key)}

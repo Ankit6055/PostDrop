@@ -1,5 +1,6 @@
 import { ChevronLeft } from 'lucide-react'
-import type { Overview, Posts } from '../../../api/src/insights/statistics'
+import { useState } from 'react'
+import type { Overview, Post, Posts } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'
 import { PlatformIcon } from '../shared/brand'
 import { Bars, type Bar } from './chart'
@@ -11,6 +12,8 @@ import { change, figure, Notice, Panel, Problem, Tile, tile } from './parts'
 import { PostList } from './posts'
 import { ChannelLoading } from './skeleton'
 import { useStats } from './stats'
+import { Formats } from './formats'
+import { Allow, Video } from './video'
 import { fading, tiles } from './table'
 import { BestTimes } from './times'
 
@@ -30,6 +33,20 @@ export function Channel({
   const ig = a.provider === 'instagram'
   const { data, error, waiting, retry } = useStats<Overview>(a.id, days)
   const posts = useStats<Posts>(a.id, days, '/posts')
+  const [video, open] = useState<Post>()
+  const [opened, remember] = useState('')
+  if (video)
+    return (
+      <Video
+        account={a}
+        post={video}
+        days={days}
+        back={() => {
+          remember(video.id)
+          open(undefined)
+        }}
+      />
+    )
   const top = (
     <div className="channel-head flex min-w-0 items-center gap-2.5">
       {back && (
@@ -146,9 +163,19 @@ export function Channel({
           </>
         ) : (
           <>
+            <Tile account={a} metric="engaged" total={totals.engaged} />
             <Tile account={a} metric="minutes" total={totals.minutes} />
             <Tile account={a} metric="watched" total={totals.watched} />
             <Tile account={a} metric="percent" total={totals.percent} />
+            {totals.revenue && (
+              <Tile account={a} metric="revenue" total={totals.revenue}>
+                {totals.revenue.now === null && (
+                  <small className={'change ' + change}>
+                    Only for channels that earn on YouTube
+                  </small>
+                )}
+              </Tile>
+            )}
           </>
         )}
       </div>
@@ -175,6 +202,32 @@ export function Channel({
             }
           />
         </Panel>
+        {!ig && (
+          <>
+            <Formats account={a} formats={data.formats ?? []} />
+            <Panel title="What people searched for">
+              <Breakdown
+                rows={(data.searches ?? []).map((x) => ({
+                  ...x,
+                  label: x.key,
+                  text: amount(x.value),
+                }))}
+                none="YouTube shows this once enough people find you by searching."
+              />
+            </Panel>
+            <Panel title="Subscribed or not">
+              <Breakdown
+                whole
+                rows={(data.subscribed ?? []).map((x) => ({
+                  ...x,
+                  label:
+                    x.key === 'SUBSCRIBED' ? 'Subscribers' : 'Not subscribed',
+                  text: amount(x.value),
+                }))}
+              />
+            </Panel>
+          </>
+        )}
         <Panel title="Interactions">
           <Breakdown
             rows={parts
@@ -227,11 +280,24 @@ export function Channel({
           />
         </Panel>
       </div>
-      <PostList account={a} posts={posts} days={days} known={!!stuck} />
+      <PostList
+        account={a}
+        posts={posts}
+        days={days}
+        known={!!stuck}
+        opened={opened}
+        open={open}
+      />
+      {!ig && !a.extras?.includes('revenue') && (
+        <Allow account={a} extra="revenue" title="See your estimated revenue">
+          For channels that earn on YouTube. Google asks you to let PostDrop
+          view your revenue reports, which nothing else here needs.
+        </Allow>
+      )}
       <small>
         {ig
           ? 'Numbers from Instagram. PostDrop works out the engagement rate, comparisons and best times from them.'
-          : 'Numbers from YouTube Analytics, which takes up to three days to count a day.'}{' '}
+          : 'Numbers from YouTube Analytics, which takes up to three days to count a day. A view counts as soon as a video starts, an engaged view once somebody keeps watching.'}{' '}
         {ig &&
           days === '90' &&
           'Instagram keeps them for 90 days, so there’s no earlier period to compare with. '}
@@ -284,6 +350,8 @@ const sources: Record<string, string> = {
   LIVE_REDIRECT: 'Live redirects',
   PRODUCT_PAGE: 'Product pages',
   VIDEO_REMIXES: 'Remixes',
+  SHORTS_CONTENT_LINKS: 'Links in Shorts',
+  WATCH_WITH: 'Creators watching along',
 }
 // A new kind still gets a readable name.
 const sourceName = (key: string) =>

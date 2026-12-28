@@ -17,11 +17,24 @@ export type Overview = {
   genders: Count[]
   // Followers on Instagram, views on YouTube.
   countries: Count[]
+  // Only YouTube has these. Answers from before they existed lack them.
+  formats?: Format[]
+  // What people typed into YouTube's search.
+  searches?: Count[]
+  // Views by people who were subscribed, and by those who weren't.
+  subscribed?: Count[]
+}
+export type FormatName = 'short' | 'video' | 'live' | 'other'
+export type Format = {
+  key: FormatName
+  stats: Record<string, number | null>
 }
 export type Post = {
   id: string
   title: string
   kind: 'reel' | 'post' | 'video'
+  // Whether YouTube counts it as a Short.
+  format?: FormatName
   at: number
   link: string
   image: string
@@ -29,6 +42,20 @@ export type Post = {
 }
 // `more` tells that the period has posts beyond these.
 export type Posts = { posts: Post[]; more: boolean }
+// One hundredth of a video: when it ends in seconds, how many of the views saw
+// it, and how that compares with videos of the same length. Both in percent.
+export type Moment = {
+  at: number
+  watching: number | null
+  against: number | null
+}
+export type VideoStats = {
+  from: string
+  to: string
+  moments: Moment[]
+  // Days on which its thumbnail was seen.
+  reach: { day: string; impressions: number; rate: number | null }[]
+}
 
 // Instagram and YouTube both count days in Pacific time.
 const pacific = new Intl.DateTimeFormat('en-CA', {
