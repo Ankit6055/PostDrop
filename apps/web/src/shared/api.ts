@@ -56,6 +56,21 @@ export async function api(
   return data
 }
 
+// For what the page asks by itself. A connection often drops for a moment, such
+// as when a computer wakes up, so it only fails after about 14 seconds.
+export async function patiently<T>(ask: () => Promise<T>) {
+  for (const wait of [2000, 4000, 8000]) {
+    try {
+      return await ask()
+    } catch (e) {
+      const { status = 500 } = e as { status?: number }
+      if (status < 500) throw e
+    }
+    await new Promise((resolve) => setTimeout(resolve, wait))
+  }
+  return ask()
+}
+
 async function fingerprint(file: File) {
   const hashes = []
   for (let i = 0; i < file.size; i += 8388608) {

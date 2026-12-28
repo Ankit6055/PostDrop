@@ -4,7 +4,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { api, endSession, upload } from '../src/shared/api.ts'
+import { setImmediate as settled } from 'node:timers/promises'
+import { api, endSession, patiently, upload } from '../src/shared/api.ts'
 import { forget, recall, remember } from '../src/shared/keep.ts'
 
 const define = (name, value) =>
@@ -73,6 +74,38 @@ test('whatever goes wrong with a request, there is a sentence to show', async (t
     if (status === 429) assert.equal(error.code, 'busy')
   }
   assert.deepEqual(went, [])
+})
+test('what the page asks by itself is tried again before it fails', async (t) => {
+  page()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  // Answers in turn, and the last one from then on.
+  const ask = async (...replies) => {
+    const calls = answers(t, () => (replies.length > 1 ? replies.shift() : replies[0])())
+    let result
+    patiently(() => api('/jobs')).then((x) => (result = x), (e) => (result = e))
+    const waits = []
+    await settled()
+    while (!result && waits.length < 30) {
+      t.mock.timers.tick(1000)
+      waits.push(1)
+      await settled()
+    }
+    return [result, calls.length, waits.length]
+  }
+  const lost = () => { throw TypeError('Failed to fetch') }
+  const down = () => new Response('', { status: 502 })
+  const fine = () => Response.json(['post'])
+  assert.deepEqual(await ask(fine), [['post'], 1, 0])
+  assert.deepEqual(await ask(lost, fine), [['post'], 2, 2])
+  assert.deepEqual(await ask(lost, down, lost, fine), [['post'], 4, 14])
+  const [error, tries, seconds] = await ask(lost)
+  assert.match(error.message, /^Can’t reach PostDrop/)
+  assert.deepEqual([tries, seconds], [4, 14])
+  // An answer that says no would be the same again.
+  for (const status of [400, 401, 429]) {
+    const [refused, once] = await ask(() => Response.json({ error: 'No' }, { status }))
+    assert.deepEqual([refused.message, once], ['No', 1])
+  }
 })
 test('a session that ran out leads to sign-in, one ended on purpose leads home', async (t) => {
   const went = page()
