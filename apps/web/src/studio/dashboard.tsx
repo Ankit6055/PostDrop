@@ -1,3 +1,4 @@
+import { FileName } from '../shared/file-name'
 import { PlatformIcon } from '../shared/brand'
 import {
   CalendarClock,
@@ -155,7 +156,9 @@ export function Posts({
             <article key={j.id} className={'record ' + postRow}>
               <PlatformIcon name={j.provider} />
               <div>
-                <b dir="auto">{j.title || post?.name || 'Video'}</b>
+                <b dir="auto">
+                  <FileName>{j.title || post?.name || 'Video'}</FileName>
+                </b>
                 <small className="flex flex-wrap gap-x-3">
                   <span>{platformName[j.provider]}</span>
                   <span dir="auto">{j.label || 'Disconnected account'}</span>

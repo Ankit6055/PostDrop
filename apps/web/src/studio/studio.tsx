@@ -6,6 +6,8 @@ import { go, Planning, Sidebar, toTop, useView } from './sidebar'
 import { Calendar } from '../calendar/calendar'
 import { Analytics } from '../analytics/analytics'
 import { Profile } from './profile'
+import { brief } from '../shared/brief'
+import { FileName } from '../shared/file-name'
 import { Empty, Head, page, toHeading, when } from '../shared/page'
 import { DraftRow } from '../compose/drafts'
 import { isActive, Publishing, startsSoon, type Job } from '../publishing/delivery'
@@ -547,9 +549,10 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                         <>
                           <button
                             className="quiet"
+                            title={extra.name}
                             onClick={() => swap(video, null)}
                           >
-                            Remove {extra.name}
+                            Remove {brief(extra.name)}
                           </button>
                         </>
                       )}
@@ -686,7 +689,9 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 ) : playing ? (
                   <>
                     <div className="grid max-w-full">
-                      <b dir="auto">{playing.name}</b>
+                      <b dir="auto">
+                        <FileName key={playing.id}>{playing.name}</FileName>
+                      </b>
                       <small>
                         {playing.width} × {playing.height} ·{' '}
                         {playing.duration.toFixed(1)}s
