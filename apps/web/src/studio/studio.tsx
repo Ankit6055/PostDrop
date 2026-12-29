@@ -250,6 +250,14 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     setPosts(await api('/posts'))
     list(true)
   }
+  // A draft that was published everywhere leaves the list.
+  const published = jobs
+    .filter((j) => j.status === 'published')
+    .map((j) => j.id)
+    .join()
+  useEffect(() => {
+    if (published) patiently(load).catch((e) => warn(e.message))
+  }, [published])
   const fetchAll = (asks: (() => Promise<unknown>)[]) => {
     miss(false)
     for (const ask of asks)
@@ -563,7 +571,21 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const visible = sorted
     ? older.jobs.filter((j) => showsJob(scope, j, connected))
     : []
-  const drafts = posts.filter((p) => showsDraft(scope, p.draft))
+  const saved = posts.filter((p) => !p.done)
+  const drafts = saved.filter((p) => showsDraft(scope, p.draft))
+  const removal = (p: Post) => ({
+    busy,
+    others: beyond(scope, p.draft, connected ?? []).length,
+    jobs: jobs.filter((j) => j.post === p.id),
+    shows: (j: Job) => showsJob(scope, j, connected),
+    remove: () =>
+      run(async () => {
+        await api('/posts/' + p.id, undefined, 'DELETE')
+        if (p.id === id) await open()
+        await Promise.all([load(), reload()])
+        say('Draft deleted.')
+      }),
+  })
   const upcoming = visible.filter(isActive).length
   const unresolved = visible.filter(stopped).length
   const accountAlert =
@@ -1024,6 +1046,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             accounts={connected}
             busy={busy}
             open={reopen}
+            removal={removal}
           />
         )}
         {view === 'history' && (
@@ -1038,6 +1061,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             accounts={connected}
             busy={busy}
             open={reopen}
+            removal={removal}
           />
         )}
         {view === 'drafts' && (
@@ -1050,23 +1074,12 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     <DraftRow
                       key={p.id}
                       post={p}
-                      busy={busy}
-                      others={beyond(scope, p.draft, connected ?? []).length}
-                      jobs={jobs.filter((j) => j.post === p.id)}
-                      shows={(j) => showsJob(scope, j, connected)}
                       open={() => reopen(p.id)}
-                      remove={() =>
-                        run(async () => {
-                          await api('/posts/' + p.id, undefined, 'DELETE')
-                          if (p.id === id) await open()
-                          await Promise.all([load(), reload()])
-                          say('Draft deleted.')
-                        })
-                      }
+                      {...removal(p)}
                     />
                   ))}
                 </div>
-              ) : posts.length ? (
+              ) : saved.length ? (
                 <Empty
                   icon={FileVideo}
                   title={`No drafts for ${these}`}

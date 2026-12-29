@@ -40,6 +40,7 @@ type Data = {
 }
 
 const now = Date.now()
+const unsent = { published: [], partly: false, done: false }
 const day = 86400000
 const draft = (d: Partial<Draft>): Draft => ({ ...empty, ...d })
 const account = (
@@ -105,6 +106,7 @@ const kind = (): Data => {
     },
     accounts: { mode: 'demo', accounts: [ig, yt], pending: [] },
     posts: [0, 1, 2].map((i) => ({
+      ...unsent,
       id: 'post-' + i,
       name: 'hike.mp4',
       updated: now - i * day,
@@ -386,24 +388,42 @@ const worst = (): Data => {
       ],
     },
     posts: [
-      { id: 'post-0', name, updated: now, draft: draft({ ...text, channels }) },
-      { id: 'post-1', name, updated: now - 400 * day, draft: draft({}) },
-      { id: 'post-2', name, updated: now, draft: draft({ title: '   ' }) },
-      { id: 'post-3', name: 'a.mp4', updated: now, draft: draft({ title: 'J' }) },
       {
+        ...unsent,
+        id: 'post-0',
+        name,
+        updated: now,
+        draft: draft({ ...text, channels }),
+        published: ['instagram', 'youtube'],
+      },
+      { ...unsent, id: 'post-1', name, updated: now - 400 * day, draft: draft({}) },
+      { ...unsent, id: 'post-2', name, updated: now, draft: draft({ title: '   ' }) },
+      { ...unsent, id: 'post-3', name: 'a.mp4', updated: now, draft: draft({ title: 'J' }), partly: true },
+      {
+        ...unsent,
         id: 'post-4',
         name: 'x.mp4',
         updated: now,
         draft: draft({ title: '<script>alert(1)</script> &amp; **bold**' }),
       },
       {
+        ...unsent,
         id: 'post-5',
         name: 'x.mp4',
         updated: now,
         draft: draft({ title: 'نور الهدى: رحلة إلى الجبال!' }),
       },
       // Ready to go out, with everything filled in.
-      { id: 'post-6', name, updated: now, draft: ready },
+      { ...unsent, id: 'post-6', name, updated: now, draft: ready },
+      // Only in the history.
+      {
+        ...unsent,
+        id: 'everywhere',
+        name,
+        updated: now,
+        draft: draft({ ...text, channels }),
+        done: true,
+      },
     ],
     jobs: [
       job(ig[0], 'processing', { title: name }),

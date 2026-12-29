@@ -1,4 +1,5 @@
 import { start } from './dispatch'
+import { same } from './drafts'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { and, desc, eq, inArray, lte } from 'drizzle-orm'
@@ -13,7 +14,6 @@ import {
   coverOf,
   draft,
   openDraft,
-  type Content,
   type Draft,
   verdict,
 } from '../media/media'
@@ -25,8 +25,6 @@ import {
   fitsTags,
   fitsYouTube,
   isPartner,
-  reelDefaults,
-  shortDefaults,
 } from './text'
 import {
   advance,
@@ -48,24 +46,6 @@ type Row = Pick<Job, 'id' | 'provider'> & {
   metadata: string | null
   draft: string | null
   account: string | null
-}
-// Compares only what this platform publishes.
-function same(p: string, a: Content, b: Content) {
-  const parts = (d: Content) =>
-    p === 'instagram'
-      ? [d.alternate || d.original, d.caption, { ...reelDefaults, ...d.reel }]
-      : [
-          d.original,
-          d.title,
-          d.description,
-          d.privacy,
-          d.audience,
-          { ...shortDefaults, ...d.short },
-        ]
-  return (
-    coverOf(p, a) === coverOf(p, b) &&
-    JSON.stringify(parts(a)) === JSON.stringify(parts(b))
-  )
 }
 const day = 86400000
 // Posts one creator may start per day, so that one can't use up the others'.
