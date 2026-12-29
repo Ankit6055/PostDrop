@@ -1093,13 +1093,20 @@ try {
   await visit('Drafts')
   await visit('Create')
   assert.equal(await p.getByLabel('Title').inputValue(), 'Unsaved title')
-  // Unsaved work survives a reload, and is only given up on purpose.
+  // A refresh starts over, without the video or the text.
   await p.reload()
-  await p.getByText('Your unsaved changes are back.').waitFor()
-  assert.equal(await p.getByLabel('Title').inputValue(), 'Unsaved title')
+  await heading('Create')
+  await phone.getByText('Add your video').waitFor()
+  assert.equal(await phone.locator('video').count(), 0)
+  assert.equal(await p.getByLabel('Title').inputValue(), '')
+  // Until then, unsaved work is only given up on purpose.
+  await visit('Drafts')
+  await p.getByRole('button', { name: /^My test draft/ }).click()
+  await heading('Edit draft')
   await phone
     .getByRole('img', { name: /^Frame at 0:00/ })
     .evaluate((img) => img.decode())
+  await p.getByLabel('Title').fill('Unsaved title')
   // A saved video can be large, so it waits for a tap.
   await phone.locator('video[src^="/api/media/"]').waitFor()
   await paused(true)
@@ -1547,7 +1554,8 @@ try {
   assert.equal(await p.getByLabel('Title').inputValue(), 'Kept')
   await click('New draft')
   await click('Discard changes')
-  await p.waitForFunction(() => !sessionStorage.getItem('postdrop-work'))
+  await heading('Create')
+  assert.equal(await p.getByLabel('Title').inputValue(), '')
   await p.goto('http://localhost:5173/?connection=personal#connections')
   await p.getByText(/personal Instagram account/).waitFor()
   assert.equal(new URL(p.url()).search, '')

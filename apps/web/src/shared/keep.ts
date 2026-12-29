@@ -1,8 +1,8 @@
 import type { Draft } from '../compose/draft'
 import type { Video } from '../studio/studio'
 
-// Unsaved work, kept in this tab so that a reload, an expired session or
-// connecting an account doesn't lose it.
+// Unsaved work. An expired session or connecting an account doesn't lose it,
+// but refreshing the page starts over.
 export type Work = {
   user: string
   id: string
@@ -16,35 +16,49 @@ export type Work = {
   slot?: number
 }
 const key = 'postdrop-work'
-export function forget() {
+let current: Work | null = null
+let released = false
+// Only written once the page is leaving by itself, so a refresh finds nothing.
+function store() {
+  if (!released || !current) return
+  try {
+    sessionStorage.setItem(key, JSON.stringify(current))
+  } catch {
+    // Work can't be kept when storage is blocked.
+  }
+}
+function clear() {
   try {
     sessionStorage.removeItem(key)
   } catch {
     // Nothing was kept when storage is blocked.
   }
 }
-export function remember(work: Work) {
-  try {
-    sessionStorage.setItem(key, JSON.stringify(work))
-  } catch {
-    // The page still asks before it closes.
-  }
+export function forget() {
+  current = null
+  clear()
 }
+export function remember(work: Work) {
+  current = work
+  store()
+}
+// Work comes back once. A refresh after that starts over too.
 export function recall(user: string): Work | null {
   try {
     const work = JSON.parse(sessionStorage.getItem(key) ?? 'null')
     if (work?.user === user) return work
   } catch {
     // Unreadable work can't be restored.
+  } finally {
+    clear()
   }
-  forget()
   return null
 }
 
-let released = false
 // Leaves without asking, when the work is kept or was given up on purpose.
 export const release = () => {
   released = true
+  store()
 }
 export const ask = (e: BeforeUnloadEvent) => {
   if (!released) e.preventDefault()
