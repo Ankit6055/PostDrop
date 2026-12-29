@@ -264,6 +264,17 @@ test('a canceled upload stops, also while it waits to try again', async (t) => {
     assert.ok(!s.got.has(2))
   }
 })
+test('nothing is sent once it’s canceled, not even the part being prepared', async (t) => {
+  page()
+  const s = receive(t)
+  const stop = new AbortController()
+  await assert.rejects(
+    upload(file, (step) => step.phase === 'sending' && stop.abort(), stop.signal),
+    { name: 'AbortError' },
+  )
+  assert.deepEqual(s.steps, ['uploads', 'sign'])
+  assert.equal(s.got.size, 0)
+})
 test('a file is recognized by what is in it, not by its name', async (t) => {
   page()
   const print = async (content, name) => {
