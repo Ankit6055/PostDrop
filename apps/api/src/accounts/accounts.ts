@@ -383,7 +383,9 @@ export function accountRoutes(app: Hono<AppEnv>) {
       )
       .orderBy(desc(grants.updated))
     const soon = provider.options.filter((p) => !opened(c.env, p))
-    return c.json({ mode: args[1], accounts, pending, soon })
+    // Said before someone fills in a post that can't go out.
+    const paused = args[1] === 'live' && c.env.ALLOW_PUBLISH !== 'true'
+    return c.json({ mode: args[1], accounts, pending, soon, paused })
   })
   app.post('/api/connect/:provider', async (c) => {
     const p = provider.parse(c.req.param('provider')),
@@ -561,7 +563,7 @@ export function accountRoutes(app: Hono<AppEnv>) {
         .prepare(detach + ' WHERE owner=? AND mode=?')
         .bind(Date.now(), c.var.user.id, mode(c.env)),
     ])
-    check(r.meta.changes, 'Connection expired. Reconnect.', 409)
+    check(r.meta.changes, 'This took too long, so the connection expired. Connect the account again.', 409)
     return c.json({ ok: true })
   })
   app.delete('/api/confirm/:id', async (c) => {

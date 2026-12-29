@@ -186,7 +186,7 @@ test('a publish call without an answer stays uncertain and is never repeated', a
   await finish(w, id)
   const j = w.read(id)
   assert.deepEqual([j.status, j.fix], ['attention', 'resume'])
-  assert.match(j.reason, /didn’t confirm/)
+  assert.match(j.reason, /isn’t clear yet/)
   assert.ok(j.checkpoint.sending)
   assert.equal(w.calls.filter((c) => c.path.endsWith('/media_publish')).length, 1)
   assert.equal(w.calls.length, 7)

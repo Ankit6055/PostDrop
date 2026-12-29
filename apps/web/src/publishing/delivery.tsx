@@ -201,6 +201,7 @@ export function Publishing({
   jobs,
   problems,
   demo,
+  paused,
   upcoming = [],
   unsaved,
   slot,
@@ -217,6 +218,8 @@ export function Publishing({
   jobs: Job[]
   problems: Record<Platform, string>
   demo: boolean
+  // Whether PostDrop doesn't send anything right now.
+  paused?: boolean
   // Platforms that can't be connected yet.
   upcoming?: Platform[]
   unsaved: boolean
@@ -581,14 +584,16 @@ export function Publishing({
         {rows.some(open) && (
           <div className={foot}>
             <small className="mr-auto @max-[46em]:w-full">
-              {chosen.length
-                ? count(chosen.length) + ' selected'
-                : 'Select an account that’s ready.'}
+              {paused
+                ? 'Publishing is switched off on PostDrop right now. Save your draft to post it later.'
+                : chosen.length
+                  ? count(chosen.length) + ' selected'
+                  : 'Select an account that’s ready.'}
             </small>
             <button
               type="button"
               className="secondary @max-[46em]:flex-1"
-              disabled={!chosen.length}
+              disabled={paused || !chosen.length}
               onClick={() => ask('schedule', chosen, slot)}
             >
               <CalendarClock />
@@ -597,7 +602,7 @@ export function Publishing({
             <button
               type="button"
               className="primary @max-[46em]:flex-1"
-              disabled={!chosen.length}
+              disabled={paused || !chosen.length}
               onClick={() => ask('publish', chosen)}
             >
               <Send />

@@ -397,6 +397,20 @@ test('switching publishing off leaves unsent posts retryable', async (t) => {
   assert.match(w.job().reason, /switched off/)
   assert.equal(w.calls.length, 0)
 })
+test('the studio knows beforehand when nothing can be published', async (t) => {
+  const w = await world(t, 'youtube')
+  const paused = async () =>
+    (await w.call('/accounts', undefined, 'GET')).body.paused
+  assert.equal(await paused(), false)
+  w.env.ALLOW_PUBLISH = 'false'
+  assert.equal(await paused(), true)
+  const refused = await w.send()
+  assert.equal(refused.status, 409)
+  assert.match(refused.body.error, /switched off/)
+  w.env.MODE = 'demo'
+  assert.equal(await paused(), false)
+})
+
 test('a large YouTube video moves several chunks a step and never times out on progress', async (t) => {
   const size = 40 * mb
   const w = await world(t, 'youtube', { size })
@@ -496,7 +510,7 @@ test('a post that has begun can’t be moved', async (t) => {
 test('publishing needs the draft as it was confirmed', async (t) => {
   const w = await world(t, 'youtube')
   const stale = { ...w.draft, title: 'Older' }
-  assert.match((await w.send({ snapshot: stale })).body.error, /Draft changed/)
+  assert.match((await w.send({ snapshot: stale })).body.error, /draft was changed/)
   assert.equal(w.job(), undefined)
 })
 test('each creator has a daily number of posts per platform', async (t) => {

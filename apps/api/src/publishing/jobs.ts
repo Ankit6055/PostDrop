@@ -264,7 +264,7 @@ export async function tick(e: Env, id: string, version: number) {
       result = cp.simulateFailure
         ? {
             status: 'failed',
-            reason: 'Simulated rejection. Retry this destination.',
+            reason: 'This failure was simulated. Retry to see it go through.',
           }
         : j.tries === 0
           ? { status: 'processing' }
@@ -402,7 +402,7 @@ async function validate(
     )
   check(
     mode(e) === 'demo' || e.ALLOW_PUBLISH === 'true',
-    'Live publishing is disabled',
+    'Publishing is switched off on PostDrop right now. Your draft is saved, so you can post it later.',
     409,
   )
   return { a, raw, metadata: JSON.stringify(d), account }
@@ -502,7 +502,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     )
     check(
       JSON.stringify(snapshot) === raw,
-      'Draft changed. Reopen and confirm again.',
+      'This draft was changed in another tab or device. Open it again from Drafts, then confirm it.',
       409,
     )
     const id = crypto.randomUUID(),
@@ -555,7 +555,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
           job.asset === a.id &&
           (due ? job.due === due : job.due <= Date.now()) &&
           !['failed', 'canceled'].includes(job.status)),
-      'This draft already has a post for this account. Refresh to see it.',
+      'This draft was already sent to this account. Look at its status before you try again.',
       409,
     )
     return c.json({ id: job.id })
@@ -594,7 +594,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
         : ['scheduled']
     check(
       expected.includes(job.status) && job.version === version,
-      'Job changed. Refresh.',
+      'This post has changed meanwhile. Look at its status, then try again.',
       409,
     )
     // A resumed job can be canceled after the provider already has its video.
@@ -640,7 +640,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
       )
       check(
         JSON.stringify(snapshot) === next.raw,
-        'Draft changed. Reopen and confirm again.',
+        'This draft was changed in another tab or device. Open it again from Drafts, then confirm it.',
         409,
       )
       raw = next.metadata
@@ -670,7 +670,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     if (!r.meta.changes) await explain(e, limits)
     check(
       r.meta.changes,
-      'Job changed or publishing has started. Refresh.',
+      'This post has changed meanwhile, or is already being published. Look at its status first.',
       409,
     )
     if (!cancel) c.executionCtx.waitUntil(start(e, id, version + 1, time))

@@ -863,11 +863,14 @@ try {
   const parts = []
   let resume
   const resumed = new Promise((resolve) => (resume = resolve))
+  // Never answered, so the upload stays where it is until it's canceled.
+  const canceled = new Promise(() => {})
   await p.route('**/api/uploads/*/local/*', async (route) => {
     const part = Number(route.request().url().split('/').at(-1))
     parts.push(part)
-    if (part === 2 && parts.length === 2) return route.abort()
-    if (parts.length === 3) await resumed
+    if (parts.length === 2) return route.abort()
+    if (parts.length === 3) await canceled
+    if (parts.length === 4) await resumed
     return route.continue()
   })
   const phone = p.locator('.phone')
@@ -899,8 +902,14 @@ try {
   await p.getByText('Choose an MP4 or MOV video.').waitFor()
   assert.equal(await phone.locator('video').count(), 0)
   await p.locator('.composer input[accept^=video]').first().setInputFiles(file)
-  await p.getByText(/Upload interrupted/).waitFor({ timeout: 15000 })
-  // A failed upload leaves nothing behind that looks ready to post.
+  // A connection that breaks for a moment is tried again by itself.
+  await p.getByText('Connection lost. Trying again…').waitFor({ timeout: 15000 })
+  await p.getByText(/^Uploading \d+%/).waitFor({ timeout: 15000 })
+  assert.match(await p.title(), /^\d+% · Create • PostDrop$/)
+  await click('Cancel upload')
+  await p.getByText(/^Upload canceled/).waitFor()
+  assert.equal(await p.title(), 'Create • PostDrop')
+  // A canceled upload leaves nothing behind that looks ready to post.
   await phone.getByText('Add your video').waitFor()
   await p.reload()
   await p.locator('.composer input[accept^=video]').first().setInputFiles(file)
@@ -919,9 +928,18 @@ try {
   await phone.getByText('Subscribe', { exact: true }).waitFor()
   await click('Pause video')
   await paused(true)
+  // Writing doesn't have to wait for it, but what needs the video does.
+  const long = 'A title that is as long as YouTube takes them '.repeat(3)
+  await p.getByLabel('Title').fill(long.slice(0, 100))
+  await p.getByText('100 of 100 characters').waitFor()
+  assert.equal(await p.getByRole('button', { name: 'Save draft' }).isDisabled(), true)
+  if (process.env.SCREENSHOT_ACCOUNTS)
+    await p.screenshot({ path: `${process.env.SCREENSHOT_ACCOUNTS}uploading.png` })
   resume()
   await p.getByText('reel.mp4').waitFor({ timeout: 15000 })
-  assert.deepEqual(parts, [1, 2, 2])
+  await p.getByText('Video uploaded.').waitFor()
+  assert.deepEqual(parts, [1, 2, 2, 2])
+  assert.equal(await p.getByLabel('Title').inputValue(), long.slice(0, 100))
   assert.equal(await phone.locator('video[src^="blob:"]').count(), 1)
   // It follows the text being written, and the platforms that are left.
   await p.getByPlaceholder('Write your Reel caption…').fill('First line\nSecond line')
@@ -1140,7 +1158,7 @@ try {
   // It follows each account to its own end.
   await dialog.getByText('Your post needs attention').waitFor({ timeout: 20000 })
   await dialog.locator('.status.failed').waitFor()
-  await dialog.getByText(/^Simulated rejection/).waitFor()
+  await dialog.getByText(/^This failure was simulated/).waitFor()
   await dialog.locator('.status.published').waitFor()
   assert.equal(await dialog.getByRole('progressbar').count(), 0)
   await shot('progress-over')
@@ -1175,6 +1193,9 @@ try {
   await p.getByText('Published to 1 account.').waitFor({ timeout: 20000 })
   await visit('History')
   await p.locator('.record .published').nth(1).waitFor({ timeout: 12000 })
+  // The draft says so too, so nobody posts it twice by mistake.
+  await visit('Drafts')
+  await p.locator('.draft .status.published').waitFor()
 
   // A second channel with its own text, on the same draft.
   const second = 'Sample channel 2'

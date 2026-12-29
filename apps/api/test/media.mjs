@@ -65,7 +65,7 @@ test('resume multipart, validate both exports and isolate drafts', async () => {
   assert.equal(short.youtube, '')
   await assert.rejects(
     upload(cookie, Buffer.from('bad video')),
-    /Cannot verify/,
+    /can’t be read/,
   )
   const path = '/posts/' + crypto.randomUUID(),
     body = { ...draft(short.id), alternate: original.id }

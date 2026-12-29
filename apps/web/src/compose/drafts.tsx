@@ -3,13 +3,22 @@ import { FileVideo, Trash2 } from 'lucide-react'
 import { PlatformIcon } from '../shared/brand'
 import { platforms, type Post } from './draft'
 import { brief } from '../shared/brief'
-import type { Job } from '../publishing/delivery'
+import { isActive, type Job } from '../publishing/delivery'
 import { when } from '../shared/page'
+
+// Whether it has gone out already, so that nothing is posted twice by mistake.
+function progress(jobs: Job[]) {
+  const has = (...list: string[]) => jobs.some((j) => list.includes(j.status))
+  if (has('attention', 'failed')) return ['attention', 'Needs attention']
+  if (has('uploading', 'processing')) return ['uploading', 'Publishing']
+  if (has('scheduled')) return ['scheduled', 'Scheduled']
+  return has('published') ? ['published', 'Published'] : undefined
+}
 
 export function DraftRow({
   post,
   others,
-  active,
+  jobs,
   shows,
   busy,
   open,
@@ -18,8 +27,8 @@ export function DraftRow({
   post: Post
   // How many accounts it goes to that the studio doesn't show now.
   others: number
-  // Its posts that aren't done yet, of any account.
-  active: Job[]
+  // Its posts, of any account.
+  jobs: Job[]
   shows: (j: Job) => boolean
   busy: boolean
   open: () => void
@@ -27,10 +36,12 @@ export function DraftRow({
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const title = post.draft.title.trim() || post.name
+  const active = jobs.filter(isActive)
   const inUse = active.length > 0
+  const state = progress(jobs.filter(shows))
   return (
-    <div className="draft flex items-center pr-2.5 hover:bg-soft">
-      <button className="row min-h-12 min-w-0 flex-1 justify-start gap-2.5 py-2 pr-1.5 pl-4 text-left font-[520] max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-0.5 max-md:py-3" disabled={busy} onClick={open}>
+    <div className="draft @container flex items-center pr-2.5 hover:bg-soft">
+      <button className="row min-h-12 min-w-0 flex-1 justify-start gap-2.5 py-2 pr-1.5 pl-4 text-left font-[520] @max-[36em]:flex-wrap max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-0.5 max-md:py-3" disabled={busy} onClick={open}>
         <FileVideo className="text-muted max-md:hidden" />
         <span dir="auto" title={title}>{brief(title)}</span>
         <span className="flex flex-none gap-2">
@@ -48,7 +59,8 @@ export function DraftRow({
               )
             })}
         </span>
-        <small className="ml-auto flex-none font-[420] max-md:m-0 max-md:w-full max-md:flex-auto">Edited {when(post.updated)}</small>
+        {state && <strong className={'status ' + state[0]}>{state[1]}</strong>}
+        <small className="ml-auto flex-none font-[420] @max-[36em]:m-0 @max-[36em]:w-full @max-[36em]:flex-auto max-md:m-0 max-md:w-full max-md:flex-auto">Edited {when(post.updated)}</small>
       </button>
       <button
         className="menu hover:enabled:text-danger max-md:size-10"

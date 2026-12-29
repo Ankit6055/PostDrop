@@ -467,7 +467,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
   app.post('/api/uploads/:id/finish', async (c) => {
     const a = await asset(c.env, c.var.user.id, c.req.param('id'))
     if (a.status === 'ready') return c.json(view(a))
-    check(a.status === 'uploading', 'Select another export')
+    check(a.status === 'uploading', 'This video can’t be used. Select another file.')
     const parts = JSON.parse(a.parts)
     const list = Array.from({ length: Math.ceil(a.size / chunk) }, (_, i) => ({
       partNumber: i + 1,
@@ -475,7 +475,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
     }))
     check(
       list.every((p) => p.etag),
-      'Resume the upload first',
+      'The upload isn’t complete. Select the same file to resume.',
     )
     const obj =
       (await c.env.MEDIA.head(a.id)) ??
@@ -498,7 +498,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
           eq(assets.status, 'uploading'),
         ),
       )
-    check(info, 'Cannot verify this video. Select a valid MP4 or MOV export.')
+    check(info, 'This video can’t be read. Export it again as MP4 or MOV, then select the new file.')
     return c.json(view(a))
   })
   app.get('/api/media/:id', async (c) => {

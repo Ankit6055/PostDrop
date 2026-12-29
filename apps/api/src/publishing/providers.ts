@@ -41,7 +41,7 @@ export const uncertain: Outcome = {
   status: 'attention',
   fix: 'resume',
   reason:
-    'The provider didn’t confirm this post. Look for it there first. Check again to update this status.',
+    'It isn’t clear yet whether this post went out. Look for it on the platform first. Check again to update this status.',
 }
 export const revoked: Outcome = {
   status: 'attention',
@@ -58,7 +58,7 @@ export function halted(cp: Checkpoint, reason: string): Outcome {
 }
 const failed: Outcome = {
   status: 'failed',
-  reason: 'Provider rejected this export. Check the video, cover and settings.',
+  reason: 'The platform didn’t accept this post. Check the video, cover and settings, then retry.',
 }
 const processing: Outcome = { status: 'processing' }
 const uploading: Outcome = { status: 'uploading' }

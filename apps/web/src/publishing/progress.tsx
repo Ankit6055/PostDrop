@@ -2,6 +2,7 @@ import type { Platform } from '../accounts/accounts'
 import { platformName } from '../compose/draft'
 import { PlatformIcon } from '../shared/brand'
 import { Dialog } from '../shared/dialog'
+import { ProgressBar } from '../shared/progress-bar'
 import { count, status, type Job } from './delivery'
 
 // One account a post was just sent to.
@@ -106,7 +107,6 @@ export function Progress({
           <div className="review-list">
             {items.map((item) => {
               const { target, job } = item
-              const part = job?.status === 'uploading' ? job.uploaded : null
               const text = about(item)
               return (
                 <div key={target.provider + target.external} className="grid gap-2">
@@ -129,22 +129,14 @@ export function Progress({
                     </strong>
                   </div>
                   {!settled(item) && (
-                    <div
-                      className="h-1 overflow-hidden rounded-full bg-line"
-                      role="progressbar"
-                      aria-label={'Progress for ' + target.label}
-                      aria-valuenow={part ?? undefined}
-                    >
-                      {part === null ? (
-                        // How long this takes isn't known.
-                        <i className="block h-full animate-shimmer bg-linear-to-r from-transparent via-action to-transparent" />
-                      ) : (
-                        <i
-                          className="block h-full rounded-full bg-action transition-[width] duration-1000"
-                          style={{ width: part + '%' }}
-                        />
-                      )}
-                    </div>
+                    <ProgressBar
+                      label={'Progress for ' + target.label}
+                      part={
+                        job?.status === 'uploading'
+                          ? (job.uploaded ?? undefined)
+                          : undefined
+                      }
+                    />
                   )}
                   {text && <small>{text}</small>}
                   {job?.link && settled(item) && (

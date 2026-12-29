@@ -33,7 +33,7 @@ app.onError((e, c) => {
   if (e instanceof ZodError)
     return c.json({ error: 'Check your input and try again' }, 400)
   report('request', e, { method: c.req.method, path: c.req.path })
-  return c.json({ error: 'Request interrupted. Please retry.' }, 500)
+  return c.json({ error: 'Something went wrong on our side. Try again in a moment.' }, 500)
 })
 
 // CORS must be registered before the auth routes. Credentials require an

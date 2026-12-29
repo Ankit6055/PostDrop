@@ -162,13 +162,15 @@ test('unsaved work comes back to its owner only, and never breaks the page', asy
 
 const chunk = 8 * 1024 ** 2
 // A server that takes parts, and a connection that can break at one of them.
-function receive(t, { have = {}, breaks, tag = (part) => `"tag${part}"` } = {}) {
+function receive(t, { have = {}, breaks, times = Infinity, refuse, tag = (part) => `"tag${part}"` } = {}) {
   const got = new Map()
   const steps = []
   const calls = answers(t, async (url, { body }) => {
     const sent = JSON.parse(body)
     steps.push(url.split('/').at(-1))
     if (url === '/api/uploads') return Response.json({ id: '1', chunk, parts: have })
+    if (refuse && url.endsWith('/sign'))
+      return Response.json({ error: refuse }, { status: 409 })
     if (url.endsWith('/sign')) return Response.json({ url: '/put/' + sent.part })
     return Response.json(url.endsWith('/finish') ? { id: '1', name: 'done' } : { ok: true })
   })
@@ -184,7 +186,7 @@ function receive(t, { have = {}, breaks, tag = (part) => `"tag${part}"` } = {}) 
       async send(body) {
         const bytes = new Uint8Array(await body.arrayBuffer())
         this.upload.onprogress({ loaded: bytes.length })
-        if (breaks === this.part) return this.onerror()
+        if (breaks === this.part && times-- > 0) return this.onerror()
         got.set(this.part, bytes)
         this.status = 200
         this.onload()
@@ -199,19 +201,24 @@ test('a video arrives whole, part after part', async (t) => {
   page()
   const s = receive(t)
   const progress = []
-  assert.deepEqual(await upload(file, (n) => progress.push(n)), { id: '1', name: 'done' })
+  assert.deepEqual(await upload(file, (step) => progress.push(step)), { id: '1', name: 'done' })
   assert.deepEqual(Buffer.concat([1, 2, 3].map((part) => s.got.get(part))), Buffer.from(bytes))
   assert.deepEqual(s.steps, ['uploads', ...Array(3).fill(['sign', 'ack']).flat(), 'finish'])
   // R2 puts quotes around a tag, and wants it back without them.
   assert.deepEqual(s.body('/ack'), [1, 2, 3].map((part) => ({ part, etag: 'tag' + part })))
-  assert.deepEqual(progress, progress.toSorted((a, b) => a - b))
-  assert.equal(progress.at(-1), 100)
+  assert.deepEqual([...new Set(progress.map((x) => x.phase))], ['reading', 'sending', 'checking'])
+  const numbers = progress.map((x) => x.percent)
+  assert.deepEqual(numbers, numbers.toSorted((a, b) => a - b))
+  assert.equal(numbers.at(-1), 100)
 })
 test('an upload goes on with the parts that are missing', async (t) => {
   page()
   const s = receive(t, { have: { 1: 'tag1', 3: 'tag3' } })
-  await upload(file, () => {})
+  const progress = []
+  await upload(file, (step) => progress.push(step))
   assert.deepEqual([...s.got.keys()], [2])
+  // It begins where it was, not at nothing.
+  assert.ok(progress.find((x) => x.phase === 'sending').percent >= 49)
   assert.equal(s.steps.at(-1), 'finish')
 })
 test('an upload that breaks says how to go on, and is never finished', async (t) => {
@@ -219,8 +226,42 @@ test('an upload that breaks says how to go on, and is never finished', async (t)
   // Without a tag, nobody could tell later which part this was.
   for (const how of [{ breaks: 2 }, { tag: () => null }]) {
     const s = receive(t, how)
-    await assert.rejects(upload(file, () => {}), /Select the same file to resume/)
+    await assert.rejects(
+      upload(file, () => {}, undefined, [0, 0]),
+      /Select the same file to resume/,
+    )
     assert.ok(!s.steps.includes('finish'))
+    assert.equal(s.steps.filter((x) => x === 'sign').length, how.breaks ? 4 : 3)
+  }
+})
+test('a connection that breaks for a moment doesn’t end an upload', async (t) => {
+  page()
+  const s = receive(t, { breaks: 2, times: 2 })
+  const progress = []
+  await upload(file, (step) => progress.push(step), undefined, [0, 0])
+  assert.deepEqual(Buffer.concat([1, 2, 3].map((part) => s.got.get(part))), Buffer.from(bytes))
+  assert.equal(progress.filter((x) => x.waiting).length, 2)
+  // Trying again doesn't move it back.
+  const numbers = progress.map((x) => x.percent)
+  assert.deepEqual(numbers, numbers.toSorted((a, b) => a - b))
+})
+test('a refusal is told at once, since asking again changes nothing', async (t) => {
+  page()
+  const s = receive(t, { refuse: 'No' })
+  await assert.rejects(upload(file, () => {}), { message: 'No' })
+  assert.deepEqual(s.steps, ['uploads', 'sign'])
+})
+test('a canceled upload stops, also while it waits to try again', async (t) => {
+  page()
+  for (const when of [(x) => x.phase === 'reading', (x) => x.waiting]) {
+    const s = receive(t, { breaks: 2 })
+    const stop = new AbortController()
+    await assert.rejects(
+      upload(file, (step) => when(step) && stop.abort(), stop.signal, [60000]),
+      { name: 'AbortError' },
+    )
+    assert.ok(!s.steps.includes('finish'))
+    assert.ok(!s.got.has(2))
   }
 })
 test('a file is recognized by what is in it, not by its name', async (t) => {

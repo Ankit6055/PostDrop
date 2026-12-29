@@ -138,7 +138,7 @@ test('each refusal of an upload says what to do, and only a lost grant flags the
     [api(400, 'invalidTitle'), 'failed', /refused the title/],
     [api(400, 'invalidDescription'), 'failed', /refused the description/],
     [api(400, 'invalidTags'), 'failed', /refused the tags/],
-    [api(400, 'badRequest'), 'failed', /rejected this export/],
+    [api(400, 'badRequest'), 'failed', /didn’t accept this post/],
     [api(403, 'insufficientPermissions'), 'attention', /Reconnect/],
     [api(401, 'authError'), 'attention', /Reconnect/],
   ]) {
