@@ -128,7 +128,7 @@ function Words({
     <div className={field}>
       <label htmlFor={id}>{label}</label>
       <div className={
-          'word-list flex min-h-9 flex-wrap gap-1.25 rounded-control border border-line bg-control p-1 focus-within:border-accent focus-within:shadow-[0_0_0_1px_var(--accent)] ' +
+          'word-list flex min-h-9 flex-wrap gap-1.25 rounded-control border border-line bg-control p-1 focus-within:border-focus ' +
           (disabled ? 'opacity-60' : '')
         }>
         {values.map((word) => (

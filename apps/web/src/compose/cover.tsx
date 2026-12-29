@@ -288,7 +288,7 @@ function FramePicker({
 }
 
 export const slider =
-  'h-5 min-h-0 min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 accent-ink focus:shadow-none focus-visible:outline-2 focus-visible:outline-accent max-md:min-h-0'
+  'h-5 min-h-0 min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 accent-ink focus-visible:outline-2 focus-visible:outline-accent max-md:min-h-0'
 
 // Looks like a switch, at the end of the line.
 export const toggleLook =
