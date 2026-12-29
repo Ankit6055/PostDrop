@@ -10,6 +10,7 @@ import { accountRoutes } from './accounts/accounts'
 import { insightRoutes } from './insights/insights'
 import { collect } from './insights/reach'
 import { videoRoutes } from './videos/videos'
+import { draftRoutes } from './publishing/drafts'
 import { jobRoutes } from './publishing/jobs'
 import { recover } from './publishing/dispatch'
 import { retain } from './accounts/retention'
@@ -99,6 +100,7 @@ app.delete('/api/users/:id', async (c) => {
 mediaRoutes(app)
 imageRoutes(app)
 accountRoutes(app)
+draftRoutes(app)
 jobRoutes(app)
 insightRoutes(app)
 videoRoutes(app)

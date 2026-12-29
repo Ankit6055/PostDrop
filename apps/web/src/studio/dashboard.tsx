@@ -5,7 +5,7 @@ import {
   ChevronDown,
   History as HistoryIcon,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { api } from '../shared/api'
 import { AccountChoice } from '../shared/choice'
 import { Empty, Head, page, when } from '../shared/page'
@@ -13,6 +13,7 @@ import { Bone, Loading, postRow } from '../shared/skeleton'
 import { accountOf, isActive, status, type Job } from '../publishing/delivery'
 import { expired, type Account } from '../accounts/accounts'
 import { platformName, type Post } from '../compose/draft'
+import { DeleteDraft } from '../compose/drafts'
 
 function History({ job }: { job: Job }) {
   const [items, set] = useState<
@@ -117,6 +118,7 @@ export function Posts({
   posts,
   accounts,
   open,
+  removal,
   busy,
 }: {
   past?: boolean
@@ -130,6 +132,8 @@ export function Posts({
   posts: Post[]
   accounts?: Account[]
   open: (post: string) => void
+  // What deleting a draft does and affects.
+  removal: (post: Post) => Omit<ComponentProps<typeof DeleteDraft>, 'post'>
   busy: boolean
 }) {
   const [filter, choose] = useState('')
@@ -213,17 +217,23 @@ export function Posts({
               {j.gone ? (
                 <small className="justify-self-end">Draft deleted</small>
               ) : (
-                <button
-                  className="secondary justify-self-end"
-                  disabled={busy}
-                  onClick={() => open(j.post)}
-                >
-                  {j.status === 'scheduled'
-                    ? 'Edit schedule'
-                    : j.status === 'failed'
-                      ? 'Review and retry'
-                      : 'Open draft'}
-                </button>
+                <div className="flex items-center gap-1 justify-self-end">
+                  <button
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => open(j.post)}
+                  >
+                    {j.status === 'scheduled'
+                      ? 'Edit schedule'
+                      : j.status === 'failed'
+                        ? 'Review and retry'
+                        : 'Open draft'}
+                  </button>
+                  {/* It's no longer listed under Drafts. */}
+                  {j.status === 'published' && post?.done && (
+                    <DeleteDraft post={post} {...removal(post)} />
+                  )}
+                </div>
               )}
               <History job={j} />
             </article>

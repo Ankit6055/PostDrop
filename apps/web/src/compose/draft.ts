@@ -44,7 +44,18 @@ export type Draft = Text & {
   channels: Channel[]
 }
 export type Snapshot = Draft & { original: string; alternate: string | null }
-export type Post = { id: string; name: string; draft: Draft; updated: number }
+export type Post = {
+  id: string
+  name: string
+  draft: Draft
+  updated: number
+  // The platforms where every account it goes to has it.
+  published: Platform[]
+  // Whether only some accounts of a platform have it.
+  partly: boolean
+  // Published everywhere it goes, and not changed since. No longer a draft.
+  done: boolean
+}
 
 export const empty: Draft = {
   instagram: true,

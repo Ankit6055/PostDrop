@@ -7,7 +7,7 @@ import type { Hono } from 'hono'
 import type { AppEnv } from '../index'
 import { check, input, report } from '../shared'
 import { indexFirst, judge, maxReel, measured, picture, type Facts } from './video'
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { createDb } from '../db'
 import { assets, posts } from '../db/schema'
 
@@ -349,7 +349,7 @@ export async function hold(
     .first<number>('used')
   check(
     used! + a.size <= max.owner,
-    `This ${isImage(a) ? 'image' : 'video'} doesn’t fit in your ${size(max.owner)} of storage. Delete drafts you no longer need, then try again. Files not saved in a draft are removed after a day.`,
+    `This ${isImage(a) ? 'image' : 'video'} doesn’t fit in your ${size(max.owner)} of storage. Delete drafts you no longer need, or published ones from History, then try again. Files not saved in a draft are removed after a day.`,
     409,
   )
   check(false, 'Demo storage is full. Try again later.', 503)
@@ -526,20 +526,6 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       return c.body(obj.body, 206)
     }
     return c.body(obj.body)
-  })
-  app.get('/api/posts', async (c) => {
-    const rows = await createDb(c.env.DB)
-      .select({
-        id: posts.id,
-        updated: posts.updated,
-        draft: posts.draft,
-        name: assets.name,
-      })
-      .from(posts)
-      .innerJoin(assets, eq(posts.original, assets.id))
-      .where(and(eq(posts.owner, c.var.user.id), isNull(posts.deleted)))
-      .orderBy(desc(posts.updated))
-    return c.json(rows.map((r) => ({ ...r, draft: JSON.parse(r.draft) })))
   })
   app.get('/api/posts/:id', async (c) => {
     const owner = c.var.user.id

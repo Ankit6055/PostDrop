@@ -1181,6 +1181,12 @@ try {
   assert.equal(new Set(starts).size, 1, 'Status tags must line up')
   await p.setViewportSize(size)
   await p.getByRole('link', { name: 'History, 1 to review' }).waitFor()
+  // One platform is still to go, so it stays a draft.
+  await visit('Drafts')
+  await p.getByText('Published on YouTube', { exact: true }).waitFor()
+  assert.equal(await overflow(), 0)
+  await visit('History')
+  assert.equal(await p.getByRole('button', { name: /^Delete / }).count(), 0)
   await click('Review and retry')
   await heading('Edit draft')
   await click('Retry @sample.creator')
@@ -1193,9 +1199,13 @@ try {
   await p.getByText('Published to 1 account.').waitFor({ timeout: 20000 })
   await visit('History')
   await p.locator('.record .published').nth(1).waitFor({ timeout: 12000 })
-  // The draft says so too, so nobody posts it twice by mistake.
+  // Now that it's out everywhere, it can only be deleted from here.
+  await p.getByRole('button', { name: 'Delete My test draft' }).first().click()
+  await dialog.getByText(/Anything already published stays/).waitFor()
+  await click('Keep draft')
+  assert.equal(await overflow(), 0)
   await visit('Drafts')
-  await p.locator('.draft .status.published').waitFor()
+  await p.getByText('No drafts yet').waitFor()
 
   // A second channel with its own text, on the same draft.
   const second = 'Sample channel 2'
