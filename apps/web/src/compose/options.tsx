@@ -222,7 +222,7 @@ function More({
 }) {
   return (
     <details className="group rounded-control border border-line">
-      <summary className="flex min-h-9.5 flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-control px-3 py-1.75 font-[520] before:mr-0.75 before:ml-px before:size-1.5 before:flex-none before:-rotate-45 before:border-r-[1.5px] before:border-b-[1.5px] before:border-muted group-open:before:rotate-45 hover:bg-soft">
+      <summary className="flex min-h-9.5 flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-control px-3 py-1.75 font-[520] select-none before:mr-0.75 before:ml-px before:size-1.5 before:flex-none before:-rotate-45 before:border-r-[1.5px] before:border-b-[1.5px] before:border-muted group-open:before:rotate-45 hover:bg-soft">
         More options
         {chosen.length > 0 && (
           // Fifty tags would push the field with the same tags away.
