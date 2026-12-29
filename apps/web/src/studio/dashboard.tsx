@@ -6,61 +6,28 @@ import {
   History as HistoryIcon,
 } from 'lucide-react'
 import { useState, type ComponentProps, type ReactNode } from 'react'
-import { api } from '../shared/api'
 import { AccountChoice } from '../shared/choice'
-import { Empty, Head, page, when } from '../shared/page'
-import { Bone, Loading, postRow } from '../shared/skeleton'
+import { Empty, Head, page, Segments, when } from '../shared/page'
+import { postRow } from '../shared/skeleton'
 import { accountOf, isActive, status, type Job } from '../publishing/delivery'
 import { expired, type Account } from '../accounts/accounts'
 import { platformName, type Post } from '../compose/draft'
-import { DeleteDraft } from '../compose/drafts'
+import type { DeleteDraft } from '../compose/drafts'
+import { stopped } from './attention'
+import { Attempts, Days } from './history'
 
-function History({ job }: { job: Job }) {
-  const [items, set] = useState<
-    { at: number; status: string; reason: string; version: number }[]
-  >()
-  const [error, say] = useState('')
+function Tries({ job }: { job: Job }) {
   // A closed one has nothing on its way.
   const [opened, open] = useState(false)
   return (
     <details
       className="group col-[2/-1] text-caption text-muted"
-      onToggle={(e) => {
-        open(e.currentTarget.open)
-        if (!e.currentTarget.open) return
-        say('')
-        api('/jobs/' + job.id + '/attempts')
-          .then(set)
-          .catch((e) => say(e.message))
-      }}
+      onToggle={(e) => open(e.currentTarget.open)}
     >
       <summary className="inline-flex list-none items-center gap-1 rounded-sm hover:text-ink">
         Attempts <ChevronDown className="size-3.5 group-open:rotate-180" />
       </summary>
-      {error ? (
-        <p className="mt-1.5" role="alert">
-          {error}
-        </p>
-      ) : (
-        opened &&
-        !items && (
-          <Loading what="attempts" className="grid gap-3 py-2">
-            <Bone className="w-64" />
-            <Bone className="w-48" after={1} />
-          </Loading>
-        )
-      )}
-      {items?.length === 0 && <small>No recorded attempts.</small>}
-      {items?.map((a, i) => (
-        <p key={i} className="mt-1.5 flex flex-wrap gap-x-3">
-          <span>{when(a.at)}</span>
-          <span>Version {a.version}</span>
-          <span>
-            {status(a)}
-            {a.reason && '. ' + a.reason}
-          </span>
-        </p>
-      ))}
+      {opened && <Attempts job={job} />}
     </details>
   )
 }
@@ -109,6 +76,13 @@ export function Stuck({ job, accounts }: { job: Job; accounts?: Account[] }) {
   )
 }
 
+// What became of a post. One that failed and lost its draft is only under All.
+const outcomes: Record<string, { name: string; has: (j: Job) => boolean }> = {
+  review: { name: 'To review', has: stopped },
+  published: { name: 'Published', has: (j) => j.status === 'published' },
+  canceled: { name: 'Canceled', has: (j) => j.status === 'canceled' },
+}
+
 export function Posts({
   past = false,
   pending,
@@ -137,15 +111,33 @@ export function Posts({
   busy: boolean
 }) {
   const [filter, choose] = useState('')
+  const [outcome, narrow] = useState('')
   const mine = (j: Job) => isActive(j) !== past
   const all = jobs.filter(mine)
   // Its last post may have moved to the other list meanwhile.
   const current = all.some((j) => channelKey(j) === filter) ? filter : ''
-  const rows = all.filter((j) => !current || channelKey(j) === current)
+  const ofAccount = all.filter((j) => !current || channelKey(j) === current)
+  const kinds = Object.keys(outcomes).filter(
+    (key) => past && ofAccount.some(outcomes[key].has),
+  )
+  // A retry can empty the one that was chosen.
+  const kind = kinds.length > 1 && kinds.includes(outcome) ? outcome : ''
+  const rows = ofAccount.filter((j) => !kind || outcomes[kind].has(j))
   if (!past) rows.sort((a, b) => a.due - b.due)
   return (
     <section className={page}>
       <Head title={past ? 'History' : 'Scheduled'}>
+        {kinds.length > 1 && (
+          <Segments
+            label="Filter by outcome"
+            choices={{
+              '': 'All',
+              ...Object.fromEntries(kinds.map((k) => [k, outcomes[k].name])),
+            }}
+            value={kind}
+            choose={narrow}
+          />
+        )}
         <ChannelFilter
           jobs={all}
           some={!!hidden}
@@ -184,6 +176,16 @@ export function Posts({
           Posts you schedule or publish show their progress here.
         </Empty>
       )
+    if (past)
+      return (
+        <Days
+          jobs={rows}
+          posts={posts}
+          busy={busy}
+          open={open}
+          removal={removal}
+        />
+      )
     return (
       <div className="card list">
         {rows.map((j) => {
@@ -199,8 +201,7 @@ export function Posts({
                   <span>{platformName[j.provider]}</span>
                   <span dir="auto">{j.label || 'Disconnected account'}</span>
                   <span>
-                    {past ? 'Updated' : 'Starts'}{' '}
-                    {when(past ? j.updated : j.due)}
+                    Starts {when(j.due)}
                   </span>
                 </small>
               </div>
@@ -217,25 +218,15 @@ export function Posts({
               {j.gone ? (
                 <small className="justify-self-end">Draft deleted</small>
               ) : (
-                <div className="flex items-center gap-1 justify-self-end">
-                  <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => open(j.post)}
-                  >
-                    {j.status === 'scheduled'
-                      ? 'Edit schedule'
-                      : j.status === 'failed'
-                        ? 'Review and retry'
-                        : 'Open draft'}
-                  </button>
-                  {/* It's no longer listed under Drafts. */}
-                  {j.status === 'published' && post?.done && (
-                    <DeleteDraft post={post} {...removal(post)} />
-                  )}
-                </div>
+                <button
+                  className="secondary justify-self-end"
+                  disabled={busy}
+                  onClick={() => open(j.post)}
+                >
+                  {j.status === 'scheduled' ? 'Edit schedule' : 'Open draft'}
+                </button>
               )}
-              <History job={j} />
+              <Tries job={j} />
             </article>
           )
         })}

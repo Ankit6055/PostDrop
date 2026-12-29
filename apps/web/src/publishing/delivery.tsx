@@ -38,6 +38,8 @@ export type Job = {
   link: string
   remote: string
   updated: number
+  // The still image it was confirmed with, if the creator chose one.
+  cover?: string | null
   gone: number
   // Whether the draft was edited after this post was scheduled.
   outdated: boolean

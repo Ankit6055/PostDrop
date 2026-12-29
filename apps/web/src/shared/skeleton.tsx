@@ -117,6 +117,47 @@ export const PostsLoading = () => (
   </Loading>
 )
 
+// The history, for the real one too. Sizes are in rem, so that larger text gets
+// the narrow layout sooner.
+export const dayRow =
+  'grid gap-x-6 gap-y-2.5 @min-[58rem]:grid-cols-[8.5rem_minmax(0,1fr)]'
+export const entryRow =
+  'grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-3 p-3.5 @min-[42rem]:grid-cols-[auto_minmax(0,1fr)_auto] @min-[42rem]:grid-rows-[auto_1fr] @min-[42rem]:gap-x-4.5 @min-[42rem]:p-4'
+export const thumb =
+  'aspect-9/16 w-14 self-start rounded-lg @min-[42rem]:row-span-2 @min-[42rem]:w-18 '
+export const stopRow =
+  'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 @min-[48rem]:grid-cols-[auto_minmax(0,1fr)_13.5rem_11.5rem]'
+
+export const HistoryLoading = () => (
+  <Loading what="posts" className="@container">
+    <div className={dayRow}>
+      <Line className="self-start @min-[58rem]:mt-4">
+        <Bone className="h-2.5 w-20" />
+      </Line>
+      <div className="card list">
+        {names.map((name, i) => (
+          <div key={i} className={entryRow}>
+            <Bone className={thumb + 'h-auto'} after={i} />
+            <div className="grid min-w-0 grid-cols-1 content-start gap-3 @min-[42rem]:col-span-2">
+              <Line className="text-md">
+                <Bone className={'h-2.5 ' + name} after={i} />
+              </Line>
+              <div className={stopRow}>
+                <Bone className="size-5 rounded-md" after={i} />
+                <Bone className="w-32" after={i} />
+                <Bone
+                  className="h-5.5 w-18 rounded-md @max-[48rem]:col-start-2"
+                  after={i}
+                />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </Loading>
+)
+
 export const AccountsLoading = () => (
   <Loading what="accounts" className="grid gap-4">
     {[0, 1].map((i) => (

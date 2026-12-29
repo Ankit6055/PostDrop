@@ -81,6 +81,7 @@ import {
 import {
   AccountsLoading,
   DraftsLoading,
+  HistoryLoading,
   PostsLoading,
 } from '../shared/skeleton'
 import { ProgressBar } from '../shared/progress-bar'
@@ -1100,7 +1101,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           <Posts
             key="history"
             past
-            pending={until(listing, <PostsLoading />)}
+            pending={until(listing, <HistoryLoading />)}
             jobs={visible}
             hidden={hidden}
             problem={older.problem}
