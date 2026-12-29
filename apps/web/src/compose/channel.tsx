@@ -2,8 +2,8 @@ import { useRef, type ReactNode } from 'react'
 import { Choice } from '../shared/choice'
 import { PlatformIcon } from '../shared/brand'
 import {
-  CoverField,
   coverOf,
+  CoverRow,
   coverText,
   toggleLook,
   type Footage,
@@ -16,21 +16,11 @@ import {
   channelsFor,
   platformName,
   sharedText,
-  shownText,
   type Channel,
-  type Cover,
   type Draft,
   type Text,
 } from './draft'
 
-type Stills = {
-  // The other platform's image, to use here too.
-  other?: Cover | null
-  footage?: Footage
-  run: (fn: () => Promise<void>) => void
-  // Whether the video, which images are taken from, is being replaced.
-  busy: boolean
-}
 // Grows with its text from 4 lines to 12, then scrolls. Browsers that can't size
 // a field to its text keep the resize handle. Not for every textarea, because
 // ui-sdk hides one in each dropdown.
@@ -40,25 +30,28 @@ function Fields({
   p,
   value,
   edit,
-  stills,
+  footage,
+  busy,
+  own = false,
 }: {
   p: Platform
   value: Partial<Text>
   edit: (next: Partial<Text>) => void
-  // Only for text of its own. The shared images are in a card of their own.
-  stills?: Stills
+  footage?: Footage
+  busy: boolean
+  // Whether it's the text of one account. Its image is among it, while the
+  // shared one is only on the phone.
+  own?: boolean
 }) {
-  const { busy, ...images } = stills ?? {}
-  const still = stills && (
-    <fieldset className="min-w-0" disabled={busy}>
-      <CoverField
-        p={p}
-        value={coverOf(p, value)}
-        change={(next) => edit(coverText(p, next))}
-        run={stills.run}
-        {...images}
-      />
-    </fieldset>
+  const cover = coverOf(p, value)
+  const still = own && (footage || cover) && (
+    <CoverRow
+      p={p}
+      value={cover}
+      footage={footage}
+      busy={busy}
+      change={(next) => edit(coverText(p, next))}
+    />
   )
   if (p === 'instagram')
     return (
@@ -157,7 +150,6 @@ export function ChannelCard({
   advice,
   footage,
   busy,
-  run,
   children,
 }: {
   p: Platform
@@ -169,20 +161,12 @@ export function ChannelCard({
   // Something the platform may object to.
   advice?: string
   footage?: Footage
+  // Whether the video, which images are taken from, is being replaced.
   busy: boolean
-  // Runs a step that locks the composer and shows its problems.
-  run: Stills['run']
   children?: ReactNode
 }) {
   // Brings text back when a channel is unticked or shared by mistake.
   const remembered = useRef<Record<string, Channel['custom']>>({})
-  const other = p === 'instagram' ? 'youtube' : 'instagram'
-  const stills = {
-    other: d[other] ? coverOf(other, shownText(d, other, accounts)) : null,
-    footage,
-    busy,
-    run,
-  }
   const mine = accounts.filter((a) => a.provider === p)
   const picked = channelsFor(d, p, accounts)
   const lost = picked.filter((c) => !mine.some((a) => a.id === c.id))
@@ -319,8 +303,10 @@ export function ChannelCard({
                         aria-label={'Text for ' + a.label}
                       >
                         <Fields
+                          own
                           p={p}
-                          stills={stills}
+                          footage={footage}
+                          busy={busy}
                           value={c.custom}
                           edit={(next) =>
                             customize(a.id, { ...c.custom, ...next })
@@ -360,6 +346,7 @@ export function ChannelCard({
           {!allCustom && (
             <Fields
               p={p}
+              busy={busy}
               value={d}
               edit={(next) => edit(next, live.find((c) => !c.custom)?.id)}
             />
