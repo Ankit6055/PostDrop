@@ -60,6 +60,7 @@
   --headline: #171717;
   --muted: #636363;
   --line: #0000001a;
+  --focus: #8c8c8c;
   --accent: #b93815;
   --action: #cf4218;
   --press: #b93815;
@@ -80,6 +81,7 @@
   --headline: #f7f8f8;
   --muted: #949aa3;
   --line: #ffffff17;
+  --focus: #70757d;
   --accent: #ff9470;
   --action: #cf4218;
   --press: #b93815;
@@ -168,6 +170,7 @@
   --color-headline: var(--headline);
   --color-muted: var(--muted);
   --color-line: var(--line);
+  --color-focus: var(--focus);
   --color-accent: var(--accent);
   --color-action: var(--action);
   --color-press: var(--press);
@@ -434,9 +437,8 @@
   }
   .studio
     :where(input:not([type='checkbox'], [type='file']), textarea):focus {
-    border-color: var(--accent);
+    border-color: var(--focus);
     outline: none;
-    box-shadow: 0 0 0 1px var(--accent);
   }
   .studio .platform {
     @apply size-5;
