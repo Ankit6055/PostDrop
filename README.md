@@ -1,6 +1,6 @@
 # PostDrop
 
-**The site runs in live mode with YouTube only. Publishing stays off until `ALLOW_PUBLISH` is `"true"`, and
+**The site runs in live mode with YouTube only, and publishing is on (`ALLOW_PUBLISH` in `wrangler.jsonc`).
 Instagram shows as coming soon until its keys are set.** The verification log below tracks each phase, and
 where it says "hosted demo", it describes the site before 2026-12-29.
 
