@@ -1,12 +1,12 @@
 // The page's side of the API: errors a person can read, uploads that go on
-// where they stopped, and unsaved work that outlives a reload. The browser is
+// where they stopped, and unsaved work that outlives a sign-in. The browser is
 // made up, so that everything in it can fail.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { setImmediate as settled } from 'node:timers/promises'
 import { api, endSession, patiently, upload } from '../src/shared/api.ts'
-import { forget, recall, remember } from '../src/shared/keep.ts'
+import { forget, recall, release, remember } from '../src/shared/keep.ts'
 
 const define = (name, value) =>
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
@@ -38,6 +38,19 @@ const answers = (t, fn) => {
   return calls
 }
 
+// First, since a page that is left stays left.
+test('a refresh starts over, while leaving by itself keeps the work once', () => {
+  page()
+  const work = { user: 'u', id: '1' }
+  remember(work)
+  assert.equal(recall('u'), null)
+  release()
+  assert.deepEqual(recall('u'), work)
+  assert.equal(recall('u'), null)
+  // What changes on the way out is kept too.
+  remember({ ...work, slot: 5 })
+  assert.deepEqual(recall('u'), { ...work, slot: 5 })
+})
 test('a request sends JSON or a file, and resolves to the answer', async (t) => {
   page()
   const calls = answers(t, () => Response.json({ ok: true }))
@@ -125,6 +138,7 @@ test('signing out forgets the work here and in other tabs, once it worked', asyn
   assert.equal(await endSession(async () => 'Can’t reach PostDrop.'), 'Can’t reach PostDrop.')
   assert.deepEqual(recall('u'), work)
   assert.deepEqual(went, [])
+  remember(work)
   answers(t, () => Response.json({}, { status: 401 }))
   await endSession(async () => {
     // A request that is refused meanwhile doesn't lead anywhere else.
@@ -147,6 +161,7 @@ test('unsaved work comes back to its owner only, and never breaks the page', asy
   remember(work)
   assert.deepEqual(recall('u'), work)
   // Someone else signed in, in the same tab. It isn't there for later either.
+  remember(work)
   assert.equal(recall('v'), null)
   assert.equal(recall('u'), null)
   for (const broken of ['{', 'null', '5', '[]', '""']) {

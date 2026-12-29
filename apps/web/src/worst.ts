@@ -657,7 +657,6 @@ export function start() {
     // Keeps the current screen.
     link.onclick = (e) => {
       e.preventDefault()
-      sessionStorage.removeItem('postdrop-work')
       location.assign('?data=' + key + location.hash)
     }
     bar.append(link)

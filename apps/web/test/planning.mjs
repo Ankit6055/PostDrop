@@ -311,9 +311,11 @@ try {
   await visit('Drafts')
   await p.locator('.row').first().click()
   await planned.waitFor()
-  // Neither does the time get lost with the page.
-  p.once('dialog', (d) => d.accept())
-  await p.reload()
+  // Neither does the time get lost when the page loads again by itself, as it
+  // does after signing in in another tab.
+  await p.evaluate(() =>
+    dispatchEvent(new StorageEvent('storage', { key: 'postdrop-session', newValue: '1' })),
+  )
   await said('Your unsaved changes are back.')
   await planned.waitFor()
   assert.equal(await p.getByRole('textbox', { name: 'Caption' }).inputValue(), 'Up earlier #hike')
