@@ -14,27 +14,39 @@ import type { Reel, Short, Text } from './draft'
 import { Choice } from '../shared/choice'
 import { field } from '../shared/page'
 
-// What was chosen beyond the usual, in the words of the review before posting.
-// The longest is last, since the summary above the options is cut short.
-export function chosenOptions(p: Platform, t: Partial<Text>) {
+type Chosen = { label: string; value: string; line: string }
+// What was chosen beyond the usual. The review before posting lists each as a
+// label and its value, and the summary above the options joins the lines. The
+// longest is last, since that summary is cut short.
+export function chosenOptions(p: Platform, t: Partial<Text>): Chosen[] {
+  const row = (label: string, value: string, line: string) => ({
+    label,
+    value,
+    line,
+  })
   if (p === 'youtube') {
     const { tags, ai, paid, partner } = { ...shortDefaults, ...t.short }
+    const words = tags.join(', ')
     return [
-      ai && 'Labeled as altered or synthetic',
-      paid && 'Labeled as a paid promotion',
-      paid && partner && 'Brand partner: ' + partner,
-      tags.length > 0 && 'Tags: ' + tags.join(', '),
+      ai &&
+        row('AI label', 'Altered or synthetic', 'Labeled as altered or synthetic'),
+      paid && row('Promotion', 'Labeled as paid', 'Labeled as a paid promotion'),
+      paid && !!partner && row('Brand partner', partner, 'Brand partner: ' + partner),
+      tags.length > 0 && row('Tags', words, 'Tags: ' + words),
     ].filter((x) => x !== false)
   }
   const { trial, feed, collaborators, ai } = t.reel ?? reelDefaults
+  const people = collaborators.map((x) => '@' + x).join(', ')
+  const manual = 'Trial Reel, until you share it with everyone'
+  const auto = 'Trial Reel, shared with everyone if it does well'
   return [
-    trial === 'manual' && 'Trial Reel, until you share it with everyone',
-    trial === 'auto' && 'Trial Reel, shared with everyone if it does well',
-    !trial && !feed && 'Only in the Reels tab',
-    ai && 'Labeled as made with AI',
+    trial === 'manual' && row('Audience', manual, manual),
+    trial === 'auto' && row('Audience', auto, auto),
+    !trial && !feed && row('Shown in', 'Reels tab only', 'Only in the Reels tab'),
+    ai && row('AI label', 'Made with AI', 'Labeled as made with AI'),
     !trial &&
       collaborators.length > 0 &&
-      'With ' + collaborators.map((x) => '@' + x).join(', '),
+      row('Collaborators', people, 'With ' + people),
   ].filter((x) => x !== false)
 }
 
@@ -222,7 +234,7 @@ export function ReelOptions({ value, edit }: Props) {
   const set = (next: Partial<Reel>) => edit({ reel: { ...reel, ...next } })
   const trial = !!reel.trial
   return (
-    <More chosen={chosenOptions('instagram', value)}>
+    <More chosen={chosenOptions('instagram', value).map((x) => x.line)}>
       <Choice
         titled
         label="Who sees it first"
@@ -318,7 +330,7 @@ export function ShortOptions({ value, edit }: Props) {
   const short = { ...shortDefaults, ...value.short }
   const set = (next: Partial<Short>) => edit({ short: { ...short, ...next } })
   return (
-    <More chosen={chosenOptions('youtube', value)}>
+    <More chosen={chosenOptions('youtube', value).map((x) => x.line)}>
       <Tags values={short.tags} change={(tags) => set({ tags })} />
       <label className={tick}>
         <input

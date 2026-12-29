@@ -21,7 +21,7 @@ import {
 } from './draft'
 
 // What each platform calls the still image it shows for a video.
-const coverName = { instagram: 'Cover', youtube: 'Thumbnail' } as const
+export const coverName = { instagram: 'Cover', youtube: 'Thumbnail' } as const
 export const coverOf = (p: Platform, t: Partial<Text>) =>
   p === 'instagram' ? t.cover : t.thumbnail
 export const coverText = (p: Platform, cover: Cover | null) =>
@@ -37,7 +37,7 @@ function stamp(time: number) {
   const seconds = ((tenths % 600) / 10).toFixed(1).padStart(4, '0')
   return Math.floor(tenths / 600) + ':' + seconds
 }
-const origin = (c: Cover) =>
+export const origin = (c: Cover) =>
   c.frame ? 'Frame at ' + stamp(c.frame.at) : 'Your image'
 
 // Instagram only takes JPEG, so every cover becomes one. This also drops the
@@ -603,24 +603,5 @@ export function CoverCard({
         </div>
       </section>
     </fieldset>
-  )
-}
-
-// The image a post goes out with, in the last check before it's sent.
-export function CoverNote({ p, text }: { p: Platform; text: Partial<Text> }) {
-  const cover = coverOf(p, text)
-  if (!cover) return null
-  return (
-    <small className="mt-1.5 flex items-center gap-2">
-      <img
-        className="h-12 w-6.75 rounded-sm object-cover"
-        key={cover.id}
-        src={'/api/media/' + cover.id}
-        alt=""
-        // Its name says enough without the browser's sign for a missing image.
-        onError={(e) => (e.currentTarget.hidden = true)}
-      />
-      {coverName[p]} · {origin(cover)}
-    </small>
   )
 }

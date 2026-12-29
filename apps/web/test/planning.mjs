@@ -108,10 +108,10 @@ try {
     buffer: video,
   })
   await p.locator('.publishing').waitFor({ timeout: 15000 })
-  await p.getByLabel('Caption').fill('#a '.repeat(31))
+  await p.getByRole('textbox', { name: 'Caption' }).fill('#a '.repeat(31))
   await p.getByText('31 of 30 hashtags').waitFor()
   await p.getByText('Use up to 30 hashtags and 20 mentions').waitFor()
-  await p.getByLabel('Caption').fill('Up early #hike')
+  await p.getByRole('textbox', { name: 'Caption' }).fill('Up early #hike')
   await p.getByText('1 of 30 hashtags').waitFor()
   await p.getByLabel('Title').fill('My trail')
   await pick(dropdown(p, 'Visibility'), 'Public')
@@ -207,9 +207,9 @@ try {
   )
   assert.ok(preview.left >= buttons.right, 'The preview covers Publishing')
   await click('Simulate now')
-  await dialog.getByText('With @second.creator').waitFor()
-  await dialog.getByText('Labeled as made with AI').waitFor()
-  await dialog.getByText('Tags: long trail, hiking').waitFor()
+  await dialog.getByText('@second.creator', { exact: true }).waitFor()
+  await dialog.getByText('Made with AI', { exact: true }).waitFor()
+  await dialog.getByText('long trail, hiking', { exact: true }).waitFor()
   // It goes when the browser goes back, instead of blocking the page unseen.
   await p.goBack()
   await p.waitForFunction(() => !document.querySelector('dialog[open]'))
@@ -292,7 +292,7 @@ try {
   await p.getByRole('heading', { name: 'Create', exact: true }).waitFor()
   assert.equal(await planned.count(), 0)
   await plan('My trail')
-  await p.getByLabel('Caption').fill('Up earlier #hike')
+  await p.getByRole('textbox', { name: 'Caption' }).fill('Up earlier #hike')
   // On a phone, a long title is cut short instead of filling the dialog.
   await p.getByLabel('Title').fill('Nine days in the mountains '.repeat(3))
   await visit('Calendar')
@@ -307,7 +307,7 @@ try {
   await visit('Create')
   await p.getByLabel('Title').fill('My trail')
   await plan('Continue My trail')
-  assert.equal(await p.getByLabel('Caption').inputValue(), 'Up earlier #hike')
+  assert.equal(await p.getByRole('textbox', { name: 'Caption' }).inputValue(), 'Up earlier #hike')
   await visit('Drafts')
   await p.locator('.row').first().click()
   await planned.waitFor()
@@ -316,7 +316,7 @@ try {
   await p.reload()
   await said('Your unsaved changes are back.')
   await planned.waitFor()
-  assert.equal(await p.getByLabel('Caption').inputValue(), 'Up earlier #hike')
+  assert.equal(await p.getByRole('textbox', { name: 'Caption' }).inputValue(), 'Up earlier #hike')
   await click('Schedule')
   assert.equal(await start.inputValue(), field(16))
   await dialog.getByRole('group', { name: 'Suggested times' }).waitFor()
@@ -324,7 +324,7 @@ try {
   await said('Scheduled for 2 accounts.')
   assert.equal(await p.locator('.planned').count(), 0)
   // Another time stays planned until both accounts have moved to it.
-  await p.getByLabel('Caption').fill('Up late #hike')
+  await p.getByRole('textbox', { name: 'Caption' }).fill('Up late #hike')
   await plan('Continue My trail', 11)
   const moveTo = async (hour, planned) => {
     for (const account of ['@sample.creator', 'Sample channel']) {
@@ -407,7 +407,7 @@ try {
   // Planning a post that is scheduled already leads to its Change time.
   await visit('Drafts')
   await p.locator('.row').first().click()
-  await p.getByLabel('Caption').fill('Up earliest #hike')
+  await p.getByRole('textbox', { name: 'Caption' }).fill('Up earliest #hike')
   await visit('Calendar')
   await click('Week')
   await reveal(add, 'Next week')
@@ -436,7 +436,7 @@ try {
   await said('Scheduled for 1 account.')
   await p.locator('.planned').waitFor({ state: 'detached' })
   // Scheduling one account at the new time leaves it for the other one.
-  await p.getByLabel('Caption').fill('Up first #hike')
+  await p.getByRole('textbox', { name: 'Caption' }).fill('Up first #hike')
   await plan('Continue My trail', 11)
   await include('Sample channel')
   await click('Confirm')
@@ -447,7 +447,7 @@ try {
   await click('Confirm')
   await p.locator('.planned').waitFor({ state: 'detached' })
   // Another time than the planned one means it isn't wanted any more.
-  await p.getByLabel('Caption').fill('Up last #hike')
+  await p.getByRole('textbox', { name: 'Caption' }).fill('Up last #hike')
   await plan('Continue My trail', 12)
   await click('Change time for @sample.creator')
   await start.fill(field(13))
@@ -633,7 +633,7 @@ try {
     mimeType: 'video/mp4',
     buffer: video,
   })
-  await p.getByLabel('Caption').fill('Not saved yet')
+  await p.getByRole('textbox', { name: 'Caption' }).fill('Not saved yet')
   await visit('Calendar')
   await openDay()
   await edit('Keep editing')

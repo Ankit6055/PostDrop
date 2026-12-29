@@ -29,6 +29,11 @@ type Stills = {
   footage?: Footage
   run: (fn: () => Promise<void>) => void
 }
+// Grows with its text from 4 lines to 12, then scrolls. Browsers that can't size
+// a field to its text keep the resize handle. Not for every textarea, because
+// ui-sdk hides one in each dropdown.
+const writing =
+  'field-sizing-content min-h-[calc(4lh+16px)] max-h-[min(calc(12lh+16px),50dvh)] supports-[field-sizing:content]:resize-none'
 function Fields({
   p,
   value,
@@ -55,10 +60,10 @@ function Fields({
         <label className={field}>
           Caption
           <textarea
+            className={writing}
             dir="auto"
             placeholder="Write your Reel caption…"
             maxLength={2200}
-            rows={2}
             value={value.caption}
             onChange={(e) => edit({ caption: e.target.value })}
           />
@@ -83,8 +88,8 @@ function Fields({
       <label className={field}>
         Description
         <textarea
+          className={writing}
           dir="auto"
-          rows={2}
           placeholder="Tell viewers more about this video…"
           maxLength={5000}
           value={value.description}
