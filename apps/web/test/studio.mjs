@@ -331,111 +331,152 @@ const checkGutters = async () => {
   }
   await visit('Create')
 }
-// A still from the video or an image of one's own, for each platform.
+// A still from the video or an image of one's own, chosen on the phone.
 const checkCovers = async () => {
-  const cover = p.getByRole('group', { name: 'Instagram cover', exact: true })
-  const thumbnail = p.getByRole('group', { name: 'YouTube thumbnail', exact: true })
-  const frames = p.locator('dialog.frame-picker')
-  const use = frames.getByRole('button', { name: 'Use this frame' })
-  const drawn = (field) =>
-    field.locator('img').evaluate((img) => img.decode().then(() => [img.naturalWidth, img.naturalHeight]))
+  const chip = p.locator('.phone .cover-button')
+  const picker = p.locator('dialog.cover-picker')
+  const use = picker.getByRole('button', { name: /^Use this/ })
+  const same = picker.getByRole('checkbox', { name: /^Use the same on / })
+  const input = picker.locator('input[type=file]')
+  const still = p.locator('.phone .feed img')
   const shot = (name) =>
     process.env.SCREENSHOT_COVER &&
     p.screenshot({ path: process.env.SCREENSHOT_COVER + name + '.png' })
-  // One image is enough for both platforms, and is only uploaded once.
-  const one = p.getByRole('group', { name: 'Image for both platforms' })
-  const same = p.getByRole('checkbox', { name: 'Same for both platforms' })
-  const instagram = p.getByRole('checkbox', { name: 'Instagram Reel' })
   const youtube = p.getByRole('checkbox', { name: 'YouTube Short' })
-  const src = (field) => field.locator('img').getAttribute('src')
+  const names = { Instagram: 'Instagram Reel', YouTube: 'YouTube Short' }
+  const on = async (platform) => {
+    if ((await look.innerText()) !== names[platform]) await pick(look, names[platform])
+  }
+  // What each platform has, by the images on its phone.
+  const src = async (platform) => {
+    await on(platform)
+    return (await chip.locator('img').count()) ? chip.locator('img').getAttribute('src') : ''
+  }
+  const both = async () => [await src('Instagram'), await src('YouTube')]
+  const open = async (platform, from) => {
+    await on(platform)
+    await chip.click()
+    await picker.waitFor()
+    if (from) await picker.getByRole('button', { name: from }).click()
+  }
+  const confirm = async () => {
+    await use.click()
+    await picker.waitFor({ state: 'detached' })
+  }
+  const focused = (el) => el.evaluate((el) => el === document.activeElement)
   let uploads = 0
   const count = (r) => {
     if (r.url().endsWith('/api/images')) uploads++
   }
   p.on('request', count)
-  const add = async (field, color) => {
+  const image = (color) => ({
+    name: color + '.png',
+    mimeType: 'image/png',
+    buffer: execFileSync('ffmpeg', [
+      ...['-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=${color}:s=900x1600`],
+      ...['-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe', 'pipe:1'],
+    ]),
+  })
+  const add = async (platform, color, together) => {
+    await open(platform, 'Upload image')
+    await input.setInputFiles(image(color))
+    if (together !== undefined) await same.setChecked(together)
     const saved = p.waitForResponse('**/api/images')
-    await field.locator('input[type=file]').setInputFiles({
-      name: color + '.png',
-      mimeType: 'image/png',
-      buffer: execFileSync('ffmpeg', [
-        ...['-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=${color}:s=900x1600`],
-        ...['-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe', 'pipe:1'],
-      ]),
-    })
+    await use.click()
     const { id } = await (await saved).json()
-    await field.locator(`img[src$="${id}"]`).waitFor()
+    await picker.waitFor({ state: 'detached' })
+    await chip.locator(`img[src$="${id}"]`).waitFor()
     return '/api/media/' + id
   }
-  assert.ok(await same.isChecked())
-  await one.getByText('Instagram shows the first frame, and YouTube picks one.').waitFor()
-  const red = await add(one, 'red')
-  assert.equal(uploads, 1)
-  // It sits below the phone. Where both don't fit, scrolling the form leaves
-  // the end of them in view.
-  for (const height of [930, 1500]) {
-    await resize({ width: 1200, height })
-    const [phone, card] = await p.evaluate(() =>
-      ['.phone', '.covers'].map((x) =>
-        document.querySelector(x).getBoundingClientRect().toJSON(),
-      ),
-    )
-    assert.ok(card.top > phone.bottom && card.left === phone.left)
-    const side = () =>
-      p.locator('.composer aside').evaluate((el) => {
-        const view = el.closest('.view').getBoundingClientRect()
-        const over = el.getBoundingClientRect().bottom - view.bottom
-        return { rest: parseFloat(getComputedStyle(el).top), over }
+  // It's on the screen, clear of what each app has there.
+  for (const platform of ['Instagram', 'YouTube']) {
+    await on(platform)
+    for (const width of [1200, 800, 375, 320]) {
+      await resize({ width, height: 930 })
+      const { button, screen, others } = await p.evaluate(() => {
+        const box = (el) => el.getBoundingClientRect().toJSON()
+        const button = document.querySelector('.cover-button')
+        return {
+          button: box(button),
+          screen: box(button.closest('.screen')),
+          others: [...document.querySelectorAll('.screen svg, .screen .rail')]
+            .filter((el) => !button.contains(el) && el.checkVisibility())
+            .map(box),
+        }
       })
-    const { rest, over } = await side()
-    assert.equal(over > 0, height === 930)
-    assert.equal(rest === 76, height === 1500)
+      assert.ok(button.left > screen.left && button.right < screen.right)
+      assert.ok(button.height >= (width > 740 ? 36 : 42))
+      for (const x of others)
+        assert.ok(
+          x.bottom <= button.top || x.top >= button.bottom || x.right <= button.left,
+          `${platform} at ${width}px hides something`,
+        )
+    }
   }
   await resize({ width: 1200, height: 930 })
-  await shot('same')
-  await same.uncheck()
-  assert.deepEqual([await src(cover), await src(thumbnail)], [red, red])
-  // Changing one leaves the other alone, also when both end up the same.
-  const blue = await add(thumbnail, 'blue')
-  assert.deepEqual([await src(cover), await src(thumbnail)], [red, blue])
-  await shot('separate')
-  await thumbnail.getByRole('button', { name: 'Use Instagram cover' }).click()
-  assert.deepEqual([await src(cover), await src(thumbnail)], [red, red])
-  const green = await add(thumbnail, 'green')
-  // Sharing one by mistake can be undone, until another one is chosen.
+  assert.deepEqual(await both(), ['', ''])
+  // One image is enough for both platforms, and is only uploaded once.
+  const red = await add('Instagram', 'red')
+  assert.equal(uploads, 1)
+  // The phone shows it until the video plays.
+  await still.waitFor()
+  assert.equal(await still.getAttribute('src'), red)
+  await shot('chosen')
+  assert.deepEqual(await both(), [red, red])
+  await still.waitFor()
+  await click('Play video')
+  await still.waitFor({ state: 'detached' })
+  await click('Pause video')
+  await p.getByRole('button', { name: 'Play video' }).waitFor()
+  assert.equal(await still.count(), 0)
+  // Changing one leaves the other alone, and they stay apart from then on.
+  const blue = await add('YouTube', 'blue', false)
+  await still.waitFor()
+  assert.deepEqual(await both(), [red, blue])
+  const green = await add('YouTube', 'green')
+  assert.deepEqual(await both(), [red, green])
+  // One that's there already can be shared without choosing it again.
+  const before = uploads
+  await open('Instagram')
+  assert.ok(await focused(use))
+  assert.equal(await same.isChecked(), false)
   await same.check()
-  assert.equal(await src(one), red)
-  await same.uncheck()
-  assert.deepEqual([await src(cover), await src(thumbnail)], [red, green])
-  await same.check()
-  const gray = await add(one, 'gray')
-  await same.uncheck()
-  assert.deepEqual([await src(cover), await src(thumbnail)], [gray, gray])
-  await same.check()
+  await confirm()
+  assert.deepEqual(await both(), [red, red])
+  assert.equal(uploads, before)
+  // Nothing changes until it's confirmed.
+  await open('Instagram')
+  await input.setInputFiles(image('gray'))
+  await picker.locator('img[src^="blob:"]').waitFor()
+  await picker.getByRole('button', { name: 'Go back' }).click()
+  await picker.waitFor({ state: 'detached' })
+  assert.deepEqual(await both(), [red, red])
+  assert.equal(uploads, before)
   // A platform that's off still gets the image chosen before it's turned on.
   await youtube.uncheck()
+  await open('Instagram')
   assert.equal(await same.count(), 0)
-  const pink = await add(cover, 'pink')
+  await p.keyboard.press('Escape')
+  const pink = await add('Instagram', 'pink')
+  await pick(look, 'YouTube Short')
+  await p.getByText('This post isn’t going to YouTube.').waitFor()
+  assert.equal(await chip.count(), 0)
   await youtube.check()
-  assert.equal(await src(one), pink)
-  await instagram.uncheck()
-  assert.equal(await src(thumbnail), pink)
-  await youtube.uncheck()
-  assert.equal(await p.locator('.covers').count(), 0)
-  await instagram.check()
-  await youtube.check()
-  await one.getByRole('button', { name: 'Remove cover image' }).click()
-  await one.getByText('Instagram shows the first frame, and YouTube picks one.').waitFor()
+  assert.deepEqual(await both(), [pink, pink])
+  await open('YouTube')
+  await picker.getByRole('button', { name: 'Remove thumbnail' }).click()
+  await picker.waitFor({ state: 'detached' })
+  assert.deepEqual(await both(), ['', ''])
+  assert.equal(await still.count(), 0)
   p.off('request', count)
-  await same.uncheck()
-  await cover.getByText('Instagram shows the first frame.').waitFor()
-  await cover.getByRole('button', { name: 'Choose frame' }).click()
-  await use.waitFor()
+  await open('Instagram')
+  await use.and(p.locator(':enabled')).waitFor()
   // The arrow keys work right away.
-  const slider = frames.getByLabel('Frame', { exact: true })
+  const slider = picker.getByLabel('Frame', { exact: true })
   const at = Number(await slider.inputValue())
   await p.keyboard.press('ArrowRight')
   assert.ok(Number(await slider.inputValue()) > at)
+  await same.uncheck()
   // Until the video is at the new time, its old frame can't be used.
   assert.equal(
     await slider.evaluate(async (el) => {
@@ -446,7 +487,7 @@ const checkCovers = async () => {
       set.call(el, 1)
       el.dispatchEvent(new Event('input', { bubbles: true }))
       await Promise.resolve()
-      return document.querySelector('.frame-picker .primary').disabled
+      return document.querySelector('.cover-picker .primary').disabled
     }),
     true,
   )
@@ -455,35 +496,41 @@ const checkCovers = async () => {
   const text = (size) =>
     p.evaluate((size) => (document.documentElement.style.fontSize = size), size)
   await text('32px')
-  assert.deepEqual(
-    await frames
-      .locator('button')
-      .evaluateAll((all) => all.map((el) => el.scrollWidth <= el.clientWidth)),
-    [true, true, true, true],
+  assert.ok(
+    await picker.evaluate((el) =>
+      [el, ...el.querySelectorAll('button')].every(
+        (x) => x.scrollWidth <= x.clientWidth,
+      ),
+    ),
   )
   await text('')
   await resize({ width: 1200, height: 930 })
   await slider.fill('2')
   await p.waitForFunction(() => {
-    const v = document.querySelector('.frame-picker video')
+    const v = document.querySelector('.cover-picker video')
     return !v.seeking && Math.abs(v.currentTime - 2) < 0.1
   })
-  // The stills along the slider are all there, and drawn from the video.
+  // The stills along the slider are all there, and drawn from the video. Its
+  // handle is as wide as one of them.
   await p.waitForFunction(() => {
     const strip = document.querySelector('.filmstrip')
     const c = strip.getContext('2d')
-    return Array.from({ length: 9 }, (_, i) =>
-      c.getImageData((i + 0.5) * (strip.width / 9), 50, 1, 1).data,
-    ).every(([r, , b, a]) => a === 255 && b > 200 && r < 60)
+    const count = strip.width / 72
+    return (
+      Math.abs(strip.clientWidth / count - 36) < 3 &&
+      Array.from({ length: count }, (_, i) =>
+        c.getImageData((i + 0.5) * 72, 50, 1, 1).data,
+      ).every(([r, , b, a]) => a === 255 && b > 200 && r < 60)
+    )
   })
   // One frame at a time, and never past either end.
   const reached = (to) =>
     p.waitForFunction((to) => {
-      const v = document.querySelector('.frame-picker video')
+      const v = document.querySelector('.cover-picker video')
       return !v.seeking && Math.abs(v.currentTime - to) < 0.01
     }, to)
   const [back, next] = ['Previous frame', 'Next frame'].map((name) =>
-    frames.getByRole('button', { name }),
+    picker.getByRole('button', { name }),
   )
   await next.click()
   await reached(2 + 1 / 30)
@@ -497,49 +544,73 @@ const checkCovers = async () => {
   await slider.fill('2')
   await reached(2)
   await shot('frames')
-  // On a slow connection, it says what the composer is waiting for.
-  let store
-  const slow = new Promise((resolve) => (store = resolve))
-  await p.route('**/api/images', async (route) => {
-    await slow
-    return route.continue()
-  }, { times: 1 })
-  await use.click()
-  await cover.getByText('Saving image…').waitFor()
-  assert.ok(await p.locator('fieldset.editor').evaluate((el) => el.disabled))
+  // On a slow connection, it says what it's waiting for, and can be given up.
+  const slowly = async () => {
+    let store
+    const slow = new Promise((resolve) => (store = resolve))
+    await p.route('**/api/images', async (route) => {
+      await slow
+      return route.continue()
+    }, { times: 1 })
+    await use.click()
+    await picker.getByRole('button', { name: 'Saving…' }).waitFor()
+    assert.ok(await slider.isDisabled())
+    return store
+  }
+  const abandoned = await slowly()
+  const answer = p.waitForResponse('**/api/images')
+  await picker.getByRole('button', { name: 'Go back' }).click()
+  await picker.waitFor({ state: 'detached' })
+  abandoned()
+  await (await answer).finished()
+  assert.deepEqual(await both(), ['', ''])
+  await open('Instagram')
+  await same.uncheck()
+  await slider.fill('2')
+  await reached(2)
+  const store = await slowly()
   store()
-  await cover.getByText('Frame at 0:02.0').waitFor()
-  assert.deepEqual(await drawn(cover), [180, 320])
-  // Locking the composer took the focus from this button. It gets it back.
-  const choose = cover.getByRole('button', { name: 'Choose frame' })
-  const focused = (el) => el.evaluate((el) => el === document.activeElement)
-  await p.waitForFunction(() => document.activeElement !== document.body)
-  assert.ok(await focused(choose))
+  await picker.waitFor({ state: 'detached' })
+  // The button that opened it has the focus again, and says what was chosen.
+  const chosen = p.getByRole('button', { name: 'Change cover, Frame at 0:02.0' })
+  await chosen.waitFor()
+  assert.ok(await focused(chip))
+  assert.deepEqual(
+    await still.evaluate((img) => img.decode().then(() => [img.naturalWidth, img.naturalHeight])),
+    [180, 320],
+  )
+  assert.equal(await src('YouTube'), '')
   // It opens again where it was left, and can be given up.
-  await cover.getByRole('button', { name: 'Choose frame' }).click()
-  await use.waitFor()
-  assert.equal(await frames.getByLabel('Frame', { exact: true }).inputValue(), '2')
-  await p.keyboard.press('Escape')
-  await frames.waitFor({ state: 'detached' })
-  await thumbnail.getByRole('button', { name: 'Use Instagram cover' }).click()
-  await thumbnail.getByText('Frame at 0:02.0').waitFor()
-  assert.equal(await p.getByRole('button', { name: /^Use (Inst|You)/ }).count(), 0)
-  assert.ok(await focused(thumbnail.getByRole('button', { name: 'Choose frame' })))
-  const own = (name, mimeType, buffer) =>
-    thumbnail.locator('input[type=file]').setInputFiles({ name, mimeType, buffer })
-  await own('broken.png', 'image/png', Buffer.from('no image'))
-  await p.getByText(/This image can’t be opened/).waitFor()
-  await thumbnail.getByText('Frame at 0:02.0').waitFor()
-  const wide = await p.screenshot()
-  // Neither a failed save nor a lost connection costs the image there was.
+  await open('Instagram')
+  await use.and(p.locator(':enabled')).waitFor()
+  assert.equal(await slider.inputValue(), '2')
+  await same.check()
+  await confirm()
+  await on('YouTube')
+  await p.getByRole('button', { name: 'Change thumbnail, Frame at 0:02.0' }).waitFor()
+  // Neither a broken image nor a lost connection costs the image there was, or
+  // the one being chosen.
+  await open('YouTube', 'Upload image')
+  await same.uncheck()
+  await input.setInputFiles({
+    name: 'broken.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('no image'),
+  })
+  await picker.getByText(/This image can’t be opened/).waitFor()
+  assert.ok(await use.isDisabled())
+  const wide = { name: 'wide.png', mimeType: 'image/png', buffer: await p.screenshot() }
+  await input.setInputFiles(wide)
+  await picker.getByText(/edges are cropped/).waitFor()
+  assert.equal(await picker.getByRole('alert').count(), 0)
+  await shot('cropped')
   await p.route('**/api/images', (route) => route.abort(), { times: 1 })
-  await own('wide.png', 'image/png', wide)
-  await p.getByRole('status').getByText(/Can’t reach PostDrop/).waitFor()
-  await thumbnail.getByText('Frame at 0:02.0').waitFor()
-  await own('wide.png', 'image/png', wide)
-  await thumbnail.getByText('Your image').waitFor()
-  await thumbnail.getByText(/edges are cropped/).waitFor()
-  await drawn(thumbnail)
+  await use.click()
+  await picker.getByText(/Can’t reach PostDrop/).waitFor()
+  await p.waitForFunction(() => document.activeElement.matches('.cover-picker .primary'))
+  await confirm()
+  const yours = p.getByRole('button', { name: 'Change thumbnail, Your image' })
+  await yours.waitFor()
   const made = (source, format, ...rest) =>
     execFileSync(
       'ffmpeg',
@@ -548,8 +619,9 @@ const checkCovers = async () => {
       ),
       { maxBuffer: 5e7 },
     )
-  // An image can also be dropped here, but not while the composer is busy.
-  const drop = async (field, name, type, buffer) => {
+  // An image can also be dropped here, from either side. The phone behind it,
+  // which takes videos, leaves it alone.
+  const drop = async (name, type, buffer) => {
     const data = await p.evaluateHandle(
       ([name, type, bytes]) => {
         const data = new DataTransfer()
@@ -559,62 +631,61 @@ const checkCovers = async () => {
       },
       [name, type, buffer.toString('base64')],
     )
-    await field.dispatchEvent('dragover', { dataTransfer: data })
-    await field.dispatchEvent('drop', { dataTransfer: data })
+    await picker.dispatchEvent('dragover', { dataTransfer: data })
+    assert.equal(await p.locator('.dragging').count(), 0)
+    await picker.dispatchEvent('drop', { dataTransfer: data })
   }
-  const dropped = made('color=c=navy:s=900x1600', 'rgb24')
-  const answered = p.waitForResponse('**/api/images')
-  await drop(thumbnail, 'dropped.png', 'image/png', dropped)
-  const { id: landed } = await (await answered).json()
-  await thumbnail.locator(`img[src$="${landed}"]`).waitFor()
-  await drop(thumbnail, 'reel.mp4', 'video/mp4', buffer)
-  await p.getByText(/This image can’t be opened/).waitFor()
-  const locked = p.locator('.covers').locator('..')
-  await locked.evaluate((el) => (el.disabled = true))
-  await drop(thumbnail, 'wide.png', 'image/png', wide)
-  await locked.evaluate((el) => (el.disabled = false))
-  assert.ok((await src(thumbnail)).endsWith(landed))
+  await open('YouTube', 'Video frame')
+  await drop('dropped.png', 'image/png', made('color=c=navy:s=900x1600', 'rgb24'))
+  await picker.locator('img[src^="blob:"]').waitFor()
+  await drop('reel.mp4', 'video/mp4', buffer)
+  await picker.getByText(/This image can’t be opened/).waitFor()
+  assert.equal(await p.locator('[role=status]').textContent(), '')
   // Transparent parts turn white, and any image ends up small enough.
-  await own('clear.png', 'image/png', made('color=c=black@0:s=900x1600,format=rgba', 'rgba'))
-  await thumbnail.locator('img').waitFor()
+  const width = (expected) =>
+    p.waitForFunction(
+      (expected) =>
+        document.querySelector('.cover-picker img')?.naturalWidth === expected,
+      expected,
+    )
+  const own = (name, buffer) =>
+    input.setInputFiles({ name, mimeType: 'image/png', buffer })
+  await own('clear.png', made('color=c=black@0:s=900x1601,format=rgba', 'rgba'))
   await p.waitForFunction(() => {
-    const [, img] = document.querySelectorAll('.cover-field img')
-    if (img?.naturalWidth !== 900) return false
+    const img = document.querySelector('.cover-picker img')
+    if (img?.naturalHeight !== 1601) return false
     const c = document.createElement('canvas').getContext('2d')
     c.drawImage(img, 0, 0)
     return c.getImageData(5, 5, 1, 1).data[0] > 250
   })
-  assert.equal(await thumbnail.getByText(/edges are cropped|look blurry/).count(), 0)
+  assert.equal(await picker.getByText(/edges are cropped|look blurry/).count(), 0)
+  // High enough, but too narrow for more than a small part of it.
+  await own('tall.png', made('color=c=gray:s=200x4000', 'rgb24'))
+  await picker.getByText(/may look blurry/).waitFor()
   // Too large at the best quality, and at the next one.
   const noise = made('color=c=gray:s=1920x1920', 'rgb24', '-vf', 'noise=alls=100')
   assert.ok(noise.length > 8e6)
-  await own('noise.png', 'image/png', noise)
-  await p.waitForFunction(
-    () => document.querySelectorAll('.cover-field img')[1]?.naturalWidth === 1920,
-  )
-  const stored = await src(thumbnail)
+  await own('noise.png', noise)
+  await width(1920)
+  await confirm()
   const { type, size } = await p.evaluate(
     async (src) => {
       const { type, size } = await (await fetch(src)).blob()
       return { type, size }
     },
-    stored,
+    await src('YouTube'),
   )
   assert.equal(type, 'image/jpeg')
   assert.ok(size > 5e5 && size <= 2 * 1024 ** 2, 'Stored ' + size)
-  // High enough, but too narrow for more than a small part of it.
-  await own('tall.png', 'image/png', made('color=c=gray:s=200x4000', 'rgb24'))
-  await thumbnail.getByText(/may look blurry/).waitFor()
-  await own('wide.png', 'image/png', wide)
-  await thumbnail.getByText(/edges are cropped/).waitFor()
-  await shot('fields')
   for (const width of [375, 320]) {
-    await p.setViewportSize({ width, height: 800 })
+    await resize({ width, height: 800 })
+    await open('YouTube')
     assert.equal(await overflow(), 0)
-    await cover.scrollIntoViewIfNeeded()
     await shot(width)
+    await p.keyboard.press('Escape')
+    await picker.waitFor({ state: 'detached' })
   }
-  await p.setViewportSize({ width: 1200, height: 930 })
+  await resize({ width: 1200, height: 930 })
   // A frame leaves with its video. An image of one's own stays.
   const other = execFileSync('ffmpeg', [
     ...['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=180x320:r=30'],
@@ -625,11 +696,22 @@ const checkCovers = async () => {
     p
       .locator('.composer aside input[accept^=video]')
       .setInputFiles({ name, mimeType: 'video/mp4', buffer })
-  await pick(look, 'YouTube Short')
+  await on('YouTube')
+  // Until it's uploaded, there is nothing to take a frame from.
+  let release
+  const held = new Promise((resolve) => (release = resolve))
+  await p.route('**/api/uploads', async (route) => {
+    await held
+    await route.continue()
+  })
   await replace('other.mp4', other)
+  await p.getByRole('button', { name: 'Cancel upload' }).waitFor()
+  assert.equal(await chip.count(), 0)
+  release()
   await p.getByText(/came from the old video/).waitFor({ timeout: 15000 })
-  await cover.getByText('Instagram shows the first frame.').waitFor()
-  await thumbnail.getByText('Your image').waitFor()
+  await p.unroute('**/api/uploads')
+  await yours.waitFor()
+  assert.equal(await src('Instagram'), '')
   // Instagram's own export goes with its frames, on both platforms.
   await p
     .locator('.channel')
@@ -637,43 +719,43 @@ const checkCovers = async () => {
     .locator('input[accept^=video]')
     .setInputFiles({ name: 'export.mp4', mimeType: 'video/mp4', buffer })
   await p.getByRole('button', { name: 'Remove export.mp4' }).waitFor({ timeout: 15000 })
-  await cover.getByRole('button', { name: 'Choose frame' }).click()
-  await use.click()
-  await cover.getByText(/^Frame at/).waitFor()
-  await thumbnail.getByRole('button', { name: 'Use Instagram cover' }).click()
-  await thumbnail.getByText(/^Frame at/).waitFor()
+  await open('Instagram')
+  await same.check()
+  await confirm()
+  const [frame, copy] = await both()
+  assert.ok(frame && frame === copy)
   await click('Remove export.mp4')
   await p.getByText(/came from the old video/).waitFor()
-  await cover.getByText('Instagram shows the first frame.').waitFor()
-  await thumbnail.getByText('YouTube picks a frame.').waitFor()
-  await own('wide.png', 'image/png', wide)
-  await thumbnail.getByText('Your image').waitFor()
+  assert.deepEqual(await both(), ['', ''])
   // A video this browser can't show still leaves the upload. When the file on
   // this device is gone, the preview may notice first.
-  await cover.getByRole('button', { name: 'Choose frame' }).click()
-  await use.waitFor()
+  await open('Instagram')
+  await use.and(p.locator(':enabled')).waitFor()
   await p
     .locator('.phone video')
     .evaluate((v) => v.dispatchEvent(new Event('error')))
   await p.locator('.phone video[src^="/api/media/"]').waitFor()
   const fails = () =>
-    frames.locator('video').evaluate((v) => v.dispatchEvent(new Event('error')))
+    picker.locator('video').evaluate((v) => v.dispatchEvent(new Event('error')))
   await fails()
-  await frames.locator('video[src^="/api/media/"]').waitFor()
+  await picker.locator('video[src^="/api/media/"]').waitFor()
   await fails()
-  await frames.getByText(/Upload an image instead/).waitFor()
-  assert.ok(await focused(frames.getByRole('button', { name: 'Close' })))
-  await click('Close')
+  const instead = picker.getByRole('button', { name: 'Upload an image instead' })
+  await instead.waitFor()
+  assert.ok(await focused(instead))
+  assert.ok(await use.isDisabled())
+  await instead.click()
+  await picker.getByText(/Choose an image/).waitFor()
+  await p.keyboard.press('Escape')
+  await picker.waitFor({ state: 'detached' })
   await replace('reel.mp4', file.buffer)
   await p.getByText('reel.mp4').waitFor({ timeout: 15000 })
-  await click('Remove thumbnail')
-  await thumbnail.getByText('YouTube picks a frame.').waitFor()
-  assert.ok(await focused(thumbnail.getByRole('button', { name: 'Choose frame' })))
   // Kept for the draft that is saved, reopened and sent below.
-  await cover.getByRole('button', { name: 'Choose frame' }).click()
-  await use.click()
-  await cover.getByText(/^Frame at 0:00/).waitFor()
-  // The new video started to play, and stopped when the frames opened.
+  await open('Instagram')
+  await same.uncheck()
+  await confirm()
+  await p.getByRole('button', { name: /^Change cover, Frame at 0:00/ }).waitFor()
+  // The new video started to play, and stopped when this opened.
   await p.getByRole('button', { name: 'Play video' }).waitFor()
 }
 let file, look
@@ -806,7 +888,7 @@ try {
   }
   await p.setViewportSize({ width: 1200, height: 930 })
   // Without a video there's nothing to choose an image for.
-  assert.equal(await p.locator('.covers, .cover-field').count(), 0)
+  assert.equal(await p.locator('.cover-button').count(), 0)
   if (process.env.SCREENSHOT_CREATE)
     await p.screenshot({ path: process.env.SCREENSHOT_CREATE })
   await checkGutters()
@@ -1015,8 +1097,7 @@ try {
   await p.reload()
   await p.getByText('Your unsaved changes are back.').waitFor()
   assert.equal(await p.getByLabel('Title').inputValue(), 'Unsaved title')
-  await p
-    .getByRole('group', { name: 'Instagram cover', exact: true })
+  await phone
     .getByRole('img', { name: /^Frame at 0:00/ })
     .evaluate((img) => img.decode())
   // A saved video can be large, so it waits for a tap.
@@ -1058,13 +1139,12 @@ try {
     { times: 1 },
   )
   await p.getByRole('button', { name: /^My test draft/ }).click()
-  await p.locator('.cover-field').getByText('Your image').waitFor()
-  assert.equal(await p.locator('.cover-field').count(), 1)
-  assert.equal(await p.getByRole('button', { name: 'Choose frame' }).count(), 0)
+  await p.getByRole('button', { name: 'Change cover, Your image' }).click()
+  assert.equal(await p.getByRole('button', { name: 'Video frame' }).count(), 0)
   if (process.env.SCREENSHOT_COVER)
     await p.screenshot({ path: process.env.SCREENSHOT_COVER + 'leftover.png' })
   await click('Remove cover')
-  await p.locator('.covers').waitFor({ state: 'detached' })
+  await p.locator('.cover-button').waitFor({ state: 'detached' })
   await click('New draft')
   await click('Discard changes')
   await heading('Create')
@@ -1281,9 +1361,16 @@ try {
   await own.fill('Second channel title')
   // Its image is its own too. The other channel keeps the shared one.
   const texts = p.getByRole('group', { name: 'Text for ' + second })
-  await texts.getByRole('button', { name: 'Use Instagram cover' }).click()
+  const still = p.locator('dialog.cover-picker')
+  await texts.getByText('YouTube picks a frame.').waitFor()
+  await texts.getByRole('button', { name: 'Choose thumbnail' }).click()
+  assert.equal(await still.getByRole('checkbox').count(), 0)
+  await click('Use this frame')
   await texts.getByText(/^Frame at 0:00/).waitFor()
-  assert.equal(await p.getByText('YouTube picks a frame.').count(), 1)
+  assert.equal(await look.innerText(), 'Short, ' + second)
+  await p.locator('.phone').getByRole('button', { name: /^Change thumbnail/ }).waitFor()
+  await pick(look, 'Short, Sample channel')
+  await p.locator('.phone').getByRole('button', { name: 'Choose thumbnail' }).waitFor()
   await p.getByText('1 account selected').waitFor()
   assert.equal(await overflow(), 0)
   await schedule()
@@ -1292,14 +1379,15 @@ try {
   await click('Confirm')
   await p.getByText('Scheduled for 1 account.').waitFor()
   await own.fill('Better title')
-  await texts.getByRole('button', { name: 'Remove thumbnail' }).click()
+  await texts.getByRole('button', { name: 'Change thumbnail' }).click()
+  await still.getByRole('button', { name: 'Remove thumbnail' }).click()
   await click('Update scheduled post')
   await dialog.getByText('Better title').waitFor()
   assert.equal(await detail('Thumbnail').count(), 0)
   await click('Confirm')
   await p.getByText('Updated for 1 account.').waitFor()
   // Text of its own that is brought back has no frame of a replaced video.
-  await texts.getByRole('button', { name: 'Choose frame' }).click()
+  await texts.getByRole('button', { name: 'Choose thumbnail' }).click()
   await click('Use this frame')
   await texts.getByText(/^Frame at/).waitFor()
   await click('Use shared text for ' + second)

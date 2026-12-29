@@ -34,16 +34,23 @@ import {
   type Platform,
 } from '../accounts/accounts'
 import { ChannelCard } from '../compose/channel'
-import { CoverCard } from '../compose/cover'
+import {
+  CoverButton,
+  coverOf,
+  CoverPicker,
+  coverText,
+} from '../compose/cover'
 import { Phone, targetFor, targetsFor, type Look } from '../compose/phone'
 import { Choice } from '../shared/choice'
 import { PlatformIcon } from '../shared/brand'
 import {
+  allOwn,
   currentFrames,
   empty,
   platformName,
   platforms,
   settle,
+  type Cover,
   type Draft,
   type Post,
 } from '../compose/draft'
@@ -529,8 +536,32 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     : playing
       ? (local[playing.id] ?? '/api/media/' + playing.id)
       : ''
-  const footage = (v: Video | null) =>
+  const footage = (v?: Video | null) =>
     v ? { id: v.id, local: local[v.id] } : undefined
+  // The image of what the phone shows. Where the platforms have the same one, a
+  // change is for both, also while one is off, so that it has it once it's on.
+  const [dressing, dress] = useState(false)
+  const image = coverOf(target.p, target.text)
+  // A frame of the video that is being replaced isn't one of the new video.
+  const cover = fresh && image?.frame ? null : image
+  const alike = !target.own && draft.cover?.id === draft.thumbnail?.id
+  const opposite = target.p === 'instagram' ? 'youtube' : 'instagram'
+  const shares =
+    !target.own && draft[opposite] && !allOwn(draft, opposite, offered ?? [])
+  function setCover(next: Cover | null, same: boolean) {
+    const change = coverText(target.p, next)
+    if (!target.own)
+      return edit(
+        same || (!shares && alike) ? { cover: next, thumbnail: next } : change,
+      )
+    edit({
+      channels: draft.channels.map((c) =>
+        c.provider === target.p && c.id === target.id
+          ? { ...c, custom: { ...c.custom, ...change } }
+          : c,
+      ),
+    })
+  }
   // The preview follows whatever is being edited.
   const editing = (p: Platform) => (next: Partial<Draft>, id?: string) => {
     edit(next)
@@ -783,7 +814,6 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     advice={(extra || video)?.advice}
                     footage={footage(extra || video)}
                     busy={busy}
-                    run={run}
                   >
                     {video && (
                       <div className="flex flex-wrap items-center gap-2">
@@ -814,7 +844,6 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     problem={video?.youtube}
                     footage={footage(video)}
                     busy={busy}
-                    run={run}
                   />
                 )}
               </fieldset>
@@ -943,6 +972,21 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                   target={target}
                   photo={photo}
                   src={source}
+                  cover={draft[target.p] ? cover : null}
+                  // Frames come from a stored video, so not while a new one uploads.
+                  corner={
+                    draft[target.p] &&
+                    !fresh &&
+                    (playing || cover) && (
+                      <CoverButton
+                        key={'cover ' + target.value}
+                        p={target.p}
+                        value={cover}
+                        busy={busy}
+                        open={() => dress(true)}
+                      />
+                    )
+                  }
                   shown={view === 'create'}
                   broken={() => {
                     // The file may have moved since. The uploaded copy hasn't.
@@ -998,18 +1042,17 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                   <small>Select the same file to resume an upload.</small>
                 )}
               </div>
-              <CoverCard
-                key={id + 'cover'}
-                d={draft}
-                edit={(next, p) => (p ? editing(p)(next) : edit(next))}
-                accounts={offered ?? []}
-                footage={{
-                  instagram: footage(extra || video),
-                  youtube: footage(video),
-                }}
-                busy={busy}
-                run={run}
-              />
+              {/* Out here, since what is dropped above is a video. */}
+              {dressing && (
+                <CoverPicker
+                  p={target.p}
+                  value={cover}
+                  footage={footage(playing)}
+                  same={shares ? alike : undefined}
+                  change={setCover}
+                  close={() => dress(false)}
+                />
+              )}
             </aside>
           </div>
         </section>

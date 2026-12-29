@@ -24,9 +24,10 @@ const views = [
 ]
 // With data, these are screens of their own.
 const dialogs = ['plan', 'post', 'day', 'confirm', 'reconnect', 'disconnect']
-const more = ['channel', 'video', 'table', 'choice', 'moment', 'switcher', ...dialogs]
-// Only the worst data has a connection to confirm, and a post on its way.
-const most = [...more, 'connect', 'progress']
+const more = ['channel', 'video', 'table', 'choice', 'moment', 'switcher', 'cover', ...dialogs]
+// Only the worst data has a connection to confirm, a post on its way, and text
+// for one account.
+const most = [...more, 'connect', 'progress', 'thumbnail']
 // What differs when only some accounts are shown.
 const scoped = ['create', 'scheduled', 'drafts', 'connections', 'switcher']
 // Where to begin for the ones that have no address.
@@ -45,6 +46,8 @@ const on = {
   switcher: 'scheduled',
   confirm: 'drafts',
   progress: 'drafts',
+  cover: 'drafts',
+  thumbnail: 'drafts',
   connect: 'connections',
   reconnect: 'connections',
   disconnect: 'connections',
@@ -137,10 +140,14 @@ async function sweep(views, state, { large = false, only } = {}) {
       // The last one is ready to go out.
       await (view === 'confirm' ? rows.last() : rows.first()).click()
       await p.locator('.publishing').waitFor()
-      // Their covers bring every note a cover can have.
-      if (state === 'worst') {
-        await p.getByText('This image can’t be shown.').first().waitFor()
-        await p.getByText(/may look blurry/).first().waitFor()
+      // One image is gone. The other brings every note an image can have.
+      if (state === 'worst')
+        await p.getByRole('button', { name: 'Change cover, can’t be shown' }).waitFor()
+      if (view === 'cover') await press(/^(Choose|Change) cover/)
+      if (view === 'thumbnail') {
+        await press('Change thumbnail')
+        await p.getByText(/edges are cropped/).waitFor()
+        await p.getByText(/may look blurry/).waitFor()
       }
     }
     if (view === 'moment') {
@@ -176,7 +183,7 @@ async function sweep(views, state, { large = false, only } = {}) {
     }
     if (view === 'reconnect') await press(/^Reconnect /)
     if (view === 'disconnect') await press(/^Disconnect /)
-    if (dialogs.includes(view)) await p.getByRole('dialog').waitFor()
+    if ([...dialogs, 'cover', 'thumbnail'].includes(view)) await p.getByRole('dialog').waitFor()
     if (large)
       await p.evaluate(() => (document.documentElement.style.fontSize = '32px'))
     // Doubled text on the narrowest phones isn't a real combination.

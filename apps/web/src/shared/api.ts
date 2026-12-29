@@ -197,6 +197,8 @@ export async function upload(
       tell(start, fresh)
       try {
         const { url } = await api(base + '/sign', { part })
+        // Sending only notices what is canceled after it began.
+        signal?.throwIfAborted()
         const etag = await put(
           url,
           body,

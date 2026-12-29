@@ -4,12 +4,26 @@ import type { Account, Platform } from '../accounts/accounts'
 import { initial } from '../shared/page'
 import { Photo } from '../shared/photo'
 import { instagram, youtube } from './app-icons'
-import { slider } from './cover'
-import { channelsFor, platforms, type Draft, type Text } from './draft'
+import { origin, slider } from './cover'
+import {
+  channelsFor,
+  platforms,
+  textFor,
+  type Cover,
+  type Draft,
+  type Text,
+} from './draft'
 
 // What the preview shows: a platform, and one of its accounts when they differ.
 export type Look = { p: Platform; id?: string }
-type Target = Look & { value: string; label: string; name: string; text: Text }
+type Target = Look & {
+  value: string
+  label: string
+  name: string
+  text: Text
+  // Whether the text is only for this account.
+  own?: boolean
+}
 
 const format = { instagram: 'Instagram Reel', youtube: 'YouTube Short' }
 
@@ -34,7 +48,8 @@ export function targetsFor(
           ? format[p].split(' ')[1] + ', ' + account.label
           : format[p],
       name: account.label,
-      text: { ...d, ...c.custom },
+      text: textFor(d, c.custom),
+      own: !!c.custom,
     }))
   })
 }
@@ -289,6 +304,8 @@ export function Phone({
   target,
   photo,
   src,
+  cover,
+  corner,
   shown,
   broken,
   children,
@@ -297,6 +314,10 @@ export function Phone({
   // The person's own. The platforms' photos of their accounts aren't stored.
   photo?: string | null
   src: string
+  // The image people see until the video plays.
+  cover?: Cover | null
+  // Goes on the screen, over the video.
+  corner?: ReactNode
   // Whether the page with the phone is the one on screen.
   shown: boolean
   // The local file can't be read anymore. Returns whether there's a fallback.
@@ -311,6 +332,9 @@ export function Phone({
   const [length, setLength] = useState(0)
   const [ratio, setRatio] = useState(0)
   const [failed, fail] = useState(false)
+  // The image that made way for the video, or that can't be shown.
+  const [passed, pass] = useState('')
+  const still = !playing && cover && cover.id !== passed ? cover : undefined
   const local = src.startsWith('blob:')
   useEffect(() => {
     if (!shown) video.current?.pause()
@@ -372,7 +396,10 @@ export function Phone({
                   shown &&
                   !matchMedia('(prefers-reduced-motion: reduce)').matches
                 }
-                onPlay={() => setPlaying(true)}
+                onPlay={() => {
+                  setPlaying(true)
+                  if (cover) pass(cover.id)
+                }}
                 onPause={() => setPlaying(false)}
                 onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
                 onLoadedMetadata={(e) => {
@@ -383,6 +410,14 @@ export function Phone({
                   setRatio(v.videoWidth / v.videoHeight)
                 }}
                 onError={unreadable}
+              />
+            )}
+            {src && still && !failed && (
+              <img
+                className="absolute inset-0 size-full object-cover"
+                src={'/api/media/' + still.id}
+                alt={origin(still)}
+                onError={() => pass(still.id)}
               />
             )}
             {failed && (
@@ -408,6 +443,7 @@ export function Phone({
           )}
           {status}
           <Overlay key={target.value} target={target} photo={photo} />
+          {corner}
           <div
             className={
               'bg-[#ffffff40] max-md:in-[.vacant]:hidden ' +
@@ -448,6 +484,7 @@ export function Phone({
             onChange={(e) => {
               const to = Number(e.target.value)
               if (video.current) video.current.currentTime = to
+              if (cover) pass(cover.id)
               setTime(to)
             }}
           />
