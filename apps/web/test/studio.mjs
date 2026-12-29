@@ -1291,6 +1291,7 @@ try {
   await visit('History')
   await p.locator('.record .published').nth(1).waitFor({ timeout: 12000 })
   // Now that it's out everywhere, it can only be deleted from here.
+  await p.getByRole('button', { name: 'Open post', exact: true }).waitFor()
   await p.getByRole('button', { name: 'Delete My test draft' }).first().click()
   await dialog.getByText(/Anything already published stays/).waitFor()
   await click('Keep draft')

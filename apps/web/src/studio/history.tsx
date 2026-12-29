@@ -278,7 +278,11 @@ function Item({
             disabled={busy}
             onClick={() => open(id)}
           >
-            {jobs.some(stopped) ? 'Review and retry' : 'Open draft'}
+            {jobs.some(stopped)
+              ? 'Review and retry'
+              : post?.done
+                ? 'Open post'
+                : 'Open draft'}
           </button>
           {/* It's no longer listed under Drafts. */}
           {post?.done && <DeleteDraft post={post} {...removal(post)} />}

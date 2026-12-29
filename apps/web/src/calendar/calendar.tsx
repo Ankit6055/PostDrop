@@ -254,6 +254,7 @@ export function Calendar({
               slot={opened}
               accounts={accounts}
               busy={busy}
+              done={posts.find((p) => p.id === opened.post)?.done}
               close={close}
               open={() => {
                 // The day it was opened from would cover the next question.
