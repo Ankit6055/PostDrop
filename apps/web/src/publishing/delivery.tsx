@@ -11,11 +11,10 @@ import {
   type Text,
 } from '../compose/draft'
 import { api } from '../shared/api'
-import { CoverNote } from '../compose/cover'
 import { capitalize, when } from '../shared/page'
 import { MomentField } from '../shared/moment'
 import { soon } from '../shared/dates'
-import { chosenOptions } from '../compose/options'
+import { Summary } from './summary'
 import {
   badPartner,
   crowded,
@@ -622,40 +621,11 @@ export function Publishing({
               </b>
               {r.text && action !== 'cancel' && action !== 'resume' && (
                 <>
-                  {action === 'update' && (
-                    <small>Starts {when(r.job!.due)}</small>
-                  )}
-                  <p dir="auto">
-                    {r.provider === 'youtube'
-                      ? r.text.title
-                      : r.text.caption.trim() || 'No caption'}
-                  </p>
-                  {r.provider === 'youtube' && (
-                    <>
-                      {r.text.description && (
-                        // A long one scrolls, which has to work by keyboard too.
-                        <p
-                          className="max-h-[6lh] overflow-auto"
-                          dir="auto"
-                          tabIndex={0}
-                          role="group"
-                          aria-label="Description"
-                        >
-                          {r.text.description}
-                        </p>
-                      )}
-                      <small>
-                        Visibility · {capitalize(r.text.privacy)} — Made for kids ·{' '}
-                        {r.text.audience === 'kids' ? 'Yes' : 'No'}
-                      </small>
-                    </>
-                  )}
-                  <CoverNote p={r.provider} text={r.text} />
-                  {chosenOptions(r.provider, r.text).map((line) => (
-                    <small key={line} className="option block">
-                      {line}
-                    </small>
-                  ))}
+                  <Summary
+                    p={r.provider}
+                    text={r.text}
+                    starts={action === 'update' ? r.job!.due : undefined}
+                  />
                   {demo && !r.job && (
                     <label className="check">
                       <input

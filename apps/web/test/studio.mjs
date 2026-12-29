@@ -937,6 +937,35 @@ try {
   await p.getByPlaceholder('Write your Reel caption…').fill('')
   await p.getByLabel('Title').fill('My test draft')
   await phone.getByText('My test draft').waitFor()
+  // Long text gets a taller field, up to a limit.
+  const about = p.getByPlaceholder('Tell viewers more about this video…')
+  const lines = async (count) => {
+    await about.fill(Array(count).fill('Line').join('\n'))
+    return about.evaluate((el) => ({
+      height: el.offsetHeight,
+      scrolls: el.scrollHeight > el.clientHeight,
+    }))
+  }
+  const before = p.viewportSize()
+  for (const width of [before.width, 390]) {
+    await resize({ ...before, width })
+    const [empty, four, eight, twelve, many] = [
+      await lines(0),
+      await lines(4),
+      await lines(8),
+      await lines(12),
+      await lines(60),
+    ]
+    assert.equal(empty.height, four.height)
+    assert.ok(eight.height > four.height && twelve.height > eight.height)
+    assert.equal(many.height, twelve.height)
+    assert.deepEqual(
+      [four, eight, twelve, many].map((size) => size.scrolls),
+      [false, false, false, true],
+    )
+  }
+  await resize(before)
+  await about.fill('')
   await checkCovers()
   // It doesn't play on behind another page.
   await click('Play video')
@@ -1059,6 +1088,9 @@ try {
   assert.equal(await p.locator('.picks').count(), 0)
   await p.getByText('2 accounts selected').waitFor()
   const dialog = p.locator('dialog[open]')
+  // One line of the review, by its label.
+  const detail = (label) =>
+    dialog.locator('.option').filter({ has: p.getByText(label, { exact: true }) }).locator('dd')
   const tomorrow = new Date(Date.now() + 86400000)
   const schedule = async () => {
     await click('Schedule')
@@ -1083,8 +1115,8 @@ try {
   await visit('Create')
   await click('Simulate now')
   await dialog.getByText(/No live publishing/).waitFor()
-  await dialog.getByText(/Visibility · Private/).waitFor()
-  await dialog.getByText(/^Cover · Frame at 0:00/).waitFor()
+  assert.equal(await detail('Visibility').innerText(), 'Private')
+  assert.match(await detail('Cover').innerText(), /^Frame at 0:00/)
   await dialog.getByLabel('Simulate a failure on @sample.creator').check()
   await click('Confirm')
   await p.getByText('Sent to 2 accounts.').waitFor()
@@ -1194,14 +1226,14 @@ try {
   assert.equal(await overflow(), 0)
   await schedule()
   await dialog.getByText('Second channel title').waitFor()
-  await dialog.getByText(/^Thumbnail · Frame at 0:00/).waitFor()
+  assert.match(await detail('Thumbnail').innerText(), /^Frame at 0:00/)
   await click('Confirm')
   await p.getByText('Scheduled for 1 account.').waitFor()
   await own.fill('Better title')
   await texts.getByRole('button', { name: 'Remove thumbnail' }).click()
   await click('Update scheduled post')
   await dialog.getByText('Better title').waitFor()
-  assert.equal(await dialog.getByText(/^Thumbnail/).count(), 0)
+  assert.equal(await detail('Thumbnail').count(), 0)
   await click('Confirm')
   await p.getByText('Updated for 1 account.').waitFor()
   // Text of its own that is brought back has no frame of a replaced video.
