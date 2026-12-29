@@ -128,6 +128,8 @@ const kind = (): Data => {
             title: ['Packing list', 'Hut night', 'Ridge walk'][i % 3],
             link: 'https://example.com/1',
             due: at(d, i % 2 ? 18 : 9, 30),
+            updated: at(d, i % 2 ? 18 : 9, 31),
+            cover: 'cover-' + (i % 3),
           }),
         ),
       ),
@@ -136,6 +138,7 @@ const kind = (): Data => {
         title: 'Camp dinner',
         reason: 'YouTube didn’t accept the video.',
         due: at(-1, 20),
+        updated: at(-1, 20, 1),
       }),
     ],
   }
@@ -455,6 +458,9 @@ const worst = (): Data => {
           post: 'everywhere',
           title: a.provider === 'youtube' ? title : name,
           due: at(2, 12),
+          updated: now - i * day,
+          // One that is gone, and one that doesn't fit.
+          cover: ['gone', 'wide'][i],
           outdated: true,
           reason: i % 4 === 1 || i % 4 === 2 ? reason : '',
           fix: i % 4 === 2 ? 'reconnect' : null,

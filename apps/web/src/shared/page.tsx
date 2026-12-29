@@ -211,7 +211,7 @@ export function Segments({
   return (
     <div
       ref={group}
-      className="isolate inline-flex gap-0.5 rounded-control bg-soft p-0.5 in-[.calendar-bar]:ml-auto in-[.panel]:flex-wrap max-md:in-[.calendar-bar]:m-0 max-md:in-[.calendar-bar]:flex-[1_1_100%] max-md:in-[.head]:w-full"
+      className="isolate inline-flex gap-0.5 rounded-control bg-soft p-0.5 in-[.calendar-bar]:ml-auto in-[.head]:flex-wrap in-[.panel]:flex-wrap max-md:in-[.calendar-bar]:m-0 max-md:in-[.calendar-bar]:flex-[1_1_100%] max-md:in-[.head]:w-full"
       role="group"
       aria-label={label}
     >
