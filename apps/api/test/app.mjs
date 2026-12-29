@@ -354,7 +354,7 @@ test('errors say what to do, and never what went wrong inside', async (t) => {
   w.logs.length = 0
   const broken = await w.call('owner', 'GET /api/posts')
   assert.equal(broken.status, 500)
-  assert.deepEqual(broken.json, { error: 'Request interrupted. Please retry.' })
+  assert.deepEqual(broken.json, { error: 'Something went wrong on our side. Try again in a moment.' })
   assert.equal(w.logs.length, 1)
   const log = JSON.parse(w.logs[0])
   assert.deepEqual([log.where, log.method, log.path], ['request', 'GET', '/api/posts'])

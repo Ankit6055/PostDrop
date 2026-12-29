@@ -10,7 +10,7 @@ import {
 } from './cover'
 import { capitalize, field } from '../shared/page'
 import { expired, type Account, type Platform } from '../accounts/accounts'
-import { CaptionCount, ReelOptions, ShortOptions } from './options'
+import { CaptionCount, Room, ReelOptions, ShortOptions } from './options'
 import {
   allOwn,
   channelsFor,
@@ -28,6 +28,8 @@ type Stills = {
   other?: Cover | null
   footage?: Footage
   run: (fn: () => Promise<void>) => void
+  // Whether the video, which images are taken from, is being replaced.
+  busy: boolean
 }
 // Grows with its text from 4 lines to 12, then scrolls. Browsers that can't size
 // a field to its text keep the resize handle. Not for every textarea, because
@@ -46,13 +48,17 @@ function Fields({
   // Only for text of its own. The shared images are in a card of their own.
   stills?: Stills
 }) {
+  const { busy, ...images } = stills ?? {}
   const still = stills && (
-    <CoverField
-      p={p}
-      value={coverOf(p, value)}
-      change={(next) => edit(coverText(p, next))}
-      {...stills}
-    />
+    <fieldset className="min-w-0" disabled={busy}>
+      <CoverField
+        p={p}
+        value={coverOf(p, value)}
+        change={(next) => edit(coverText(p, next))}
+        run={stills.run}
+        {...images}
+      />
+    </fieldset>
   )
   if (p === 'instagram')
     return (
@@ -84,6 +90,7 @@ function Fields({
           value={value.title}
           onChange={(e) => edit({ title: e.target.value })}
         />
+        <Room text={value.title ?? ''} of={100} />
       </label>
       <label className={field}>
         Description
@@ -95,6 +102,7 @@ function Fields({
           value={value.description}
           onChange={(e) => edit({ description: e.target.value })}
         />
+        <Room text={value.description ?? ''} of={5000} />
       </label>
       <div className="grid min-w-0 grid-cols-2 gap-3.5 max-sm:grid-cols-1">
         <Choice
@@ -148,6 +156,7 @@ export function ChannelCard({
   problem,
   advice,
   footage,
+  busy,
   run,
   children,
 }: {
@@ -160,6 +169,7 @@ export function ChannelCard({
   // Something the platform may object to.
   advice?: string
   footage?: Footage
+  busy: boolean
   // Runs a step that locks the composer and shows its problems.
   run: Stills['run']
   children?: ReactNode
@@ -170,6 +180,7 @@ export function ChannelCard({
   const stills = {
     other: d[other] ? coverOf(other, shownText(d, other, accounts)) : null,
     footage,
+    busy,
     run,
   }
   const mine = accounts.filter((a) => a.provider === p)

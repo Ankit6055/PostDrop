@@ -160,7 +160,7 @@ test('a storage failure keeps the upload open, a bad file is removed soon', asyn
   assert.equal(again.parts[1], 'e')
   assert.notEqual((await w.start(w.row(id).size, 'v', print)).id, id)
   const bad = await put(Buffer.from('not a video'))
-  assert.match((await w.call(`/uploads/${bad}/finish`)).error, /Cannot verify/)
+  assert.match((await w.call(`/uploads/${bad}/finish`)).error, /can’t be read/)
   assert.equal(w.row(bad).status, 'invalid')
   await cleanup(w.env)
   assert.equal(w.row(bad).status, 'removed')

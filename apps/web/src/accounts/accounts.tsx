@@ -37,6 +37,8 @@ export type Accounts = {
   pending: Pending[]
   // Platforms that can't be connected yet.
   soon?: Platform[]
+  // Whether PostDrop doesn't send anything right now.
+  paused?: boolean
 }
 // YouTube access renews itself.
 export const expired = (a: Account) =>
@@ -72,7 +74,7 @@ const problems: Record<string, string> = {
     'That Google account doesn’t have exactly one YouTube channel. Choose another one.',
   setup:
     'Google isn’t accepting PostDrop’s requests right now. Your account is fine. Try again later.',
-  unavailable: 'The provider isn’t responding. Try again in a few minutes.',
+  unavailable: 'Instagram or Google isn’t responding. Try again in a few minutes.',
 }
 // Why the last connection failed. Shown once, so it leaves the address.
 function takeProblem() {
@@ -167,6 +169,8 @@ export function Connections({
     [error, say] = useState(takeProblem),
     [access, tell] = useState('')
   const root = useRef<HTMLDivElement>(null)
+  // Where the browser is about to go, which can take a few seconds.
+  const [going, head] = useState('')
   const [leaving, leave] = useState<Account>()
   const [renewing, renew] = useState<Account>()
   // Consents whose dialog was closed without an answer. They wait in the list.
@@ -204,6 +208,7 @@ export function Connections({
   async function act(path: string, body?: unknown, method = 'POST') {
     let done = false
     set(true)
+    head(path)
     say('')
     tell('')
     try {
@@ -222,6 +227,7 @@ export function Connections({
     // Another tab may have changed these accounts, so refresh after errors too.
     await refresh().catch((e) => say(e.message))
     set(false)
+    head('')
     return done
   }
   const problem = (
@@ -274,7 +280,11 @@ export function Connections({
                   }
                   onClick={() => act('/connect/' + p, {})}
                 >
-                  {every.length ? 'Add account' : 'Connect'}
+                  {going === '/connect/' + p && !renewing
+                    ? 'Opening…'
+                    : every.length
+                      ? 'Add account'
+                      : 'Connect'}
                 </button>
               )}
             </div>
@@ -449,7 +459,7 @@ export function Connections({
                 >
                   {data.mode === 'demo'
                     ? 'Continue'
-                    : 'Continue to ' + provider[renewing.provider]}
+                    : (busy ? 'Opening ' : 'Continue to ') + provider[renewing.provider]}
                 </button>
               </div>
             </>

@@ -2,7 +2,7 @@ import { CalendarClock, CloudUpload, FileVideo, Plus, X } from 'lucide-react'
 import '@fontsource-variable/inter'
 import { Posts } from './dashboard'
 import { AccountPage, type SignOut, type User } from './account'
-import { go, Planning, Sidebar, toTop, useView } from './sidebar'
+import { go, Planning, Sidebar, toTop, useView, views } from './sidebar'
 import { Calendar } from '../calendar/calendar'
 import { Analytics } from '../analytics/analytics'
 import { Profile } from './profile'
@@ -18,6 +18,15 @@ import {
   useOlder,
   type Job,
 } from '../publishing/delivery'
+import {
+  ending,
+  follow,
+  lively,
+  Progress,
+  settled,
+  type Target,
+  type Watched,
+} from '../publishing/progress'
 import {
   Connections,
   type Account,
@@ -55,12 +64,19 @@ import {
 } from './scope'
 import { Elsewhere, Switcher, useScope } from './switcher'
 import { attention, stopped, troubled } from './attention'
-import { api, endSession, patiently, upload } from '../shared/api'
+import {
+  api,
+  endSession,
+  patiently,
+  upload,
+  type Step,
+} from '../shared/api'
 import {
   AccountsLoading,
   DraftsLoading,
   PostsLoading,
 } from '../shared/skeleton'
+import { ProgressBar } from '../shared/progress-bar'
 import { Notice } from '../analytics/parts'
 import { OverviewLoading } from '../analytics/skeleton'
 import { ask as askToClose, forget, recall, remember } from '../shared/keep'
@@ -77,6 +93,23 @@ export type Video = {
 // Tells whether the composer still matches what was opened or saved.
 const content = (d: Draft, video?: Video | null, extra?: Video | null) =>
   JSON.stringify([d, video?.id, extra?.id])
+
+const largest = 4 * 1024 ** 3
+function describe({ phase, percent, left, waiting }: Step) {
+  if (phase === 'reading') return 'Reading your video…'
+  if (phase === 'checking') return 'Checking video…'
+  if (waiting) return 'Connection lost. Trying again…'
+  const minutes = left && Math.round(left / 60)
+  const rest =
+    minutes === undefined
+      ? ''
+      : minutes < 1
+        ? ' · less than a minute left'
+        : minutes < 90
+          ? ` · about ${minutes} min left`
+          : ` · about ${Math.round(minutes / 60)} hours left`
+  return `Uploading ${percent}%${rest}`
+}
 
 // A choice to make before something is given up.
 type Question = {
@@ -111,12 +144,20 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     arrive(true)
   }
   // Follow posts closely while one is moving, and not at all in a hidden tab.
-  const moving = jobs.some(startsSoon)
+  const [watched, watch] = useState<Watched>()
+  const progressing = watched && follow(watched, jobs)
+  const following = !!progressing && !progressing.every(settled)
+  const pace = !jobs.some(startsSoon)
+    ? 30000
+    : watched?.open && progressing && lively(progressing)
+      ? 2000
+      : 5000
   const checking = useRef(false)
   const outage = useRef('')
   useEffect(() => {
     const check = () => {
-      if (document.hidden || checking.current) return
+      // Someone who went elsewhere while a post goes out looks at the tab's name.
+      if ((document.hidden && !following) || checking.current) return
       checking.current = true
       patiently(reload)
         .then(
@@ -139,13 +180,13 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         })
     }
     check()
-    const timer = setInterval(check, moving ? 5000 : 30000)
+    const timer = setInterval(check, pace)
     document.addEventListener('visibilitychange', check)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', check)
     }
-  }, [moving])
+  }, [pace, following])
   // A job that loses its grant also flags the account.
   const blocked = jobs.filter((j) => j.status === 'attention').length
   useEffect(() => {
@@ -175,15 +216,36 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const [kept, keep] = useState(() => restored?.kept ?? content(empty))
   const [busy, lock] = useState(false),
     [message, show] = useState({ text: '', error: false }),
-    [progress, report] = useState(-1)
+    [step, report] = useState<Step>()
+  const stopping = useRef<AbortController>(undefined)
   const say = (text: string) => show({ text, error: false })
   const warn = (text: string) => show({ text, error: true })
   useEffect(() => {
     // Problems stay until they're read.
     if (!message.text || message.error) return
-    const timeout = setTimeout(() => say(''), 8000)
-    return () => clearTimeout(timeout)
+    let timeout = 0
+    // The time only counts while someone could be reading it.
+    const wait = () => {
+      clearTimeout(timeout)
+      if (!document.hidden) timeout = window.setTimeout(() => say(''), 8000)
+    }
+    wait()
+    document.addEventListener('visibilitychange', wait)
+    return () => {
+      clearTimeout(timeout)
+      document.removeEventListener('visibilitychange', wait)
+    }
   }, [message])
+  // Tells how a post ended to someone who didn't wait for it.
+  const { text: news = '', error: bad = false } =
+    progressing && !watched.open && progressing.every(settled)
+      ? ending(progressing)
+      : {}
+  useEffect(() => {
+    if (!news) return
+    show({ text: news, error: bad })
+    watch(undefined)
+  }, [news, bad])
   const load = async () => {
     setPosts(await api('/posts'))
     list(true)
@@ -226,7 +288,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     } finally {
       conflicted.current = false
       lock(false)
-      report(-1)
+      report(undefined)
       showPreview(undefined)
     }
   }
@@ -234,8 +296,14 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     set(currentFrames(amend(d, draft, next), [video?.id, extra?.id]))
     say('')
   }
+  // What was written while a video uploads must not be lost when it's there.
+  const written = useRef(d)
+  useEffect(() => {
+    written.current = d
+  }, [d])
   // A frame only makes sense with the video it came from.
   function swap(video: Video | null, extra: Video | null) {
+    const d = written.current
     const next = currentFrames(d, [video?.id, extra?.id])
     setVideo(video)
     setExtra(extra)
@@ -310,25 +378,26 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const jobFor = (a: Account) => sent.find((j) => accountOf(j, [a]))
   const waiting = others.map(jobFor).some((j) => j && isActive(j))
   const unsent = others.map(jobFor).some((j) => !j || j.status === 'canceled')
-  const settled = settle(draft, offered)
+  const tidy = settle(draft, offered)
   async function save(key = id, from = base) {
     if (!video || (!draft.instagram && !draft.youtube))
       throw Error('Choose a video and at least one destination.')
     conflicted.current = true
     const { updated } = await api(
       `/posts/${key}?base=${from}`,
-      { ...settled, original: video.id, alternate: extra?.id ?? null },
+      { ...tidy, original: video.id, alternate: extra?.id ?? null },
       'PUT',
     )
     conflicted.current = false
     setId(key)
     setBase(updated)
-    set(settled)
-    keep(content(settled, video, extra))
+    set(tidy)
+    keep(content(tidy, video, extra))
     await load()
     say('Draft saved.')
   }
-  const uploading = progress >= 0
+  const uploading = !!step
+  const sending = !!watched && !watched.sent
   const unsaved = content(d, video, extra) !== kept
   const [leaving, leave] = useState(false)
   useEffect(() => {
@@ -337,10 +406,25 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     else forget()
   }, [unsaved, user.id, id, d, video, extra, kept, base, slot])
   useEffect(() => {
-    if (!unsaved && !uploading) return
+    if (!unsaved && !uploading && !sending) return
     addEventListener('beforeunload', askToClose)
     return () => removeEventListener('beforeunload', askToClose)
-  }, [unsaved, uploading])
+  }, [unsaved, uploading, sending])
+  // Tells how it's going in the name of the tab too.
+  const sign = step
+    ? step.phase === 'reading'
+      ? 'Uploading'
+      : step.percent + '%'
+    : following
+      ? 'Publishing'
+      : watched?.open && progressing
+        ? ending(progressing).error
+          ? 'Needs attention'
+          : 'Published'
+        : ''
+  useEffect(() => {
+    document.title = (sign && sign + ' · ') + views[view] + ' • PostDrop'
+  }, [view, sign])
   const dialog = useRef<HTMLDialogElement>(null)
   const [question, setQuestion] = useState<Question>()
   function put(q: Question) {
@@ -391,15 +475,21 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       !/\.(mp4|mov)$/i.test(f.name)
     )
       return warn('Choose an MP4 or MOV video.')
+    // Said now, not after reading all of it.
+    if (!f.size) return warn('This file is empty. Choose another one.')
+    if (f.size > largest) return warn('Choose a video up to 4 GB.')
     void run(async () => {
       const url = URL.createObjectURL(f)
       showPreview({ url, alt })
       if (alt) setLook({ p: 'instagram', id: target.id })
-      report(0)
-      const v = await upload(f, report).catch((e) => {
+      const { signal } = (stopping.current = new AbortController())
+      const v = await upload(f, report, signal).catch((e) => {
         URL.revokeObjectURL(url)
-        throw e
+        if (!signal.aborted) throw e
       })
+      if (!v)
+        return say('Upload canceled. Select the same file to go on with it.')
+      say('Video uploaded.')
       setLocal((all) => ({ ...all, [v.id]: url }))
       if (alt) swap(video, v)
       else swap(v, null)
@@ -481,9 +571,12 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     (accounts.pending.length > 0 ||
       accounts.accounts.some((a) => troubled(a) && has(scope, a)))
   const badges = {
-    create: uploading && {
-      text: progress + '%',
-      label: progress + '% uploaded',
+    create: step && {
+      text: step.phase === 'reading' ? '…' : step.percent + '%',
+      label:
+        step.phase === 'reading'
+          ? 'reading your video'
+          : step.percent + '% uploaded',
     },
     scheduled: upcoming && {
       text: String(upcoming),
@@ -648,8 +741,12 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           )}
           <div className="composer grid min-w-0 grid-cols-[minmax(0,1fr)_296px] items-start gap-5 md:max-lg:grid-cols-[minmax(0,1fr)_248px] md:max-lg:gap-4 max-md:grid-cols-1">
             <div className="grid min-w-0 gap-5">
-              {/* The preview stays usable while a video uploads. */}
-              <fieldset className="editor grid min-w-0 gap-4" disabled={busy}>
+              {/* The text can be written, and the preview used, while a video
+                  uploads. What needs the video waits for it. */}
+              <fieldset
+                className="editor grid min-w-0 gap-4"
+                disabled={busy && !uploading}
+              >
                 {offers.includes('instagram') && (
                   <ChannelCard
                     key={id + 'instagram'}
@@ -660,6 +757,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     problem={(extra || video)?.instagram}
                     advice={(extra || video)?.advice}
                     footage={footage(extra || video)}
+                    busy={busy}
                     run={run}
                   >
                     {video && (
@@ -669,6 +767,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                           <>
                             <button
                               className="quiet"
+                              disabled={busy}
                               title={extra.name}
                               onClick={() => swap(video, null)}
                             >
@@ -689,6 +788,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     accounts={offered ?? []}
                     problem={video?.youtube}
                     footage={footage(video)}
+                    busy={busy}
                     run={run}
                   />
                 )}
@@ -699,7 +799,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     key={id}
                     post={id}
                     snapshot={{
-                      ...settled,
+                      ...tidy,
                       original: video.id,
                       alternate: extra?.id ?? null,
                     }}
@@ -712,22 +812,59 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                       youtube: video.youtube,
                     }}
                     demo={accounts.mode === 'demo'}
+                    paused={accounts.paused}
                     upcoming={accounts.soon}
                     unsaved={unsaved}
                     slot={slot}
-                    submit={(fn, { asSaved, keepTime } = {}) =>
-                      run(async () => {
-                        if (!asSaved) await save()
-                        let done
-                        try {
-                          done = await fn()
-                        } finally {
-                          await reload()
-                        }
-                        if (!keepTime) plan(undefined)
-                        say(done)
+                    watch={(t) =>
+                      watch({
+                        post: id,
+                        targets: [
+                          {
+                            provider: t.provider,
+                            external: t.external,
+                            label: t.label,
+                          },
+                        ],
+                        sent: true,
+                        open: true,
                       })
                     }
+                    submit={(fn, { asSaved, keepTime, targets } = {}) => {
+                      if (targets)
+                        watch({ post: id, targets, sent: false, open: true })
+                      const fail = (target: Target, problem: string) =>
+                        watch(
+                          (w) =>
+                            w && {
+                              ...w,
+                              targets: w.targets.map((t) =>
+                                t === target ? { ...t, problem } : t,
+                              ),
+                            },
+                        )
+                      return run(async () => {
+                        let done = ''
+                        try {
+                          if (!asSaved) await save()
+                          try {
+                            done = await fn(fail)
+                          } finally {
+                            await reload().catch((e) => {
+                              // It's on its way, and is asked about again soon.
+                              if (!targets || !done) throw e
+                            })
+                          }
+                        } catch (e) {
+                          // Nothing went out, which the message explains.
+                          if (targets) watch(undefined)
+                          throw e
+                        }
+                        if (!keepTime) plan(undefined)
+                        if (targets) watch((w) => w && { ...w, sent: true })
+                        say(targets ? '' : done)
+                      })
+                    }}
                   />
                 </fieldset>
               )}
@@ -800,16 +937,22 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     This post isn’t going to {platformName[target.p]}.
                   </small>
                 )}
-                {progress >= 0 ? (
-                  <div className="w-full">
-                    <progress
-                      className="w-full"
-                      value={progress} max={100} />
-                    <small>
-                      {progress === 100
-                        ? 'Checking video…'
-                        : 'Uploading ' + progress + '%'}
-                    </small>
+                {step ? (
+                  <div className="grid w-full justify-items-center gap-1">
+                    <ProgressBar
+                      label="Upload"
+                      part={step.phase === 'sending' ? step.percent : undefined}
+                    />
+                    <small className="tabular-nums">{describe(step)}</small>
+                    {step.phase !== 'checking' && (
+                      <button
+                        type="button"
+                        className="quiet"
+                        onClick={() => stopping.current?.abort()}
+                      >
+                        Cancel upload
+                      </button>
+                    )}
                   </div>
                 ) : playing ? (
                   <>
@@ -909,7 +1052,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                       post={p}
                       busy={busy}
                       others={beyond(scope, p.draft, connected ?? []).length}
-                      active={jobs.filter((j) => j.post === p.id && isActive(j))}
+                      jobs={jobs.filter((j) => j.post === p.id)}
                       shows={(j) => showsJob(scope, j, connected)}
                       open={() => reopen(p.id)}
                       remove={() =>
@@ -997,6 +1140,27 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           </button>
         </div>
       </dialog>
+      {watched?.open && progressing && (
+        <Progress
+          items={progressing}
+          sent={watched.sent}
+          demo={accounts?.mode === 'demo'}
+          close={() => {
+            watch((w) =>
+              w && !follow(w, jobs).every(settled)
+                ? { ...w, open: false }
+                : undefined,
+            )
+            // The button that opened it may be gone.
+            requestAnimationFrame(() => {
+              if (document.activeElement === document.body)
+                document
+                  .querySelector<HTMLElement>('.view > section:not([hidden]) h1')
+                  ?.focus({ preventScroll: true })
+            })
+          }}
+        />
+      )}
       {/* Always present, since a region added with its text isn't announced. */}
       <div
         className="fixed right-5 bottom-5 z-5 flex max-h-[50svh] max-w-[min(calc(100vw-32px),420px)] items-center gap-3 overflow-y-auto rounded-control bg-control py-2 pr-2 pl-3.5 font-[520] text-ink shadow-float empty:hidden max-md:right-4 max-md:bottom-[calc(72px+env(safe-area-inset-bottom))]"

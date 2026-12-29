@@ -12,6 +12,7 @@ import {
 } from '../compose/draft'
 import { api } from '../shared/api'
 import { capitalize, when } from '../shared/page'
+import type { Target } from './progress'
 import { MomentField } from '../shared/moment'
 import { soon } from '../shared/dates'
 import { Summary } from './summary'
@@ -40,14 +41,23 @@ export type Job = {
   gone: number
   // Whether the draft was edited after this post was scheduled.
   outdated: boolean
+  // How much of the video YouTube has, in percent, while it's being sent.
+  uploaded: number | null
+  // When the next try to start the upload is, if there may be one.
+  again: number | null
 }
 export const isActive = (j: Job) =>
   ['scheduled', 'uploading', 'processing'].includes(j.status)
 // Whether its state may change within the next minute.
 export const startsSoon = (j: Job) =>
   isActive(j) && (j.status !== 'scheduled' || j.due < Date.now() + 60000)
-export const status = (j: Pick<Job, 'status'>) =>
-  j.status === 'attention' ? 'Needs attention' : capitalize(j.status)
+export const status = (
+  j: Pick<Job, 'status'> & Partial<Pick<Job, 'uploaded'>>,
+) =>
+  j.status === 'attention'
+    ? 'Needs attention'
+    : capitalize(j.status) +
+      (typeof j.uploaded === 'number' ? ` ${j.uploaded}%` : '')
 export const accountOf = (j: Job, accounts: Account[]) =>
   accounts.find((a) => a.provider === j.provider && a.external === j.external)
 
@@ -191,10 +201,12 @@ export function Publishing({
   jobs,
   problems,
   demo,
+  paused,
   upcoming = [],
   unsaved,
   slot,
   submit,
+  watch,
 }: {
   post: string
   snapshot: Snapshot
@@ -206,17 +218,21 @@ export function Publishing({
   jobs: Job[]
   problems: Record<Platform, string>
   demo: boolean
+  // Whether PostDrop doesn't send anything right now.
+  paused?: boolean
   // Platforms that can't be connected yet.
   upcoming?: Platform[]
   unsaved: boolean
   // A time picked in the calendar.
   slot?: number
   // Saves the draft first, unless what was saved is all that's needed. Shows
-  // the message the callback resolves to.
+  // the message the callback resolves to, or how the targets are doing.
   submit: (
-    fn: () => Promise<string>,
-    how?: { asSaved?: boolean; keepTime?: boolean },
+    fn: (fail: (t: Target, problem: string) => void) => Promise<string>,
+    how?: { asSaved?: boolean; keepTime?: boolean; targets?: Target[] },
   ) => void
+  // Shows how a post that's on its way is doing.
+  watch: (t: Target) => void
 }) {
   const rows = rowsFor(snapshot, accounts, jobs, problems)
   const [picks, pick] = useState<Record<string, boolean>>({})
@@ -292,12 +308,21 @@ export function Publishing({
           local(r.job.due) !== local(slot) &&
           !review.rows.some((x) => x.key === r.key),
       )
+    const targets = review.rows.map(({ provider, external, label, job }) => ({
+      provider,
+      external,
+      label,
+      before: job?.version,
+    }))
     submit(
-      async () => {
+      async (fail) => {
         const problems: string[] = []
         // One account's failure must not hold back the others.
-        for (const r of review.rows)
-          await send(r).catch((e) => problems.push(r.label + ': ' + e.message))
+        for (const [i, r] of review.rows.entries())
+          await send(r).catch((e) => {
+            problems.push(r.label + ': ' + e.message)
+            fail(targets[i], e.message)
+          })
         const done = review.rows.length - problems.length
         if (!done) throw Error(problems.join(' '))
         pick({})
@@ -315,6 +340,7 @@ export function Publishing({
       {
         asSaved: action === 'cancel' || action === 'resume',
         keepTime: unmoved || !['publish', 'schedule'].includes(action),
+        targets: ['publish', 'resume'].includes(action) ? targets : undefined,
       },
     )
   }
@@ -412,6 +438,16 @@ export function Publishing({
                     >
                       View post
                     </a>
+                  )}
+                  {job && isActive(job) && !waiting && (
+                    <button
+                      type="button"
+                      className="quiet"
+                      aria-label={'Show progress for ' + r.label}
+                      onClick={() => watch(job)}
+                    >
+                      Show progress
+                    </button>
                   )}
                   {waiting && (
                     <>
@@ -548,14 +584,16 @@ export function Publishing({
         {rows.some(open) && (
           <div className={foot}>
             <small className="mr-auto @max-[46em]:w-full">
-              {chosen.length
-                ? count(chosen.length) + ' selected'
-                : 'Select an account that’s ready.'}
+              {paused
+                ? 'Publishing is switched off on PostDrop right now. Save your draft to post it later.'
+                : chosen.length
+                  ? count(chosen.length) + ' selected'
+                  : 'Select an account that’s ready.'}
             </small>
             <button
               type="button"
               className="secondary @max-[46em]:flex-1"
-              disabled={!chosen.length}
+              disabled={paused || !chosen.length}
               onClick={() => ask('schedule', chosen, slot)}
             >
               <CalendarClock />
@@ -564,7 +602,7 @@ export function Publishing({
             <button
               type="button"
               className="primary @max-[46em]:flex-1"
-              disabled={!chosen.length}
+              disabled={paused || !chosen.length}
               onClick={() => ask('publish', chosen)}
             >
               <Send />

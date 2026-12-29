@@ -397,6 +397,20 @@ test('switching publishing off leaves unsent posts retryable', async (t) => {
   assert.match(w.job().reason, /switched off/)
   assert.equal(w.calls.length, 0)
 })
+test('the studio knows beforehand when nothing can be published', async (t) => {
+  const w = await world(t, 'youtube')
+  const paused = async () =>
+    (await w.call('/accounts', undefined, 'GET')).body.paused
+  assert.equal(await paused(), false)
+  w.env.ALLOW_PUBLISH = 'false'
+  assert.equal(await paused(), true)
+  const refused = await w.send()
+  assert.equal(refused.status, 409)
+  assert.match(refused.body.error, /switched off/)
+  w.env.MODE = 'demo'
+  assert.equal(await paused(), false)
+})
+
 test('a large YouTube video moves several chunks a step and never times out on progress', async (t) => {
   const size = 40 * mb
   const w = await world(t, 'youtube', { size })
@@ -420,6 +434,28 @@ test('a large YouTube video moves several chunks a step and never times out on p
   await w.tick()
   assert.equal(w.job().checkpoint.video, 'v')
 })
+test('the list says how much of a video is sent, and never where to', async (t) => {
+  const w = await world(t, 'youtube', { size: 40 * mb })
+  const again = Date.now() + 60000
+  w.add({ status: 'uploading', checkpoint: { starts: 1, again } })
+  const list = async () => (await w.call('/jobs', undefined, 'GET')).body[0]
+  let j = await list()
+  assert.deepEqual([j.uploaded, j.again], [null, again])
+  const at = (checkpoint, status = 'uploading') =>
+    w.db
+      .prepare('UPDATE publish_jobs SET checkpoint=?,status=?')
+      .run(JSON.stringify(checkpoint), status)
+  at({ session: 'secret-address', at: 0 })
+  assert.equal((await list()).uploaded, 0)
+  at({ session: 'secret-address', at: 16 * mb + 1 })
+  j = await list()
+  assert.deepEqual([j.uploaded, j.again], [40, null])
+  assert.ok(!JSON.stringify(j).includes('secret-address'))
+  // What an attempt that stopped had sent is no progress.
+  at({ session: 'secret-address', at: 16 * mb }, 'attention')
+  assert.equal((await list()).uploaded, null)
+})
+
 test('an expired YouTube upload restarts only when it can’t have finished', async (t) => {
   for (const [last, status] of [
     [false, 'uploading'],
@@ -474,7 +510,7 @@ test('a post that has begun can’t be moved', async (t) => {
 test('publishing needs the draft as it was confirmed', async (t) => {
   const w = await world(t, 'youtube')
   const stale = { ...w.draft, title: 'Older' }
-  assert.match((await w.send({ snapshot: stale })).body.error, /Draft changed/)
+  assert.match((await w.send({ snapshot: stale })).body.error, /draft was changed/)
   assert.equal(w.job(), undefined)
 })
 test('each creator has a daily number of posts per platform', async (t) => {

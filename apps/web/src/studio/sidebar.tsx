@@ -13,7 +13,7 @@ import {
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { usePhone, useSlide, useTablet } from '../shared/page'
 
-const views = {
+export const views = {
   create: 'Create',
   calendar: 'Calendar',
   scheduled: 'Scheduled',
@@ -53,7 +53,6 @@ export function useView() {
     return () => removeEventListener('hashchange', change)
   }, [])
   useEffect(() => {
-    document.title = views[view] + ' • PostDrop'
     // Views stay mounted, so a hidden video would keep playing.
     document.querySelectorAll('video').forEach((v) => v.pause())
     toTop()

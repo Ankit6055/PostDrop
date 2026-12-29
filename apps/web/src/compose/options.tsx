@@ -71,6 +71,14 @@ export function CaptionCount({ text }: { text: string }) {
   )
 }
 
+// Fields stop taking text at their limit, so this says when it's near.
+export const Room = ({ text, of }: { text: string; of: number }) =>
+  text.length >= of * 0.8 && (
+    <small className="font-[420] tabular-nums">
+      {text.length.toLocaleString()} of {of.toLocaleString()} characters
+    </small>
+  )
+
 const separator = /[,\n]/
 // Several short words, each added with Enter or a comma.
 function Words({
