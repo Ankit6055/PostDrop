@@ -108,7 +108,7 @@ export function policies(o: Operator) {
 
 <h2 id="delete">Delete your data</h2>
 <ol>
-  <li><b>A draft and its video:</b> open Drafts, then choose the bin icon next to the draft.</li>
+  <li><b>A draft and its video:</b> open Drafts, then choose the bin icon next to the draft. Once it’s published everywhere it goes, it’s in History instead.</li>
   <li><b>A connected account:</b> open Connected accounts, then disconnect it.</li>
   <li><b>Everything, including your PostDrop account:</b> open your account page, then choose Delete account. It deletes your drafts, files, history, statistics and connections, and asks Google to end access to your YouTube channels. It has to wait while a post is being published.</li>
 </ol>

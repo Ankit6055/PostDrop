@@ -15,6 +15,7 @@ export function Details({
   slot,
   accounts,
   busy,
+  done,
   close,
   open,
   move,
@@ -23,6 +24,8 @@ export function Details({
   slot: Slot
   accounts?: Account[]
   busy: boolean
+  // Whether it's published everywhere, so no longer a draft.
+  done?: boolean
   close: () => void
   open: () => void
   move: () => void
@@ -110,7 +113,13 @@ export function Details({
               open()
             }}
           >
-            {failed ? 'Review and retry' : waiting ? 'Edit post' : 'Open draft'}
+            {failed
+              ? 'Review and retry'
+              : waiting
+                ? 'Edit post'
+                : done
+                  ? 'Open post'
+                  : 'Open draft'}
           </button>
         )}
       </div>
