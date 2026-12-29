@@ -1091,6 +1091,12 @@ try {
   // One line of the review, by its label.
   const detail = (label) =>
     dialog.locator('.option').filter({ has: p.getByText(label, { exact: true }) }).locator('dd')
+  const shot = async (name) => {
+    if (process.env.SCREENSHOT_ACCOUNTS)
+      await p.screenshot({
+        path: `${process.env.SCREENSHOT_ACCOUNTS}${name}.png`,
+      })
+  }
   const tomorrow = new Date(Date.now() + 86400000)
   const schedule = async () => {
     await click('Schedule')
@@ -1118,8 +1124,29 @@ try {
   assert.equal(await detail('Visibility').innerText(), 'Private')
   assert.match(await detail('Cover').innerText(), /^Frame at 0:00/)
   await dialog.getByLabel('Simulate a failure on @sample.creator').check()
+  // Held back until the dialog was seen waiting for it.
+  let release
+  const held = new Promise((resolve) => (release = resolve))
+  await p.route('**/api/jobs', async (route) => {
+    if (route.request().method() === 'POST') await held
+    await route.continue()
+  })
   await click('Confirm')
-  await p.getByText('Sent to 2 accounts.').waitFor()
+  await dialog.getByText('Publishing your post').waitFor()
+  await dialog.getByText(/Keep this page open/).waitFor()
+  assert.equal(await dialog.getByRole('progressbar').count(), 2)
+  await shot('progress')
+  release()
+  // It follows each account to its own end.
+  await dialog.getByText('Your post needs attention').waitFor({ timeout: 20000 })
+  await dialog.locator('.status.failed').waitFor()
+  await dialog.getByText(/^Simulated rejection/).waitFor()
+  await dialog.locator('.status.published').waitFor()
+  assert.equal(await dialog.getByRole('progressbar').count(), 0)
+  await shot('progress-over')
+  await p.unroute('**/api/jobs')
+  await click('Done')
+  await dialog.waitFor({ state: 'detached' })
   await visit('History')
   await p.locator('.record .failed').waitFor({ timeout: 12000 })
   await p.locator('.record .published').waitFor({ timeout: 12000 })
@@ -1140,18 +1167,18 @@ try {
   await heading('Edit draft')
   await click('Retry @sample.creator')
   await click('Confirm')
+  // The failure before this one isn't its outcome.
+  await dialog.getByText('Publishing your post').waitFor()
+  // Without waiting for it, a message tells how it ended.
+  await click('Continue in background')
+  await dialog.waitFor({ state: 'detached' })
+  await p.getByText('Published to 1 account.').waitFor({ timeout: 20000 })
   await visit('History')
   await p.locator('.record .published').nth(1).waitFor({ timeout: 12000 })
 
   // A second channel with its own text, on the same draft.
   const second = 'Sample channel 2'
   await visit('Accounts')
-  const shot = async (name) => {
-    if (process.env.SCREENSHOT_ACCOUNTS)
-      await p.screenshot({
-        path: `${process.env.SCREENSHOT_ACCOUNTS}${name}.png`,
-      })
-  }
   await click('Add YouTube account')
   await dialog.getByText('Connect this account?').waitFor()
   await dialog.getByText(second).waitFor()

@@ -73,6 +73,8 @@ const job = (a: Account, status: string, rest: Partial<Job> = {}): Job => ({
   updated: now - 3600000,
   gone: 0,
   outdated: false,
+  uploaded: null,
+  again: null,
   ...rest,
 })
 
@@ -404,9 +406,9 @@ const worst = (): Data => {
       { id: 'post-6', name, updated: now, draft: ready },
     ],
     jobs: [
-      job(ig[0], 'uploading', { title: name }),
+      job(ig[0], 'processing', { title: name }),
       job(ig[1], 'scheduled', { title: name, outdated: true }),
-      job(yt[0], 'processing', { title }),
+      job(yt[0], 'uploading', { title, uploaded: 99 }),
       job(yt[1], 'attention', { title: '🦊', reason, fix: 'resume' }),
       job(yt[2], 'attention', {
         title,

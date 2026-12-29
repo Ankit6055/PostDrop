@@ -317,6 +317,8 @@ async function together() {
   await click('Simulate now')
   await s.dialog.getByLabel('Simulate a failure on ' + second).check()
   await click('Confirm')
+  await s.dialog.getByText('Your post needs attention').waitFor({ timeout: 20000 })
+  await click('Done')
   await p.getByRole('link', { name: 'History, 1 to review' }).waitFor({ timeout: 15000 })
   assert.equal(await p.locator('.elsewhere').count(), 0)
   await only(ig)

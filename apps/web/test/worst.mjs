@@ -25,8 +25,8 @@ const views = [
 // With data, these are screens of their own.
 const dialogs = ['plan', 'post', 'day', 'confirm', 'reconnect', 'disconnect']
 const more = ['channel', 'video', 'table', 'choice', 'moment', 'switcher', ...dialogs]
-// Only the worst data has a connection to confirm.
-const most = [...more, 'connect']
+// Only the worst data has a connection to confirm, and a post on its way.
+const most = [...more, 'connect', 'progress']
 // What differs when only some accounts are shown.
 const scoped = ['create', 'scheduled', 'drafts', 'connections', 'switcher']
 // Where to begin for the ones that have no address.
@@ -44,6 +44,7 @@ const on = {
   choice: 'analytics',
   switcher: 'scheduled',
   confirm: 'drafts',
+  progress: 'drafts',
   connect: 'connections',
   reconnect: 'connections',
   disconnect: 'connections',
@@ -165,6 +166,10 @@ async function sweep(views, state, { large = false, only } = {}) {
     if (only && ['create', 'connections'].includes(view))
       await p.locator('.elsewhere-note:visible').waitFor()
     if (view === 'confirm') await press('Simulate now')
+    if (view === 'progress') {
+      await press(/^Show progress for Christopher/)
+      await p.getByRole('progressbar').waitFor()
+    }
     if ((on[view] ?? view) === 'connections' && state === 'worst') {
       await p.getByRole('dialog').waitFor()
       if (view !== 'connect') await p.keyboard.press('Escape')

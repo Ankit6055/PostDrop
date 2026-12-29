@@ -19,6 +19,15 @@ import {
   type Job,
 } from '../publishing/delivery'
 import {
+  ending,
+  follow,
+  lively,
+  Progress,
+  settled,
+  type Target,
+  type Watched,
+} from '../publishing/progress'
+import {
   Connections,
   type Account,
   type Accounts,
@@ -111,7 +120,13 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     arrive(true)
   }
   // Follow posts closely while one is moving, and not at all in a hidden tab.
-  const moving = jobs.some(startsSoon)
+  const [watched, watch] = useState<Watched>()
+  const progressing = watched && follow(watched, jobs)
+  const pace = !jobs.some(startsSoon)
+    ? 30000
+    : watched?.open && progressing && lively(progressing)
+      ? 2000
+      : 5000
   const checking = useRef(false)
   const outage = useRef('')
   useEffect(() => {
@@ -139,13 +154,13 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         })
     }
     check()
-    const timer = setInterval(check, moving ? 5000 : 30000)
+    const timer = setInterval(check, pace)
     document.addEventListener('visibilitychange', check)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', check)
     }
-  }, [moving])
+  }, [pace])
   // A job that loses its grant also flags the account.
   const blocked = jobs.filter((j) => j.status === 'attention').length
   useEffect(() => {
@@ -184,6 +199,16 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     const timeout = setTimeout(() => say(''), 8000)
     return () => clearTimeout(timeout)
   }, [message])
+  // Tells how a post ended to someone who didn't wait for it.
+  const { text: news = '', error: bad = false } =
+    progressing && !watched.open && progressing.every(settled)
+      ? ending(progressing)
+      : {}
+  useEffect(() => {
+    if (!news) return
+    show({ text: news, error: bad })
+    watch(undefined)
+  }, [news, bad])
   const load = async () => {
     setPosts(await api('/posts'))
     list(true)
@@ -310,25 +335,26 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const jobFor = (a: Account) => sent.find((j) => accountOf(j, [a]))
   const waiting = others.map(jobFor).some((j) => j && isActive(j))
   const unsent = others.map(jobFor).some((j) => !j || j.status === 'canceled')
-  const settled = settle(draft, offered)
+  const tidy = settle(draft, offered)
   async function save(key = id, from = base) {
     if (!video || (!draft.instagram && !draft.youtube))
       throw Error('Choose a video and at least one destination.')
     conflicted.current = true
     const { updated } = await api(
       `/posts/${key}?base=${from}`,
-      { ...settled, original: video.id, alternate: extra?.id ?? null },
+      { ...tidy, original: video.id, alternate: extra?.id ?? null },
       'PUT',
     )
     conflicted.current = false
     setId(key)
     setBase(updated)
-    set(settled)
-    keep(content(settled, video, extra))
+    set(tidy)
+    keep(content(tidy, video, extra))
     await load()
     say('Draft saved.')
   }
   const uploading = progress >= 0
+  const sending = !!watched && !watched.sent
   const unsaved = content(d, video, extra) !== kept
   const [leaving, leave] = useState(false)
   useEffect(() => {
@@ -337,10 +363,10 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     else forget()
   }, [unsaved, user.id, id, d, video, extra, kept, base, slot])
   useEffect(() => {
-    if (!unsaved && !uploading) return
+    if (!unsaved && !uploading && !sending) return
     addEventListener('beforeunload', askToClose)
     return () => removeEventListener('beforeunload', askToClose)
-  }, [unsaved, uploading])
+  }, [unsaved, uploading, sending])
   const dialog = useRef<HTMLDialogElement>(null)
   const [question, setQuestion] = useState<Question>()
   function put(q: Question) {
@@ -699,7 +725,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     key={id}
                     post={id}
                     snapshot={{
-                      ...settled,
+                      ...tidy,
                       original: video.id,
                       alternate: extra?.id ?? null,
                     }}
@@ -715,19 +741,55 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     upcoming={accounts.soon}
                     unsaved={unsaved}
                     slot={slot}
-                    submit={(fn, { asSaved, keepTime } = {}) =>
-                      run(async () => {
-                        if (!asSaved) await save()
-                        let done
-                        try {
-                          done = await fn()
-                        } finally {
-                          await reload()
-                        }
-                        if (!keepTime) plan(undefined)
-                        say(done)
+                    watch={(t) =>
+                      watch({
+                        post: id,
+                        targets: [
+                          {
+                            provider: t.provider,
+                            external: t.external,
+                            label: t.label,
+                          },
+                        ],
+                        sent: true,
+                        open: true,
                       })
                     }
+                    submit={(fn, { asSaved, keepTime, targets } = {}) => {
+                      if (targets)
+                        watch({ post: id, targets, sent: false, open: true })
+                      const fail = (target: Target, problem: string) =>
+                        watch(
+                          (w) =>
+                            w && {
+                              ...w,
+                              targets: w.targets.map((t) =>
+                                t === target ? { ...t, problem } : t,
+                              ),
+                            },
+                        )
+                      return run(async () => {
+                        let done = ''
+                        try {
+                          if (!asSaved) await save()
+                          try {
+                            done = await fn(fail)
+                          } finally {
+                            await reload().catch((e) => {
+                              // It's on its way, and is asked about again soon.
+                              if (!targets || !done) throw e
+                            })
+                          }
+                        } catch (e) {
+                          // Nothing went out, which the message explains.
+                          if (targets) watch(undefined)
+                          throw e
+                        }
+                        if (!keepTime) plan(undefined)
+                        if (targets) watch((w) => w && { ...w, sent: true })
+                        say(targets ? '' : done)
+                      })
+                    }}
                   />
                 </fieldset>
               )}
@@ -997,6 +1059,27 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           </button>
         </div>
       </dialog>
+      {watched?.open && progressing && (
+        <Progress
+          items={progressing}
+          sent={watched.sent}
+          demo={accounts?.mode === 'demo'}
+          close={() => {
+            watch((w) =>
+              w && !follow(w, jobs).every(settled)
+                ? { ...w, open: false }
+                : undefined,
+            )
+            // The button that opened it may be gone.
+            requestAnimationFrame(() => {
+              if (document.activeElement === document.body)
+                document
+                  .querySelector<HTMLElement>('.view > section:not([hidden]) h1')
+                  ?.focus({ preventScroll: true })
+            })
+          }}
+        />
+      )}
       {/* Always present, since a region added with its text isn't announced. */}
       <div
         className="fixed right-5 bottom-5 z-5 flex max-h-[50svh] max-w-[min(calc(100vw-32px),420px)] items-center gap-3 overflow-y-auto rounded-control bg-control py-2 pr-2 pl-3.5 font-[520] text-ink shadow-float empty:hidden max-md:right-4 max-md:bottom-[calc(72px+env(safe-area-inset-bottom))]"

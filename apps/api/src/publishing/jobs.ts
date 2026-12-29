@@ -441,6 +441,8 @@ export function jobRoutes(app: Hono<AppEnv>) {
     )
     const { results } = await c.env.DB.prepare(
       `SELECT j.id,j.post,j.provider,j.external,j.label,j.status,j.version,j.due,j.reason,j.fix,j.remote,j.link,j.updated,p.deleted IS NOT NULL AS gone,
+ CASE WHEN j.status='uploading' THEN json_extract(j.checkpoint,'$.at')*100/a.size END AS uploaded,
+ CASE WHEN j.status='uploading' THEN json_extract(j.checkpoint,'$.again') END AS again,
  CASE WHEN j.provider='youtube' THEN json_extract(j.metadata,'$.title') ELSE a.name END AS title,
  CASE WHEN j.status='scheduled' THEN j.metadata END AS metadata,CASE WHEN j.status='scheduled' THEN p.draft END AS draft,c.id AS account
  FROM publish_jobs j JOIN media_assets a ON a.id=j.asset JOIN posts p ON p.id=j.post
