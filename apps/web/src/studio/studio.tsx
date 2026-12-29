@@ -735,7 +735,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           warn={warn}
         />
       </Sidebar>
-      <div className="view my-2 mr-2 min-w-0 flex-1 overflow-y-auto rounded-card border border-line bg-main [--content:1400px] max-md:m-0 max-md:overflow-visible max-md:rounded-none max-md:border-0">
+      <div className="view my-2 mr-2 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] rounded-card border border-line bg-main [--content:1400px] max-md:m-0 max-md:overflow-visible max-md:rounded-none max-md:border-0">
         <Planning view={view} badges={badges} />
         <section className={page} hidden={view !== 'create'}>
           <Head

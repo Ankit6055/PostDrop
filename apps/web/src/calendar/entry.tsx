@@ -112,11 +112,11 @@ export function Chip({
           <PlatformIcon
             key={p}
             name={p}
-            className="size-3 in-[.month]:hidden @max-[7rem]:hidden"
+            className="size-3 in-[.month]:hidden @max-[8.25rem]:hidden"
           />
         ))}
         {slot.jobs.length > 1 && (
-          <small className="text-2xs in-[.month]:hidden @max-[7rem]:hidden">
+          <small className="text-2xs in-[.month]:hidden @max-[8.25rem]:hidden">
             {slot.jobs.length}
           </small>
         )}
