@@ -123,6 +123,7 @@ type Question = {
 }
 
 function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
+  const [photo, setPhoto] = useState(user.image)
   const view = useView()
   const [accounts, update] = useState<Accounts>()
   const refresh = async () => {
@@ -695,6 +696,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       >
         <Profile
           user={user}
+          photo={photo}
+          setPhoto={setPhoto}
           current={view === 'account'}
           leaving={leaving}
           signOut={askToLeave}
@@ -938,6 +941,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 <Phone
                   key={source}
                   target={target}
+                  photo={photo}
                   src={source}
                   shown={view === 'create'}
                   broken={() => {

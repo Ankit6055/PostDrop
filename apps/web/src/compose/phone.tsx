@@ -2,6 +2,7 @@ import { Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Account, Platform } from '../accounts/accounts'
 import { initial } from '../shared/page'
+import { Photo } from '../shared/photo'
 import { instagram, youtube } from './app-icons'
 import { slider } from './cover'
 import { channelsFor, platforms, type Draft, type Text } from './draft'
@@ -49,8 +50,10 @@ export const targetFor = (targets: Target[], look: Look) =>
 const app = 'in-[.vacant]:opacity-45 max-md:in-[.vacant]:hidden '
 const icon = 'size-[1.8em]'
 const tabIcon = 'size-[2.4em]'
-const face =
-  'grid size-[2em] flex-none place-items-center rounded-full bg-[#6b6c73] font-semibold uppercase not-italic'
+// The faint edge keeps a dark photo apart from the black around it.
+const round =
+  'relative grid flex-none place-items-center overflow-hidden rounded-full has-[img]:after:absolute has-[img]:after:inset-0 has-[img]:after:rounded-full has-[img]:after:shadow-[inset_0_0_0_1px_#ffffff26] '
+const face = round + 'bg-[#6b6c73] font-semibold uppercase not-italic '
 const follow =
   'flex-none border px-[0.8em] text-[0.9em] font-semibold '
 const words = 'm-0 overflow-hidden text-left text-[0.95em] font-[450] text-white '
@@ -94,7 +97,7 @@ const status = (
 )
 
 // The controls each app draws over a video, after their 2026 players.
-function Overlay({ target }: { target: Target }) {
+function Overlay({ target, photo }: { target: Target; photo?: string | null }) {
   const [open, expand] = useState(false)
   const { p, text } = target
   if (p === 'youtube') {
@@ -120,7 +123,9 @@ function Overlay({ target }: { target: Target }) {
         </div>
         <div className={byline + 'bottom-[5.9em]'}>
           <div className="flex min-w-0 items-center gap-[0.6em]">
-            <i className={face}>{initial(channel)}</i>
+            <i className={face + 'size-[2em]'}>
+              <Photo src={photo}>{initial(channel)}</Photo>
+            </i>
             <b className="min-w-0 truncate" dir="auto">{channel}</b>
             <span className={follow + 'rounded-[2em] border-white bg-white py-[0.35em] text-[#0f0f0f]'}>Subscribe</span>
           </div>
@@ -166,7 +171,9 @@ function Overlay({ target }: { target: Target }) {
         }
       >
         <div className="flex min-w-0 items-center gap-[0.6em]">
-          <i className={face}>{initial(name)}</i>
+          <i className={face + 'size-[2em]'}>
+            <Photo src={photo}>{initial(name)}</Photo>
+          </i>
           <b className="min-w-0 truncate text-[0.95em] font-semibold">{name}</b>
           <span className={follow + 'rounded-[0.6em] border-[#ffffff80] py-[0.2em]'}>Follow</span>
         </div>
@@ -200,7 +207,7 @@ const tab =
 // The bar every iPhone has at the bottom, to swipe an app away.
 const swipe =
   'after:absolute after:bottom-[0.45em] after:left-1/2 after:h-[0.3em] after:w-[8.5em] after:-translate-x-1/2 after:rounded-[1em] after:bg-white '
-function Tabs({ target }: { target: Target }) {
+function Tabs({ target, photo }: { target: Target; photo?: string | null }) {
   if (target.p === 'youtube')
     return (
       <div
@@ -227,8 +234,8 @@ function Tabs({ target }: { target: Target }) {
           Subscriptions
         </span>
         <span className={tab}>
-          <i className="grid size-[2.4em] place-items-center rounded-full bg-[#6b6c73] font-semibold uppercase not-italic">
-            {initial(target.name || 'Your channel')}
+          <i className={face + 'size-[2.4em]'}>
+            <Photo src={photo}>{initial(target.name || 'Your channel')}</Photo>
           </i>
           You
         </span>
@@ -258,7 +265,11 @@ function Tabs({ target }: { target: Target }) {
           <instagram.Search className={barIcon} />
         </span>
         <span className={pill}>
-          <instagram.Profile className={barIcon} />
+          <i className={round + 'size-[1.8em]'}>
+            <Photo src={photo}>
+              <instagram.Profile className={barIcon} />
+            </Photo>
+          </i>
         </span>
       </div>
     </div>
@@ -276,12 +287,15 @@ const clock = (s: number) =>
 // when they just picked it, so there's nothing to wait for.
 export function Phone({
   target,
+  photo,
   src,
   shown,
   broken,
   children,
 }: {
   target: Target
+  // The person's own. The platforms' photos of their accounts aren't stored.
+  photo?: string | null
   src: string
   // Whether the page with the phone is the one on screen.
   shown: boolean
@@ -393,7 +407,7 @@ export function Phone({
             </div>
           )}
           {status}
-          <Overlay key={target.value} target={target} />
+          <Overlay key={target.value} target={target} photo={photo} />
           <div
             className={
               'bg-[#ffffff40] max-md:in-[.vacant]:hidden ' +
@@ -409,7 +423,7 @@ export function Phone({
               }
               style={{ width: length ? (100 * time) / length + '%' : 0 }} />
           </div>
-          <Tabs target={target} />
+          <Tabs target={target} photo={photo} />
         </div>
       </div>
       {src && !failed && (
