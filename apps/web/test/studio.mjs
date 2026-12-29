@@ -244,6 +244,9 @@ const checkProfile = async () => {
     buffer: await p.screenshot(),
   })
   await photo.waitFor()
+  // The preview shows it too, by the name and in the tab bar.
+  const faces = p.locator('.phone img')
+  assert.equal(await faces.count(), 2)
   // The photo and the hidden email both survive a reload.
   await p.reload()
   await photo.waitFor()
@@ -281,6 +284,7 @@ const checkProfile = async () => {
   await click('Remove photo')
   await removal.getByRole('button', { name: 'Remove photo' }).click()
   await photo.waitFor({ state: 'detached' })
+  assert.equal(await faces.count(), 0)
   await p.reload()
   await profile().waitFor()
   assert.equal(await photo.count(), 0)

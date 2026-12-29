@@ -15,6 +15,7 @@ import type { User } from './account'
 import { authClient } from '../lib/auth-client'
 import { Email, hideEmails, useEmailsHidden } from '../shared/email'
 import { initial } from '../shared/page'
+import { Photo } from '../shared/photo'
 import { setTheme, toggleTheme, useTheme } from '../shared/theme'
 
 const mac = /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
@@ -48,7 +49,6 @@ function Avatar({
   photo?: string | null
   size: string
 }) {
-  const [broken, fail] = useState<string>()
   return (
     <i
       className={
@@ -57,17 +57,7 @@ function Avatar({
       }
       aria-hidden
     >
-      {photo && photo !== broken ? (
-        <img
-          className="size-full object-cover"
-          src={photo}
-          alt=""
-          referrerPolicy="no-referrer"
-          onError={() => fail(photo)}
-        />
-      ) : (
-        initial(name)
-      )}
+      <Photo src={photo}>{initial(name)}</Photo>
     </i>
   )
 }
@@ -77,12 +67,16 @@ const item =
 
 export function Profile({
   user,
+  photo,
+  setPhoto,
   current,
   leaving,
   signOut,
   warn,
 }: {
   user: User
+  photo?: string | null
+  setPhoto: (photo: string | null) => void
   current: boolean
   leaving: boolean
   signOut: () => void
@@ -94,7 +88,6 @@ export function Profile({
   const menu = useRef<HTMLDivElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const removal = useRef<HTMLDialogElement>(null)
-  const [photo, setPhoto] = useState(user.image)
   const [saving, lock] = useState(false)
   const themes = useRef<HTMLDivElement>(null)
   const leave = useRef(0)
