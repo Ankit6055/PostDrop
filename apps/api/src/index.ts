@@ -54,17 +54,20 @@ app.use('/api/*', (c, next) =>
 
 // Longer than any draft or captions. Images and parts of a video are larger, and
 // their routes check the size themselves.
-const tooLong = bodyLimit({
-  maxSize: 2 * 1024 ** 2,
-  onError: (c) => c.json({ error: 'This is too long. Shorten it, then try again.' }, 413),
-})
+const upTo = (maxSize: number) =>
+  bodyLimit({
+    maxSize,
+    onError: (c) => c.json({ error: 'This is too long. Shorten it, then try again.' }, 413),
+  })
+const tooLong = upTo(2 * 1024 ** 2)
 app.use('/api/*', (c, next) =>
   /^\/api\/(images$|uploads\/[^/]+\/local\/)/.test(c.req.path)
     ? next()
     : tooLong(c, next),
 )
 
-// Nobody is signed in here yet, and starting to sign in stores something.
+// Nobody is signed in here yet, and starting to sign in stores what was sent.
+app.use('/api/auth/*', upTo(4096))
 app.use('/api/auth/*', async (c, next) => {
   if (
     c.env.LIMITER &&

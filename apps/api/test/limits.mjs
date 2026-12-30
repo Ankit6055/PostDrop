@@ -194,7 +194,7 @@ test('a creator can’t fill the database with drafts', async (t) => {
   fill(most.drafts - 2, '{}')
   const two = await Promise.all([save(second), save(uuid())])
   assert.deepEqual(two.map((r) => r.status).sort(), [200, 400])
-  assert.match(two.find((r) => r.status === 400).body.error, /limit for saved drafts/)
+  assert.match(two.find((r) => r.status === 400).body.error, /limit for saved posts/)
   // One that exists can still be changed, and a deleted one makes room.
   assert.equal((await save(first, { title: 'New' })).status, 200)
   w.db.exec("UPDATE posts SET deleted=1,draft='{}' WHERE draft='{}'")

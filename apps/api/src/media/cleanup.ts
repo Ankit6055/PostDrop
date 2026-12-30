@@ -1,6 +1,6 @@
 import { and, eq, lt } from 'drizzle-orm'
 import { createDb } from '../db'
-import { assets, grants } from '../db/schema'
+import { assets, grants, verification } from '../db/schema'
 import { report } from '../shared'
 const most = 10
 // Reserve orphans in the same statement that checks references. A saved draft
@@ -22,6 +22,10 @@ export async function cleanup(e: CloudflareBindings) {
   await createDb(e.DB)
     .delete(grants)
     .where(lt(grants.updated, Date.now() - 600000))
+  // Sign-ins that nobody finished. Better Auth only looks when one is finished.
+  await createDb(e.DB)
+    .delete(verification)
+    .where(lt(verification.expiresAt, new Date()))
   await sweep(e)
 }
 export async function sweep(e: CloudflareBindings) {

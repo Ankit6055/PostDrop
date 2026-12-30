@@ -426,12 +426,11 @@ test('a failed sign-in ends on PostDrop’s own page', async (t) => {
 })
 test('nothing reads a request that is too long', async (t) => {
   const { call } = world(t)
-  const long = { x: 'x'.repeat(2 * 1024 ** 2) }
-  for (const [user, route] of [
-    [null, 'POST /api/auth/sign-in/social'],
-    ['owner', 'PUT /api/posts/' + id.post],
+  for (const [user, route, size] of [
+    [null, 'POST /api/auth/sign-in/social', 4096],
+    ['owner', 'PUT /api/posts/' + id.post, 2 * 1024 ** 2],
   ])
-    assert.equal((await call(user, route, long)).status, 413, route)
+    assert.equal((await call(user, route, { x: 'x'.repeat(size) })).status, 413, route)
   // What a creator can really write fits.
   const own = { title: 't', description: 'd'.repeat(5000), privacy: 'public', audience: 'general', thumbnail: null }
   const channels = Array.from({ length: 50 }, (_, i) => ({
@@ -440,4 +439,12 @@ test('nothing reads a request that is too long', async (t) => {
     custom: own,
   }))
   assert.equal((await call('owner', 'PUT /api/posts/' + id.post, { ...draft, channels })).status, 200)
+})
+test('sign-ins that nobody finished are deleted once they expire', async (t) => {
+  const { env, db } = world(t)
+  const add = db.prepare("INSERT INTO verification(id,identifier,value,expires_at) VALUES(?,'x','x',?)")
+  add.run('old', Date.now() - 1000)
+  add.run('new', Date.now() + 60000)
+  await worker.scheduled({}, env)
+  assert.deepEqual(db.prepare('SELECT id FROM verification').all().map((r) => r.id), ['new'])
 })

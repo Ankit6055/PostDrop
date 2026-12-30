@@ -24,7 +24,7 @@ export async function spend(
   if (!taken.meta.changes)
     throw new Refusal(
       'busy',
-      'You’ve reached today’s limit for YouTube in PostDrop. Nothing was changed. Try again after midnight Pacific time, or use YouTube Studio.',
+      'You’ve reached today’s limit for YouTube in PostDrop, so this wasn’t sent. Try again after midnight Pacific time, or use YouTube Studio.',
       429,
     )
 }

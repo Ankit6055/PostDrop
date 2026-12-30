@@ -27,7 +27,7 @@ the private bucket. With signing keys, browsers send parts straight to R2. Eithe
 way the hosted demo allows 64 MB per file, 256 MB per creator and 1 GB in total,
 including incomplete uploads and saved drafts. Live mode allows 4 GB per file and
 20 GB per creator. The numbers are in `limits` in `apps/api/src/media/media.ts`. A creator can
-also have 3,000 files and 1,000 drafts with 10 MB of text (`most`, same file), since everyone
+also have 10,000 files and 5,000 drafts and published posts with 10 MB of text (`most`, same file), since everyone
 shares one database.
 Use generated clips for testing. Saved drafts retain their media.
 
@@ -459,8 +459,9 @@ older than a week. Apply migration 0012 before deploying this code. A creator ca
 make 60 changes a minute (`LIMITER` in `wrangler.jsonc`). The same limit applies to sign-in
 requests from one network, since Better Auth's own is off on Workers. After 30 failed YouTube
 posts in a day (`failures` in `jobs.ts`), a creator has to wait for the next one, because each
-retry takes one of the shared uploads. Requests other than images and video parts can have up to
-2 MB. Problems are logged as JSON with a `where` field; `report` removes addresses and anything token-like.
+retry takes one of the shared uploads. **Check again** stops after 60 YouTube posts that needed
+attention in a day (`rechecks`). Requests other than images and video parts can have up to
+2 MB, and sign-in requests 4 KB. Problems are logged as JSON with a `where` field; `report` removes addresses and anything token-like.
 
 A job that needs attention has a `fix`: `reconnect` or `resume`. Both continue from
 its checkpoint. A job becomes `failed`, and so can start over, only while the

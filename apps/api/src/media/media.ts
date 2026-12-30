@@ -315,7 +315,7 @@ const limits = (env: CloudflareBindings) =>
     : { file: 4096 * mib, owner: 20480 * mib, total: 0 }
 // Files and drafts live in one database for everyone, so each creator only gets
 // a part of it, far above what anyone needs.
-export const most = { files: 3000, drafts: 1000, text: 10 * mib }
+export const most = { files: 10000, drafts: 5000, text: 10 * mib }
 // Reserves the declared bytes atomically across concurrent uploads.
 export async function hold(
   env: CloudflareBindings,
@@ -355,7 +355,7 @@ export async function hold(
     .first<{ used: number; files: number }>())!
   check(
     files < most.files,
-    'You have too many files. Delete drafts you no longer need, then try again. Files not saved in a draft are removed after a day.',
+    'You have too many files. Delete drafts you no longer need, or published ones from History, then try again. Files not saved in a draft are removed after a day.',
     409,
   )
   check(
@@ -611,7 +611,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
           .bind(...fits)
           .first<number>('ok'),
         // Not a 409, which the studio takes for a change made elsewhere.
-        'You’ve reached the limit for saved drafts. Delete some you no longer need, then try again.',
+        'You’ve reached the limit for saved posts. Delete drafts you no longer need, or published ones from History, then try again.',
       )
       const live = await openDraft(c.env, owner, id)
       check(!live, 'This draft was changed in another tab or device.', 409)
