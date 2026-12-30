@@ -118,7 +118,16 @@ async function checkHero() {
       await feet.decode()
       const camera = box('.camera')
       const artwork = box('.artwork')
+      const inside = [...document.querySelectorAll('.pitch h1 *, .posts > *')]
+        .map((el) => el.getBoundingClientRect())
+        .every(({ left, right }) => left >= 0 && right <= innerWidth)
+      const posts = [...document.querySelectorAll('.posts > *')]
       return (
+        inside &&
+        posts.length === 2 &&
+        posts.every(
+          (post) => post.getBoundingClientRect().top > box('.actions').bottom,
+        ) &&
         camera.left >= 0 &&
         camera.right <= innerWidth &&
         camera.top >= box('.pitch').bottom &&
@@ -129,7 +138,7 @@ async function checkHero() {
     })
     assert.ok(
       fits,
-      'Camera and tripod must fit inside the hero at ' + width + 'px',
+      'The headline, posts and camera must fit inside the hero at ' + width + 'px',
     )
   }
 }

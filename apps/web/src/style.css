@@ -120,6 +120,8 @@
   --default-transition-timing-function: ease;
   --animate-arrive: arrive 0.3s ease-out;
   --animate-fill: fill-track 0.6s ease-out;
+  --animate-drop: drop 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+  --animate-split: split 0.7s 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   --animate-clap: clap 0.22s 0.13s;
   --animate-turn: turn 1.4s linear infinite;
   --animate-shimmer: shimmer 1.5s ease-in-out infinite both;
@@ -141,6 +143,20 @@
     from {
       opacity: 0;
       transform: translateY(8px);
+    }
+  }
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-70%) rotate(-14deg);
+    }
+  }
+  /* Two posts part from where they lie on top of each other. */
+  @keyframes split {
+    from {
+      opacity: 0;
+      rotate: 0deg;
+      transform: translate(var(--from), 12%);
     }
   }
   @keyframes fill-track {
