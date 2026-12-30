@@ -726,6 +726,43 @@ const checkCovers = async () => {
   await p.unroute('**/api/uploads')
   await yours.waitFor()
   assert.equal(await src('Instagram'), '')
+  // A video that only Instagram refuses says so, next to what helps.
+  const slow = execFileSync('ffmpeg', [
+    ...['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=180x320:r=10'],
+    ...['-t', '4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p'],
+    ...['-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1'],
+  ])
+  const reel = p.locator('.channel').first()
+  const attach = reel.locator('.picker')
+  assert.match(await attach.getAttribute('class'), /secondary/)
+  await replace('slow.mp4', slow)
+  await p.getByText(/Instagram can’t use it\. Add a different/).waitFor({ timeout: 15000 })
+  await reel.getByText('This video is 10 fps. Instagram needs 23–60.').waitFor()
+  assert.match(await attach.getAttribute('class'), /primary/)
+  const about = reel.getByRole('button', { name: 'About the video for Instagram' })
+  const tip = p.getByRole('tooltip').filter({ hasText: 'Only Instagram gets this video' })
+  await about.hover()
+  await tip.waitFor()
+  await p.mouse.move(0, 0)
+  await tip.waitFor({ state: 'hidden' })
+  await about.click()
+  await tip.waitFor()
+  if (process.env.SCREENSHOT_REFUSED)
+    for (const size of [{ width: 1200, height: 930 }, { width: 375, height: 800 }]) {
+      await resize(size)
+      await about.scrollIntoViewIfNeeded()
+      await p.screenshot({ path: `${process.env.SCREENSHOT_REFUSED}refused-${size.width}.png` })
+      assert.ok((await overflow()) <= 0)
+    }
+  await resize({ width: 1200, height: 930 })
+  await p.keyboard.press('Escape')
+  await tip.waitFor({ state: 'hidden' })
+  await reel.locator('input[accept^=video]').setInputFiles({
+    name: 'slow-too.mp4',
+    mimeType: 'video/mp4',
+    buffer: Buffer.concat([slow, Buffer.from([0, 0, 0, 8, 0x66, 0x72, 0x65, 0x65])]),
+  })
+  await p.getByText(/can’t use this one/).waitFor({ timeout: 15000 })
   // Instagram's own export goes with its frames, on both platforms.
   await p
     .locator('.channel')

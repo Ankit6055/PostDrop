@@ -98,6 +98,7 @@ const disc = (d: string) => icon(
 )
 export const CircleCheck = disc('m7.5 12 3 3 6-6')
 export const CircleAlert = disc('M12 7.5v5m0 4h0')
+export const Info = disc('M12 7.5h0m0 4v5')
 export const Clock = disc('M12 6.5V12l3.8 2.3')
 export const TriangleAlert = icon(
   <>

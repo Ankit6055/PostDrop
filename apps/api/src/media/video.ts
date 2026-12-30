@@ -23,35 +23,107 @@ export type Facts = {
 // Meta's reference for Reels says 300 MB, its Postman collection 1 GB.
 export const maxReel = 300_000_000
 
+const names: Record<string, string> = {
+  avc: 'H.264',
+  hevc: 'HEVC',
+  vp8: 'VP8',
+  vp9: 'VP9',
+  av1: 'AV1',
+  prores: 'ProRes',
+  mp3: 'MP3',
+  opus: 'Opus',
+  vorbis: 'Vorbis',
+  flac: 'FLAC',
+  ac3: 'Dolby Digital',
+  eac3: 'Dolby Digital Plus',
+}
+const named = (codec: string | null, other: string) =>
+  codec?.startsWith('pcm') || codec === 'ulaw' || codec === 'alaw'
+    ? 'uncompressed'
+    : (names[codec ?? ''] ?? other)
+// Rounded away from the limit, so that a value just past it doesn't read as
+// the limit itself.
+const over = (n: number) => String(Math.ceil(n * 10) / 10)
+const under = (n: number) => String(Math.floor(n * 10) / 10)
+const weight = (bytes: number) =>
+  bytes < 1e9 ? over(bytes / 1e6) + ' MB' : over(bytes / 1e9) + ' GB'
+function time(seconds: number) {
+  const s = Math.ceil(seconds)
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
+}
+
+// Everything that's wrong at once, so that one new export can settle it.
 function reelProblem(f: Facts, size: number) {
+  const found: string[] = []
   if (size > maxReel)
-    return 'Instagram takes files up to 300 MB. Attach a smaller Instagram export. YouTube can still use this one.'
-  if (f.duration < 3 || f.duration > 900)
-    return 'Use a Reel from 3 seconds to 15 minutes.'
+    found.push(`This video is ${weight(size)}. Instagram takes up to 300 MB.`)
+  if (f.duration < 3)
+    found.push(
+      `This video is ${under(f.duration)} seconds long. Instagram needs at least 3.`,
+    )
+  if (f.duration > 900)
+    found.push(
+      `This video is ${time(f.duration)} long. Instagram takes up to 15 minutes.`,
+    )
+  if (f.width > 1920)
+    found.push(
+      `This video is ${f.width} pixels wide. Instagram takes up to 1920.`,
+    )
   const ratio = f.width / f.height
-  if (
-    f.width > 1920 ||
-    !['avc', 'hevc'].includes(f.codec) ||
-    (f.audio && f.audio.codec !== 'aac') ||
-    !(f.fps >= 22.95 && f.fps <= 60.1)
-  )
-    return 'Use H.264 or HEVC, AAC audio, 23–60 fps and up to 1920 pixels wide.'
   if (!(ratio >= 0.01 && ratio <= 10))
-    return 'This video is too narrow or too wide for Instagram. Use 9:16.'
-  if (f.audio && !(f.audio.rate <= 48000 && [1, 2].includes(f.audio.channels)))
-    return 'Export the sound for Instagram in mono or stereo, at 48 kHz or less.'
+    found.push(
+      `This video is too ${ratio > 10 ? 'wide' : 'narrow'} for Instagram. Use 9:16.`,
+    )
+  if (!(f.fps >= 22.95 && f.fps <= 60.1))
+    found.push(
+      f.fps > 0
+        ? `This video is ${f.fps > 60 ? over(f.fps) : under(f.fps)} fps. Instagram needs 23–60.`
+        : 'The frame rate of this video can’t be read. Instagram needs 23–60 fps.',
+    )
+  if (!['avc', 'hevc'].includes(f.codec))
+    found.push(
+      `This video is in ${named(f.codec, 'another format')}. Instagram needs H.264 or HEVC.`,
+    )
   if (f.bitrate && f.bitrate > 25e6)
-    return 'Export this for Instagram at 25 Mbps or less.'
-  if ((f.chroma && f.chroma !== '4:2:0') || f.interlaced)
-    return 'Export this for Instagram as progressive video with 4:2:0 color.'
-  return ''
+    found.push(
+      `This video is ${over(f.bitrate / 1e6)} Mbps. Instagram takes up to 25 Mbps.`,
+    )
+  if (f.chroma && f.chroma !== '4:2:0')
+    found.push(`This video has ${f.chroma} color. Instagram needs 4:2:0.`)
+  if (f.interlaced)
+    found.push('This video is interlaced. Instagram needs progressive video.')
+  if (f.audio) {
+    const { codec, rate, channels } = f.audio
+    if (codec !== 'aac')
+      found.push(
+        `The sound is ${named(codec, 'in another format')}. Instagram needs AAC.`,
+      )
+    if (!(rate <= 48000))
+      found.push(
+        `The sound is ${over(rate / 1000)} kHz. Instagram takes up to 48 kHz.`,
+      )
+    if (![1, 2].includes(channels))
+      found.push(
+        `The sound has ${channels} channels. Instagram needs mono or stereo.`,
+      )
+  }
+  return found.join(' ')
+}
+function shortProblem(f: Facts) {
+  const found: string[] = []
+  if (f.duration > 180)
+    found.push(
+      `This video is ${time(f.duration)} long. YouTube Shorts can be up to 3 minutes.`,
+    )
+  if (f.width > f.height)
+    found.push(
+      `This video is ${f.width} × ${f.height}. YouTube Shorts need a square or vertical one.`,
+    )
+  return found.join(' ')
 }
 export const judge = (f: Facts, size: number) => ({
   instagram: reelProblem(f, size),
-  youtube:
-    f.duration > 180 || f.width > f.height
-      ? 'Use a square or vertical Short up to 3 minutes.'
-      : '',
+  youtube: shortProblem(f),
   // Cameras often write files this way, and Instagram may well take them.
   advice:
     f.front === false
