@@ -431,6 +431,8 @@ Analytics asks for one where it's needed. What Google granted is in `extras` of 
   Reading takes 1, and so do statistics and profile pictures. Units of a deleted account stay
   in the day's total.
 - Shorts can also carry the paid promotion label and name a brand partner.
+- Links to Shorts use `/shorts/`, so phones open the Shorts player. Migration 0015 corrects
+  the links saved before that. Apply it right after deploying.
 
 Before live use, enable the YouTube Reporting API in the Google Cloud project, and add both
 scopes to the consent screen and its verification. Apply migration 0014 before deploying this

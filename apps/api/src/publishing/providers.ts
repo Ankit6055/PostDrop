@@ -130,7 +130,9 @@ const full: Outcome = {
 function out(cp: Checkpoint, wanted: string, note?: string): Outcome {
   const at = {
     remote: cp.video,
-    link: 'https://www.youtube.com/watch?v=' + encodeURIComponent(cp.video!),
+    // Only Shorts are uploaded. Phones open this address in the Shorts player,
+    // and YouTube itself sends anything else on to its usual page.
+    link: 'https://www.youtube.com/shorts/' + encodeURIComponent(cp.video!),
   }
   if (!cp.visibility || !wanted || cp.visibility === wanted)
     return { ...at, status: 'published', reason: note || undefined }

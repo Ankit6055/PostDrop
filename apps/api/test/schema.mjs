@@ -57,3 +57,23 @@ test('every migration is listed once, in the order it runs', () => {
   assert.deepEqual(read('meta/_journal.json').entries.map((e) => e.tag + '.sql'), files)
   files.forEach((f, i) => assert.equal(Number(f.slice(0, 4)), i))
 })
+test('links saved before Shorts had their own are corrected', () => {
+  const { db } = database()
+  db.exec('PRAGMA foreign_keys=OFF')
+  const add = db.prepare(
+    `INSERT INTO publish_jobs(id,owner,updated,post,asset,provider,mode,external,label,metadata,status,due,link)
+     VALUES(?1,'o',0,?1,'a',?2,'live','e','','{}','published',0,?3)`,
+  )
+  add.run('1', 'youtube', 'https://www.youtube.com/watch?v=nZK_MDtzNXo')
+  add.run('2', 'instagram', 'https://www.instagram.com/reel/x/')
+  add.run('3', 'youtube', null)
+  const sql = readFileSync(new URL('0015_shorts_links.sql', folder), 'utf8')
+  // Running it twice changes nothing more.
+  for (let n = 0; n < 2; n++) {
+    db.exec(sql)
+    assert.deepEqual(
+      db.prepare('SELECT link FROM publish_jobs ORDER BY id').all().map((r) => r.link),
+      ['https://www.youtube.com/shorts/nZK_MDtzNXo', 'https://www.instagram.com/reel/x/', null],
+    )
+  }
+})

@@ -358,7 +358,7 @@ test('a video that is out never looks failed for its thumbnail', async (t) => {
     }
     const { status, link, reason, fix } = w.job()
     assert.deepEqual([status, fix], ['published', null], name)
-    assert.match(link, /watch\?v=v$/, name)
+    assert.match(link, /\/shorts\/v$/, name)
     assert.match(reason, /thumbnail couldn’t be added/, name)
     // Images that can't be read or sent are given up on after some tries.
     if (state === 'succeeded') assert.ok(steps < 80, name)
