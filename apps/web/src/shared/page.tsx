@@ -27,11 +27,16 @@ export const useTouch = media('(pointer: coarse)')
 // Where people asked for less motion.
 export const useStill = media('(prefers-reduced-motion: reduce)')
 
+const quick = { duration: 200, easing: 'ease' }
 // The highlight slides from the last choice to the new one. Each choice has its
 // own, so it's always in the right place, and only the way there is animated.
 // Choices that were not shown before, as after a resize, start with theirs in
-// place.
-export function useSlide<T extends HTMLElement>(choice: string, shown = true) {
+// place. Where a resize swaps one row of them for another, `shown` names the row.
+export function useSlide<T extends HTMLElement>(
+  choice: string,
+  shown: boolean | string = true,
+  timing = quick,
+) {
   const group = useRef<T>(null)
   // Null when nothing is chosen, and undefined before the choices are there.
   const last = useRef<HTMLElement | null>(undefined)
@@ -45,11 +50,12 @@ export function useSlide<T extends HTMLElement>(choice: string, shown = true) {
         )
       : undefined
     last.current = to
+    // The row it was in is gone.
+    const gone = from && !from.isConnected
     // Measured on its way, so a quick second click carries on from there.
     const start = from?.getBoundingClientRect()
     slide.current?.cancel()
-    if (still || !to || from === undefined || from === to) return
-    const timing = { duration: 200, easing: 'ease' }
+    if (still || !to || from === undefined || from === to || gone) return
     if (!start) {
       slide.current = to.animate({ opacity: [0, 1] }, timing)
       return
@@ -67,7 +73,7 @@ export function useSlide<T extends HTMLElement>(choice: string, shown = true) {
       },
       timing,
     )
-  }, [choice, shown, still])
+  }, [choice, shown, still, timing])
   return group
 }
 
@@ -140,7 +146,7 @@ export const field = 'grid min-w-0 grid-cols-1 gap-1.5 font-[520]'
 
 // Everything in a view but its header stays in the middle of a wide window.
 export const page =
-  'px-6 pb-16 max-md:px-4 max-md:pb-[calc(88px+env(safe-area-inset-bottom))] *:not-[.head]:mx-auto *:not-[.head]:max-w-(--content) '
+  'px-6 pb-16 max-md:px-4 max-md:pb-[calc(var(--bar)+24px)] *:not-[.head]:mx-auto *:not-[.head]:max-w-(--content) '
 
 // Under the tabs that phones have for the calendar and the lists, which already
 // name the view, the title is only for screen readers.

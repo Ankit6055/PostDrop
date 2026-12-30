@@ -91,6 +91,17 @@
   --shadow: 0 0 0 1px var(--line), 0 16px 40px #000000a6;
 }
 
+/* The tab bar of phones floats this far from the bottom edge, and clear of the
+   line that iPhones draw there. --bar is how high it reaches, for whatever has
+   to stay above it. */
+:root {
+  --gap: max(12px, calc(env(safe-area-inset-bottom) - 10px));
+  --bar: calc(60px + var(--gap));
+  @media (max-height: 560px) and (orientation: landscape) {
+    --bar: calc(48px + var(--gap));
+  }
+}
+
 @theme {
   /* In pixels, so that larger text doesn't also push everything apart. */
   --spacing: 4px;
