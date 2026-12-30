@@ -2,9 +2,9 @@ import { start } from './dispatch'
 import { same } from './drafts'
 import type { Hono } from 'hono'
 import { z } from 'zod'
-import { and, desc, eq, inArray, lte } from 'drizzle-orm'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import { createDb } from '../db'
-import { attempts, connections, jobs } from '../db/schema'
+import { attempts, jobs } from '../db/schema'
 import type { AppEnv } from '../index'
 import { mode, provider, connection, access } from '../accounts/accounts'
 import {
@@ -14,6 +14,7 @@ import {
   coverOf,
   draft,
   openDraft,
+  type Content,
   type Draft,
   verdict,
 } from '../media/media'
@@ -138,21 +139,19 @@ const within = (limits: Limit[]) => limits.map((l) => ' AND ' + l.sql).join('')
 const values = (limits: Limit[]) => limits.flatMap((l) => l.args)
 // Says which limit kept a statement from changing anything, if one did.
 async function explain(e: Env, limits: Limit[]) {
-  for (const l of limits)
-    check(
-      await e.DB.prepare(`SELECT ${l.sql} AS ok`)
-        .bind(...l.args)
-        .first<number>('ok'),
-      l.message,
-      409,
-    )
+  if (!limits.length) return
+  const results = await e.DB.batch<{ ok: number }>(
+    limits.map((l) => e.DB.prepare(`SELECT ${l.sql} AS ok`).bind(...l.args)),
+  )
+  for (let i = 0; i < limits.length; i++)
+    check(results[i].results[0]?.ok, limits[i].message, 409)
 }
+const nonUploadKeys = new Set(['simulateFailure', 'starts', 'again'])
 // Whether the provider may already hold something for this job. Requests that
 // didn't start an upload leave nothing there.
-const begun = (checkpoint: string) =>
-  Object.keys(JSON.parse(checkpoint)).some(
-    (k) => !['simulateFailure', 'starts', 'again'].includes(k),
-  )
+const begunObj = (cp: Record<string, unknown>) =>
+  Object.keys(cp).some((k) => !nonUploadKeys.has(k))
+const begun = (checkpoint: string) => begunObj(JSON.parse(checkpoint))
 // Starts a due job. Resolves to whether it runs, or to how long it's early.
 export async function begin(e: Env, id: string, version: number) {
   if (await claim(e, id, version)) return true
@@ -174,11 +173,12 @@ export async function begin(e: Env, id: string, version: number) {
   return Math.max(1000, j.due - Date.now())
 }
 export async function claim(e: Env, id: string, version: number) {
+  const now = Date.now()
   return e.DB.prepare(
-    `UPDATE publish_jobs SET status='uploading',updated=?,started=? WHERE id=? AND version=? AND mode=? AND status='scheduled' AND due<=? RETURNING *`,
+    `UPDATE publish_jobs SET status='uploading',updated=?,started=? WHERE id=? AND version=? AND mode=? AND status='scheduled' AND due<=? RETURNING id`,
   )
-    .bind(Date.now(), Date.now(), id, version, mode(e), Date.now())
-    .first<Job>()
+    .bind(now, now, id, version, mode(e), now)
+    .first<{ id: string }>()
 }
 // Takes one step. Resolves to how long to wait for the next, or to false.
 export async function tick(e: Env, id: string, version: number) {
@@ -197,16 +197,18 @@ export async function tick(e: Env, id: string, version: number) {
     .get()
   if (!j) return false
   const cp: Checkpoint = JSON.parse(j.checkpoint)
+  const meta: Content = JSON.parse(j.metadata)
   const before = { ...cp }
   let previous = j.checkpoint
   const save = async () => {
+    const next = JSON.stringify(cp)
     const r = await e.DB.prepare(
       'UPDATE publish_jobs SET checkpoint=?,updated=? WHERE id=? AND version=? AND status=? AND checkpoint=?',
     )
-      .bind(JSON.stringify(cp), Date.now(), id, version, j.status, previous)
+      .bind(next, Date.now(), id, version, j.status, previous)
       .run()
     check(r.meta.changes, 'Job changed', 409)
-    previous = JSON.stringify(cp)
+    previous = next
   }
   // Takes one of today's uploads, for all creators together, and saves that this
   // job did. Both or neither, so two runs of a job can't take two, and two jobs
@@ -255,8 +257,8 @@ export async function tick(e: Env, id: string, version: number) {
   }
   let result: Outcome
   try {
-    const acct = await connection(e, j.owner, j.provider, j.external)
     if (j.mode === 'demo') {
+      await connection(e, j.owner, j.provider, j.external)
       result = cp.simulateFailure
         ? {
             status: 'failed',
@@ -265,17 +267,25 @@ export async function tick(e: Env, id: string, version: number) {
         : j.tries === 0
           ? { status: 'processing' }
           : { status: 'published', remote: 'sample-' + j.id }
-    } else if (e.ALLOW_PUBLISH !== 'true')
+    } else if (e.ALLOW_PUBLISH !== 'true') {
+      await connection(e, j.owner, j.provider, j.external)
       result = halted(cp, 'Publishing is switched off right now. Try later.')
-    else {
-      const a = await asset(e, j.owner, j.asset)
+    } else {
+      const [acctRes, assetRes] = await Promise.allSettled([
+        connection(e, j.owner, j.provider, j.external),
+        asset(e, j.owner, j.asset),
+      ])
+      if (acctRes.status === 'rejected') throw acctRes.reason
+      if (assetRes.status === 'rejected') throw assetRes.reason
+      const acct = acctRes.value,
+        a = assetRes.value
       // It was confirmed some time ago, maybe under other rules.
-      const problem = begun(j.checkpoint)
+      const problem = begunObj(cp)
         ? ''
         : unfit(await verdict(e, a), j.provider)
       result = problem
         ? { status: 'failed', reason: problem }
-        : await advance(e, j, a, await access(e, acct), cp, save, admit)
+        : await advance(e, j, a, await access(e, acct), cp, save, admit, meta)
     }
   } catch (error) {
     if (lostAccess(error)) result = revoked
@@ -294,7 +304,7 @@ export async function tick(e: Env, id: string, version: number) {
   const reel = j.provider === 'instagram'
   if (
     tries >= (reel ? looks : checks) &&
-    ['processing', 'uploading'].includes(result.status)
+    (result.status === 'processing' || result.status === 'uploading')
   )
     result = !reel
       ? halted(cp, 'This is taking longer than expected.')
@@ -303,23 +313,9 @@ export async function tick(e: Env, id: string, version: number) {
         : cp.container
           ? unprepared
           : halted(cp, 'Instagram isn’t responding. Nothing was published.')
-  if (result === revoked) {
-    await db
-      .update(connections)
-      .set({ problem: 'reconnect' })
-      .where(
-        and(
-          eq(connections.owner, j.owner),
-          eq(connections.provider, j.provider),
-          eq(connections.external, j.external),
-          eq(connections.mode, j.mode),
-          // Set when the job was claimed.
-          lte(connections.updated, j.started!),
-        ),
-      )
-  }
-  result = conclude(cp, result, JSON.parse(j.metadata).privacy)
-  const [ended] = await e.DB.batch([
+  const wasRevoked = result === revoked
+  result = conclude(cp, result, meta.privacy)
+  const stmts = [
     e.DB.prepare(
       // Nothing is left to recover once a post is out, and a failed one starts
       // over, so neither keeps what recovery needs. One that waits for its
@@ -342,12 +338,20 @@ export async function tick(e: Env, id: string, version: number) {
     e.DB.prepare(
       `INSERT INTO publish_attempts(job,version,at,status,reason) SELECT id,version,updated,status,reason FROM publish_jobs WHERE id=? AND version=? AND status!=? AND changes()=1`,
     ).bind(j.id, version, j.status),
-  ])
+  ]
+  if (wasRevoked)
+    stmts.push(
+      e.DB.prepare(
+        `UPDATE connected_accounts SET problem='reconnect' WHERE owner=? AND provider=? AND external=? AND mode=? AND updated<=?`,
+      ).bind(j.owner, j.provider, j.external, j.mode, j.started!),
+    )
+  const [ended] = await e.DB.batch(stmts)
   const pace = j.mode === 'demo' ? 1000 : reel ? 60000 : rest(tries)
   // Another run of this job got further meanwhile, maybe even published it. What
   // this one concluded from the older checkpoint no longer holds, so look again.
   if (!ended.meta.changes) return pace
-  if (!['processing', 'uploading'].includes(result.status)) return false
+  if (result.status !== 'processing' && result.status !== 'uploading')
+    return false
   return Math.max(pace, result.after ?? 0)
 }
 // Why a platform wouldn't take a video, or nothing.
@@ -360,25 +364,32 @@ async function validate(
   p: 'instagram' | 'youtube',
   external: string,
 ) {
-  const raw = (await openDraft(e, owner, post))?.draft
+  const [draftRes, acctRes] = await Promise.allSettled([
+    openDraft(e, owner, post),
+    connection(e, owner, p, external),
+  ])
+  if (draftRes.status === 'rejected') throw draftRes.reason
+  const raw = draftRes.value?.draft
   check(raw, 'Draft not found', 404)
+  if (acctRes.status === 'rejected') throw acctRes.reason
+  const account = acctRes.value
   const draft: Draft = JSON.parse(raw)
-  const account = await connection(e, owner, p, external)
   check(
     draft[p] && draft.channels?.some((c) => c.id === account.id),
     'Select this account in the draft first',
   )
   const d = contentFor(draft, account.id)
-  const a = await asset(
-    e,
-    owner,
-    (p === 'instagram' && d.alternate) || d.original,
-  )
+  const cover = coverOf(p, d)
+  const [assetRes, coverRes] = await Promise.allSettled([
+    asset(e, owner, (p === 'instagram' && d.alternate) || d.original),
+    cover ? checkImages(e, owner, p, [cover]) : Promise.resolve(),
+  ])
+  if (assetRes.status === 'rejected') throw assetRes.reason
+  const a = assetRes.value
   check(a.status === 'ready', 'Replace the video')
   const problem = unfit(await verdict(e, a), p)
   check(!problem, problem)
-  const cover = coverOf(p, d)
-  if (cover) await checkImages(e, owner, p, [cover])
+  if (coverRes.status === 'rejected') throw coverRes.reason
   if (p === 'instagram')
     check(
       !crowded(d.caption),
@@ -455,19 +466,28 @@ export function jobRoutes(app: Hono<AppEnv>) {
         ...(shown ? [JSON.stringify(shown.split(','))] : []),
       )
       .all<Row>()
+    const parsedDrafts = new Map<string, Draft>()
     return c.json(
-      results.map(({ metadata, draft, ...j }) => ({
-        ...j,
-        // The draft was edited after this post was scheduled.
-        outdated:
-          !!metadata &&
-          !!draft &&
-          !same(
+      results.map(({ metadata, draft, ...j }) => {
+        let outdated = false
+        if (metadata && draft) {
+          let parsed = parsedDrafts.get(draft)
+          if (!parsed) {
+            parsed = JSON.parse(draft) as Draft
+            parsedDrafts.set(draft, parsed)
+          }
+          outdated = !same(
             j.provider,
             JSON.parse(metadata),
-            contentFor(JSON.parse(draft), j.account ?? undefined),
-          ),
-      })),
+            contentFor(parsed, j.account ?? undefined),
+          )
+        }
+        return {
+          ...j,
+          // The draft was edited after this post was scheduled.
+          outdated,
+        }
+      }),
     )
   })
   app.post('/api/jobs', async (c) => {
@@ -531,9 +551,18 @@ export function jobRoutes(app: Hono<AppEnv>) {
         ...values(limits),
       )
       .run()
-    if (r.meta.changes) c.executionCtx.waitUntil(start(e, id, 1, due ?? now))
+    if (r.meta.changes) {
+      c.executionCtx.waitUntil(start(e, id, 1, due ?? now))
+      return c.json({ id })
+    }
     const job = await createDb(e.DB)
-      .select()
+      .select({
+        id: jobs.id,
+        metadata: jobs.metadata,
+        asset: jobs.asset,
+        due: jobs.due,
+        status: jobs.status,
+      })
       .from(jobs)
       .where(
         and(
@@ -549,11 +578,11 @@ export function jobRoutes(app: Hono<AppEnv>) {
     check(job, 'Draft not found', 404)
     // Sending the same request twice is fine. A different one didn't happen.
     check(
-      job.id === id ||
-        (job.metadata === metadata &&
-          job.asset === a.id &&
-          (due ? job.due === due : job.due <= Date.now()) &&
-          !['failed', 'canceled'].includes(job.status)),
+      job.metadata === metadata &&
+        job.asset === a.id &&
+        (due ? job.due === due : job.due <= Date.now()) &&
+        job.status !== 'failed' &&
+        job.status !== 'canceled',
       'This draft was already sent to this account. Look at its status before you try again.',
       409,
     )
@@ -596,15 +625,16 @@ export function jobRoutes(app: Hono<AppEnv>) {
       'This post has changed meanwhile. Look at its status, then try again.',
       409,
     )
+    const started = begun(job.checkpoint)
     // A resumed job can be canceled after the provider already has its video.
     check(
-      job.status !== 'canceled' || !begun(job.checkpoint),
+      job.status !== 'canceled' || !started,
       'This post may already have started. Check the provider, then create a new post.',
       409,
     )
     // It continues with the content the provider already has.
     check(
-      (action !== 'edit' && !move) || !begun(job.checkpoint),
+      (action !== 'edit' && !move) || !started,
       'This post has already started, so it can’t be changed.',
       409,
     )
@@ -620,14 +650,15 @@ export function jobRoutes(app: Hono<AppEnv>) {
       media = job.asset,
       target = { external: job.external, label: job.label }
     // A post that continues took its place when it began.
-    const continues = resume && begun(job.checkpoint)
+    const continues = resume && started
     const time = continues ? job.due : (due ?? Date.now())
     if (!cancel && !resume)
       check(!due || due > Date.now(), 'Choose a future start time')
+    const p = provider.parse(job.provider)
     const limits =
       cancel || continues || (job.status === 'scheduled' && time === job.due)
         ? []
-        : limitsOn(e, owner, provider.parse(job.provider), job.external, time, id)
+        : limitsOn(e, owner, p, job.external, time, id)
     if (resume && job.provider === 'youtube' && job.mode === 'live') {
       const today = dayOf(Date.now())
       limits.push({
@@ -639,13 +670,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     }
     // Moving keeps the text, cover and video that were confirmed.
     if (!cancel && !resume && !move) {
-      const next = await validate(
-        e,
-        owner,
-        job.post,
-        provider.parse(job.provider),
-        job.external,
-      )
+      const next = await validate(e, owner, job.post, p, job.external)
       check(
         JSON.stringify(snapshot) === next.raw,
         'This draft was changed in another tab or device. Open it again from Drafts, then confirm it.',

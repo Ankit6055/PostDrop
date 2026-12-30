@@ -77,18 +77,16 @@ export function useOlder(jobs: Job[], query: string) {
   const latest = crowded && jobs
   useEffect(() => {
     if (!latest) return
-    let stale = false
-    api('/jobs?' + query).then(
+    const controller = new AbortController()
+    api('/jobs?' + query, undefined, 'GET', controller.signal).then(
       (jobs) => {
-        if (stale) return
+        if (controller.signal.aborted) return
         setOlder({ query, jobs })
         setProblem('')
       },
-      (e) => stale || setProblem(e.message),
+      (e) => controller.signal.aborted || setProblem(e.message),
     )
-    return () => {
-      stale = true
-    }
+    return () => controller.abort()
   }, [latest, query])
   if (!crowded) return { jobs, complete: true, problem: '' }
   const known = new Set(jobs.map((j) => j.id))
@@ -122,6 +120,9 @@ export const local = (time: number) =>
     .slice(0, 16)
 export const count = (n: number) => (n === 1 ? '1 account' : n + ' accounts')
 
+const listFormat = new Intl.ListFormat('en')
+const encoder = new TextEncoder()
+const angleRe = /[<>]/
 function missing(p: Platform, t: Text) {
   if (p === 'instagram')
     return crowded(t.caption)
@@ -133,14 +134,14 @@ function missing(p: Platform, t: Text) {
     !t.audience && 'the audience',
   ].filter((x) => x !== false)
   if (parts.length)
-    return 'Add ' + new Intl.ListFormat('en').format(parts) + ' first.'
+    return 'Add ' + listFormat.format(parts) + ' first.'
   // YouTube counts bytes, and most letters outside English take two or more.
-  if (new TextEncoder().encode(t.description).length > 5000)
+  if (encoder.encode(t.description).length > 5000)
     return 'Shorten the description. Emoji and non-English letters count as more than one character on YouTube.'
   if (tagLength(t.short?.tags ?? []) > 500)
     return 'Remove some tags. Together they can have up to 500 characters.'
   if (t.short?.partner && !isPartner(t.short.partner)) return badPartner
-  return /[<>]/.test(t.title + t.description)
+  return angleRe.test(t.title) || angleRe.test(t.description)
     ? 'Remove < and > from the title and description.'
     : ''
 }
@@ -330,15 +331,19 @@ export function Publishing({
       async (fail) => {
         const problems: string[] = []
         // One account's failure must not hold back the others.
-        for (const [i, r] of review.rows.entries())
-          await send(r).catch((e) => {
-            // Only the answer may have been lost.
-            const problem = isLost(e)
-              ? 'Can’t reach PostDrop, so this may have gone through. Check its status before you try again.'
-              : e.message
-            problems.push(r.label + ': ' + problem)
-            fail(targets[i], problem)
-          })
+        const settled = await Promise.allSettled(review.rows.map((r) => send(r)))
+        for (let i = 0; i < settled.length; i++) {
+          const outcome = settled[i]
+          if (outcome.status === 'fulfilled') continue
+          const r = review.rows[i]
+          const e = outcome.reason as Error
+          // Only the answer may have been lost.
+          const problem = isLost(e)
+            ? 'Can’t reach PostDrop, so this may have gone through. Check its status before you try again.'
+            : e.message
+          problems.push(r.label + ': ' + problem)
+          fail(targets[i], problem)
+        }
         const done = review.rows.length - problems.length
         if (!done) throw Error(problems.join(' '))
         pick({})

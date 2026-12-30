@@ -166,13 +166,19 @@ const pacific = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 })
 const dayMs = 86400000
+const midnightCache = new Map<string, number>()
 export const dayOf = (time: number) => pacific.format(time)
 export const shift = (day: string, n: number) =>
   new Date(Date.parse(day + 'T00:00Z') + n * dayMs).toISOString().slice(0, 10)
 export function midnight(day: string) {
+  const cached = midnightCache.get(day)
+  if (cached !== undefined) return cached
   // Midnight is 8:00 UTC, or 7:00 in summer.
   const winter = Date.parse(day + 'T08:00Z')
-  return dayOf(winter - 3600000) === day ? winter - 3600000 : winter
+  const value = dayOf(winter - 3600000) === day ? winter - 3600000 : winter
+  if (midnightCache.size >= 1000) midnightCache.clear()
+  midnightCache.set(day, value)
+  return value
 }
 export type Span = { from: string; to: string }
 // Whole days that are counted, since the others would always look like a drop.
@@ -200,17 +206,24 @@ export const period = (provider: string, days: number, now = Date.now()): Period
 // The moment it began.
 export const began = ({ from, rolling }: Period, now = Date.now()) =>
   rolling ? now - dayMs : midnight(from)
-export const daysIn = ({ from, to }: Span) =>
-  Array.from(
-    { length: Math.round((Date.parse(to) - Date.parse(from)) / dayMs) + 1 },
-    (_, i) => shift(from, i),
-  )
+export function daysIn({ from, to }: Span) {
+  const start = Date.parse(from + 'T00:00Z')
+  const len = Math.round((Date.parse(to + 'T00:00Z') - start) / dayMs) + 1
+  const out: string[] = []
+  for (let i = 0; i < len; i++)
+    out.push(new Date(start + i * dayMs).toISOString().slice(0, 10))
+  return out
+}
 
 // The last day YouTube has counted, going by the days it answered with. One day
 // too few is better than one that would look like a drop.
 export function counted(days: string[], now = Date.now()) {
-  const [first, last] = [-3, -1].map((n) => shift(dayOf(now), n))
-  const latest = days.reduce((a, b) => (a > b ? a : b), first)
+  const today = dayOf(now)
+  const first = shift(today, -3)
+  const last = shift(today, -1)
+  let latest = first
+  for (let i = 0; i < days.length; i++)
+    if (days[i] > latest) latest = days[i]
   return latest > last ? last : latest
 }
 

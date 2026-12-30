@@ -1,9 +1,9 @@
 import { cleanup } from './media/cleanup'
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { ZodError } from 'zod'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
-import { getAuth, parseOrigins, type AuthSession } from './lib/auth'
+import { getAuth, originSet, type AuthSession } from './lib/auth'
 import { HTTPException } from 'hono/http-exception'
 import { mediaRoutes } from './media/media'
 import { imageRoutes } from './media/images'
@@ -43,16 +43,16 @@ app.onError((e, c) => {
 
 // CORS must be registered before the auth routes. Credentials require an
 // explicit origin list (no "*").
-app.use('/api/*', (c, next) =>
-  cors({
-    origin: parseOrigins(c.env.TRUSTED_ORIGINS),
-    allowHeaders: ['Content-Type', 'Authorization'],
-    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    exposeHeaders: ['Content-Length'],
-    maxAge: 600,
-    credentials: true,
-  })(c, next),
-)
+const apiCors = cors({
+  origin: (origin, c: Context<AppEnv>) =>
+    originSet(c.env.TRUSTED_ORIGINS).has(origin) ? origin : null,
+  allowHeaders: ['Content-Type', 'Authorization'],
+  allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  exposeHeaders: ['Content-Length'],
+  maxAge: 600,
+  credentials: true,
+})
+app.use('/api/*', apiCors)
 
 // Longer than any draft or captions. Images and parts of a video are larger, and
 // their routes check the size themselves.
@@ -62,8 +62,10 @@ const upTo = (maxSize: number) =>
     onError: (c) => c.json({ error: 'This is too long. Shorten it, then try again.' }, 413),
   })
 const tooLong = upTo(2 * 1024 ** 2)
+const skipBodyLimit = /^\/api\/(auth\/|images$|uploads\/[^/]+\/local\/)/
+const callbackRoute = /^\/api\/connect\/\w+\/callback$/
 app.use('/api/*', (c, next) =>
-  /^\/api\/(images$|uploads\/[^/]+\/local\/)/.test(c.req.path)
+  c.req.method === 'GET' || skipBodyLimit.test(c.req.path)
     ? next()
     : tooLong(c, next),
 )
@@ -101,7 +103,7 @@ app.use('/api/*', async (c, next) => {
   c.header('X-Content-Type-Options', 'nosniff')
   if (
     c.req.method !== 'GET' &&
-    !parseOrigins(c.env.TRUSTED_ORIGINS).includes(c.req.header('Origin') ?? '')
+    !originSet(c.env.TRUSTED_ORIGINS).has(c.req.header('Origin') ?? '')
   ) {
     return c.json({ error: 'Invalid origin' }, 403)
   }
@@ -110,14 +112,14 @@ app.use('/api/*', async (c, next) => {
   })
   if (!result)
     // A provider sends the browser here, so an error has to be a page.
-    return /^\/api\/connect\/\w+\/callback$/.test(c.req.path)
+    return callbackRoute.test(c.req.path)
       ? c.redirect('/sign-in?error=session_ended')
       : c.json({ error: 'Sign in again' }, 401)
   // Parts of one video need many calls, and only an accepted upload has any.
   if (
     c.env.LIMITER &&
     c.req.method !== 'GET' &&
-    !/^\/api\/uploads\/./.test(c.req.path) &&
+    !(c.req.path.startsWith('/api/uploads/') && c.req.path.length > 13) &&
     !(await c.env.LIMITER.limit({ key: result.user.id })).success
   )
     return c.json(
@@ -151,15 +153,17 @@ export default {
   fetch: app.fetch,
   scheduled: async (_event: ScheduledController, e: CloudflareBindings) => {
     // One failing task must not hold back the others.
-    for (const [name, task] of Object.entries({
-      recover,
-      cleanup,
-      revoke,
-      retain,
-      track,
-      gather,
-      collect,
-    }))
-      await task(e).catch((error) => report(name, error))
+    const run = (
+      name: string,
+      task: (env: CloudflareBindings) => Promise<unknown>,
+    ) => task(e).catch((error) => report(name, error))
+    await Promise.all([
+      run('recover', recover),
+      run('cleanup', cleanup),
+      run('revoke', revoke).then(() => run('retain', retain)),
+      run('track', track),
+      run('gather', gather),
+      run('collect', collect),
+    ])
   },
 }

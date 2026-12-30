@@ -1,5 +1,5 @@
 import { Table2 } from '../shared/icons'
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import {
   dayOf,
   daysIn,
@@ -51,6 +51,19 @@ export function Daily({
     )
   }
   const empty = !values.some((v) => v !== null)
+  const marks = useMemo(
+    () =>
+      posts.map((p) => ({
+        day: dayOf(p.at),
+        title: p.title.trim() || 'Untitled post',
+      })),
+    [posts],
+  )
+  const daySet = useMemo(() => new Set(days), [days])
+  const hasPostedDay = useMemo(
+    () => marks.some((m) => daySet.has(m.day)),
+    [marks, daySet],
+  )
   return (
     <Panel
       title="Day by day"
@@ -143,10 +156,7 @@ export function Daily({
           label={labelOf(metric, a)}
           days={days}
           values={values}
-          marks={posts.map((p) => ({
-            day: dayOf(p.at),
-            title: p.title.trim() || 'Untitled post',
-          }))}
+          marks={marks}
           unit={hours ? 60 : 1}
           show={show}
           short={(n) =>
@@ -155,9 +165,7 @@ export function Daily({
           name={dayName}
         />
       )}
-      {!table &&
-        !empty &&
-        posts.some((p) => days.includes(dayOf(p.at))) && (
+      {!table && !empty && hasPostedDay && (
           <small className="flex items-center gap-1.75">
             <i className="size-2.25 flex-none rounded-full border-2 border-muted" /> A day you posted
           </small>

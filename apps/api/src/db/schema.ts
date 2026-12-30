@@ -31,6 +31,9 @@ export const assets = sqliteTable(
   },
   (t) => [
     index('asset_owner').on(t.owner, t.fingerprint),
+    index('asset_owner_active')
+      .on(t.owner, t.size)
+      .where(sql`status!='removed'`),
     index('stored_assets')
       .on(t.updated)
       .where(sql`status!='removed'`),
@@ -50,6 +53,9 @@ export const posts = sqliteTable(
   },
   (t) => [
     index('post_owner').on(t.owner, t.updated),
+    index('post_owner_active')
+      .on(t.owner, t.updated)
+      .where(sql`deleted IS NULL`),
     // Cleanup asks which videos are still in use.
     index('post_original').on(t.original),
     index('post_alternate').on(t.alternate),
@@ -88,6 +94,10 @@ export const connections = sqliteTable(
       t.provider,
       t.external,
     ),
+    index('connected_provider').on(t.mode, t.provider, t.external),
+    index('connected_insights')
+      .on(t.mode, t.provider, t.insights)
+      .where(sql`problem IS NULL`),
   ],
 )
 // The last answer from Instagram or YouTube, so opening a page again is quick.
@@ -106,6 +116,7 @@ export const insights = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.account, t.kind] }),
     index('old_insights').on(t.at),
+    index('insights_kind_at').on(t.kind, t.at, t.account),
   ],
 )
 // YouTube prepares how often thumbnails were seen as one file a day. This is the
@@ -136,7 +147,7 @@ export const reachDays = sqliteTable(
   },
   (t) => [
     primaryKey({ columns: [t.account, t.video, t.day] }),
-    index('reach_by_day').on(t.day),
+    index('reach_by_day').on(t.day, t.account),
   ],
 )
 // How a post grew, as the platforms only tell what it has at the moment. A row
@@ -171,23 +182,38 @@ export const quotaDays = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.day, t.owner] })],
 )
-export const grants = sqliteTable('oauth_grants', {
-  ...identity(),
-  session: text().notNull(),
-  stage: text().notNull(),
-  // The connected account being renewed, unless another one is being added.
-  account: text(),
-})
+export const grants = sqliteTable(
+  'oauth_grants',
+  {
+    ...identity(),
+    session: text().notNull(),
+    stage: text().notNull(),
+    // The connected account being renewed, unless another one is being added.
+    account: text(),
+  },
+  (t) => [
+    index('grant_owner').on(t.owner, t.mode, t.session, t.stage, t.updated),
+    index('grant_updated').on(t.updated),
+  ],
+)
 // Google consents that were given up here and still have to be ended there. They
 // outlive the account and the user, so nothing refers to either.
-export const revocations = sqliteTable('revocations', {
-  id: text().primaryKey(),
-  owner: text().notNull(),
-  external: text().notNull(),
-  secret: text().notNull(),
-  created: integer().notNull(),
-  attempted: integer(),
-})
+export const revocations = sqliteTable(
+  'revocations',
+  {
+    id: text().primaryKey(),
+    owner: text().notNull(),
+    external: text().notNull(),
+    secret: text().notNull(),
+    created: integer().notNull(),
+    attempted: integer(),
+  },
+  (t) => [
+    index('revocation_owner').on(t.owner),
+    index('revocation_external').on(t.external),
+    index('revocation_created').on(t.created),
+  ],
+)
 // How many uploads were started on YouTube each Pacific day, by everyone
 // together. Kept apart from the jobs, since one job can start several.
 export const uploadDays = sqliteTable('youtube_uploads', {
@@ -236,6 +262,25 @@ export const jobs = sqliteTable(
     index('job_asset').on(t.asset),
     // Counts a day's posts across all creators.
     index('job_days').on(t.mode, t.provider, t.due),
+    index('job_owner_due').on(t.owner, t.mode, t.due),
+    index('job_owner_daily')
+      .on(t.owner, t.mode, t.provider, t.due)
+      .where(sql`status!='canceled'`),
+    index('job_external_daily')
+      .on(t.mode, t.provider, t.external, t.due)
+      .where(sql`status!='canceled'`),
+    index('job_due_active')
+      .on(t.mode, t.due)
+      .where(sql`status IN ('scheduled','uploading','processing')`),
+    index('job_active')
+      .on(t.owner, t.status)
+      .where(sql`status NOT IN ('published','canceled')`),
+    index('job_detached')
+      .on(t.detached)
+      .where(sql`detached IS NOT NULL`),
+    index('job_account_published')
+      .on(t.owner, t.mode, t.provider, t.external, t.due)
+      .where(sql`status='published' AND remote IS NOT NULL`),
   ],
 )
 export const attempts = sqliteTable(
@@ -250,5 +295,9 @@ export const attempts = sqliteTable(
     status: text().notNull(),
     reason: text(),
   },
-  (t) => [index('job_attempts').on(t.job, t.at)],
+  (t) => [
+    index('job_attempts').on(t.job, t.at),
+    index('attempt_status_at').on(t.status, t.at, t.job),
+    index('attempt_job_id').on(t.job, t.id),
+  ],
 )

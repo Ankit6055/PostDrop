@@ -264,9 +264,17 @@ export function Fresh({ at, account }: { at?: number; account: string }) {
   const [busy, set] = useState(false)
   const [, tick] = useState(0)
   useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 20000)
-    return () => clearInterval(timer)
-  }, [])
+    if (!at || Date.now() - at >= 7 * 86400000) return
+    const step = () => {
+      if (!document.hidden) tick((n) => n + 1)
+    }
+    const timer = setInterval(step, 20000)
+    document.addEventListener('visibilitychange', step)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', step)
+    }
+  }, [at])
   return (
     <span className="flex items-center gap-1 text-caption text-muted">
       {at && <span>Updated {ago(at)}</span>}

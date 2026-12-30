@@ -122,6 +122,8 @@ const text = z.object({
   description: z.string().max(5000),
   tags: z.array(z.string().min(1).max(100)).max(100),
 })
+const asrRe = /^asr$/i
+const captionTimeRe = /^(\d+:)?\d\d:\d\d[.,]\d{3}\s+-->/m
 const language = z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/)
 const maxCaptions = 500_000
 
@@ -366,7 +368,7 @@ export function videoRoutes(app: Hono<AppEnv>) {
             id: String(x.id),
             language: String(x.snippet?.language ?? ''),
             name: String(x.snippet?.name ?? ''),
-            automatic: /^asr$/i.test(x.snippet?.trackKind),
+            automatic: asrRe.test(x.snippet?.trackKind),
           }),
         ),
       }
@@ -379,7 +381,7 @@ export function videoRoutes(app: Hono<AppEnv>) {
   const timed = async (c: Context<AppEnv>) => {
     const t = await input(c, track)
     check(
-      /^(\d+:)?\d\d:\d\d[.,]\d{3}\s+-->/m.test(t.text),
+      captionTimeRe.test(t.text),
       'Choose an SRT or VTT file, which says when each line is shown.',
     )
     return t

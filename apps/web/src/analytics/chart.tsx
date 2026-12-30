@@ -1,5 +1,6 @@
 import {
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -95,97 +96,96 @@ export function Chart({
   places?: number[]
 }) {
   const box = useRef<HTMLDivElement>(null)
+  const boxLeft = useRef(0)
   const [width, setWidth] = useState(0)
   const [picked, pick] = useState<number>()
   useLayoutEffect(() => {
-    const watch = new ResizeObserver(([e]) => setWidth(e.contentRect.width))
-    watch.observe(box.current!)
+    const el = box.current!
+    const watch = new ResizeObserver(([e]) => {
+      setWidth(e.contentRect.width)
+      boxLeft.current = el.getBoundingClientRect().left
+    })
+    watch.observe(el)
     return () => watch.disconnect()
   }, [])
-  const most = Math.max(0, ...values.map((v) => v ?? 0))
-  const steps = ticks(most / unit).map((x) => x * unit)
-  const top = steps.at(-1)!
-  // Millions are written out in some languages, as in "15 Mio. h".
-  const longest = Math.max(...steps.map((v) => short(v).length))
-  const left = Math.max(pad.left, 14 + 7 * longest)
   const last = days.length - 1
-  const wide = Math.max(1, width - left - pad.right)
-  const tall = height - pad.top - pad.bottom
-  const place = (i: number) => places?.[i] ?? i / Math.max(1, last)
-  const x = (i: number) => left + wide * place(i)
-  const y = (v: number) => pad.top + tall * (1 - v / top)
-  const at = ([i, v]: [number, number]) => [x(i), y(v)]
   // A shorter period may have fewer days than the one pointed at.
   const i = picked === undefined || picked > last ? undefined : picked
-  // As many dates as fit, always with the last one.
-  const every = Math.max(1, Math.ceil(days.length / Math.floor(wide / 76 || 1)))
-  const named = new Set<number>()
-  let next = -1
-  // Where a date begins and ends. The outer two stay inside.
-  const anchor = (n: number) => (n === last ? 'end' : n ? 'middle' : 'start')
-  const spot = (n: number) => {
-    const size = textWidth(name(days[n]))
-    const from = x(n) - { start: 0, middle: size / 2, end: size }[anchor(n)]
-    return [from, from + size]
-  }
-  for (let n = last; n >= 0; n--) {
-    // Several steps can fall on one date, which is named where it begins.
-    const fits =
-      next < 0 ||
-      (spot(n)[1] + 12 <= spot(next)[0] &&
-        name(days[n]) !== name(days[next]) &&
-        (!n || name(days[n]) !== name(days[n - 1])))
-    if (places ? fits : (last - n) % every === 0) {
-      named.add(n)
-      next = n
+  const marksByDay = useMemo(() => {
+    const map = new Map<string, Mark[]>()
+    for (const m of marks) {
+      let list = map.get(m.day)
+      if (!list) map.set(m.day, (list = []))
+      list.push(m)
     }
-  }
-  const posted = (day: string) => marks.filter((m) => m.day === day)
-  function move(e: KeyboardEvent) {
-    const next = {
-      ArrowLeft: Math.max(0, (i ?? last + 1) - 1),
-      ArrowRight: Math.min(last, (i ?? -1) + 1),
-      Home: 0,
-      End: last,
-    }[e.key]
-    if (e.key === 'Escape') pick(undefined)
-    if (next === undefined) return
-    e.preventDefault()
-    pick(next)
-  }
-  function point(e: PointerEvent) {
-    const from = e.currentTarget.getBoundingClientRect().left
-    const at = e.clientX - from
-    let near = 0
-    for (let n = 1; n <= last; n++)
-      if (Math.abs(x(n) - at) < Math.abs(x(near) - at)) near = n
-    pick(near)
-  }
-  return (
-    // The arrow keys move through its days, which its name explains.
-    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-    <div
-      ref={box}
-      className="chart relative min-w-0 touch-pan-y rounded-md"
-      style={{ height }}
-      tabIndex={0}
-      role="group"
-      aria-label={`${label} by ${by}. Use the arrow keys to read each ${by}.`}
-      onKeyDown={move}
-      onBlur={() => pick(undefined)}
-      onPointerDown={point}
-      onPointerMove={point}
-      // A finger leaves as it lifts, which is when there's time to read.
-      onPointerLeave={(e) => e.pointerType === 'touch' || pick(undefined)}
-    >
-      {width > 0 && (
-        <svg
-          // The width is set from the box, which must not grow with it.
-          className="absolute block [&_text]:fill-muted [&_text]:text-[11px] [&_text]:tabular-nums"
-          width={width}
-          height={height}
-          aria-hidden
-        >
+    return map
+  }, [marks])
+  const plot = useMemo(() => {
+    let most = 0
+    for (const v of values) if (v !== null && v > most) most = v
+    const steps = ticks(most / unit).map((v) => v * unit)
+    const top = steps.at(-1)!
+    // Millions are written out in some languages, as in "15 Mio. h".
+    let longest = 0
+    for (const v of steps) {
+      const len = short(v).length
+      if (len > longest) longest = len
+    }
+    const left = Math.max(pad.left, 14 + 7 * longest)
+    const wide = Math.max(1, width - left - pad.right)
+    const tall = height - pad.top - pad.bottom
+    const place = (idx: number) => places?.[idx] ?? idx / Math.max(1, last)
+    const x = (idx: number) => left + wide * place(idx)
+    const y = (v: number) => pad.top + tall * (1 - v / top)
+    const at = ([idx, v]: [number, number]) => [x(idx), y(v)]
+    // As many dates as fit, always with the last one.
+    const every = Math.max(1, Math.ceil(days.length / Math.floor(wide / 76 || 1)))
+    const named = new Set<number>()
+    let next = -1
+    // Where a date begins and ends. The outer two stay inside.
+    const anchor = (n: number) => (n === last ? 'end' : n ? 'middle' : 'start')
+    const labelCache = new Map<number, string>()
+    const labelAt = (n: number) => {
+      let s = labelCache.get(n)
+      if (s === undefined) {
+        s = name(days[n])
+        labelCache.set(n, s)
+      }
+      return s
+    }
+    const spot = (n: number) => {
+      const size = textWidth(labelAt(n))
+      const from = x(n) - { start: 0, middle: size / 2, end: size }[anchor(n)]
+      return [from, from + size]
+    }
+    for (let n = last; n >= 0; n--) {
+      // Several steps can fall on one date, which is named where it begins.
+      const fits =
+        next < 0 ||
+        (spot(n)[1] + 12 <= spot(next)[0] &&
+          labelAt(n) !== labelAt(next) &&
+          (!n || labelAt(n) !== labelAt(n - 1)))
+      if (places ? fits : (last - n) % every === 0) {
+        named.add(n)
+        next = n
+      }
+    }
+    const segs = runs(values).map((run) => {
+      if (run.length > 1) {
+        const path = line(run.map(at))
+        return {
+          key: run[0][0],
+          area: path + `L${x(run.at(-1)![0])},${y(0)}L${x(run[0][0])},${y(0)}Z`,
+          stroke: path,
+        }
+      }
+      return { key: run[0][0], cx: x(run[0][0]), cy: y(run[0][1]) }
+    })
+    return {
+      x,
+      y,
+      staticSvg: (
+        <>
           {steps.map((v) => (
             <g key={v}>
               <line
@@ -209,32 +209,37 @@ export function Chart({
                   y={height - 6}
                   textAnchor={anchor(n)}
                 >
-                  {name(day)}
+                  {labelAt(n)}
                 </text>
               ),
           )}
-          {runs(values).map((run) => (
-            <g key={run[0][0]}>
-              {run.length > 1 ? (
+          {segs.map((seg) => (
+            <g key={seg.key}>
+              {'stroke' in seg ? (
                 <>
                   <path
                     className="fill-[color-mix(in_srgb,var(--action)_10%,transparent)]"
-                    d={
-                      line(run.map(at)) +
-                      `L${x(run.at(-1)![0])},${y(0)}L${x(run[0][0])},${y(0)}Z`
-                    }
+                    d={seg.area}
                   />
-                  <path className="fill-none stroke-action stroke-2 [stroke-linecap:round] [stroke-linejoin:round]" d={line(run.map(at))} />
+                  <path
+                    className="fill-none stroke-action stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"
+                    d={seg.stroke}
+                  />
                 </>
               ) : (
                 // Between two days without numbers, a line has no length.
-                <circle className="fill-action stroke-surface stroke-2" cx={x(run[0][0])} cy={y(run[0][1])} r="3" />
+                <circle
+                  className="fill-action stroke-surface stroke-2"
+                  cx={seg.cx}
+                  cy={seg.cy}
+                  r="3"
+                />
               )}
             </g>
           ))}
           {days.map(
             (day, n) =>
-              posted(day).length > 0 && (
+              marksByDay.has(day) && (
                 <circle
                   key={day}
                   className="fill-surface stroke-muted stroke-2"
@@ -244,6 +249,62 @@ export function Chart({
                 />
               ),
           )}
+        </>
+      ),
+    }
+  }, [days, values, marksByDay, unit, width, last, places, short, name])
+  const { x, y, staticSvg } = plot
+  const pickedMarks = i !== undefined ? (marksByDay.get(days[i]) ?? []) : []
+  function move(e: KeyboardEvent) {
+    const next = {
+      ArrowLeft: Math.max(0, (i ?? last + 1) - 1),
+      ArrowRight: Math.min(last, (i ?? -1) + 1),
+      Home: 0,
+      End: last,
+    }[e.key]
+    if (e.key === 'Escape') pick(undefined)
+    if (next === undefined) return
+    e.preventDefault()
+    pick(next)
+  }
+  function point(e: PointerEvent) {
+    if (e.type === 'pointerdown')
+      boxLeft.current = e.currentTarget.getBoundingClientRect().left
+    const at = e.clientX - boxLeft.current
+    let near = 0
+    for (let n = 1; n <= last; n++)
+      if (Math.abs(x(n) - at) < Math.abs(x(near) - at)) near = n
+    pick(near)
+  }
+  return (
+    // The arrow keys move through its days, which its name explains.
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <div
+      ref={box}
+      className="chart relative min-w-0 touch-pan-y rounded-md"
+      style={{ height }}
+      tabIndex={0}
+      role="group"
+      aria-label={`${label} by ${by}. Use the arrow keys to read each ${by}.`}
+      onKeyDown={move}
+      onBlur={() => pick(undefined)}
+      onPointerEnter={(e) => {
+        boxLeft.current = e.currentTarget.getBoundingClientRect().left
+      }}
+      onPointerDown={point}
+      onPointerMove={point}
+      // A finger leaves as it lifts, which is when there's time to read.
+      onPointerLeave={(e) => e.pointerType === 'touch' || pick(undefined)}
+    >
+      {width > 0 && (
+        <svg
+          // The width is set from the box, which must not grow with it.
+          className="absolute block [&_text]:fill-muted [&_text]:text-[11px] [&_text]:tabular-nums"
+          width={width}
+          height={height}
+          aria-hidden
+        >
+          {staticSvg}
           {i !== undefined && (
             <>
               <line
@@ -279,15 +340,13 @@ export function Chart({
           <>
             <small>{told(days[i])}</small>
             <b>{values[i] === null ? 'No data' : show(values[i])}</b>
-            {posted(days[i])
-              .slice(0, 2)
-              .map((m, n) => (
-                <span key={n} className="truncate text-muted" dir="auto">
-                  {m.title}
-                </span>
-              ))}
-            {posted(days[i]).length > 2 && (
-              <small>and {posted(days[i]).length - 2} more posts</small>
+            {pickedMarks.slice(0, 2).map((m, n) => (
+              <span key={n} className="truncate text-muted" dir="auto">
+                {m.title}
+              </span>
+            ))}
+            {pickedMarks.length > 2 && (
+              <small>and {pickedMarks.length - 2} more posts</small>
             )}
           </>
         )}

@@ -2,11 +2,6 @@ import { policies, updated } from './policy'
 
 const { VITE_OPERATOR_NAME, VITE_OPERATOR_CONTACT, VITE_OPERATOR_COUNTRY } =
   import.meta.env
-const { privacy, terms, notice } = policies({
-  name: VITE_OPERATOR_NAME,
-  contact: VITE_OPERATOR_CONTACT,
-  country: VITE_OPERATOR_COUNTRY,
-})
 
 // The policies are plain HTML, so their styles are set from around them.
 const prose = [
@@ -20,6 +15,11 @@ const prose = [
 ].join(' ')
 
 export function mountLegal(el: HTMLElement, path: string) {
+  const { privacy, terms, notice } = policies({
+    name: VITE_OPERATOR_NAME,
+    contact: VITE_OPERATOR_CONTACT,
+    country: VITE_OPERATOR_COUNTRY,
+  })
   const isPrivacy = path === '/privacy'
   document.title =
     (isPrivacy ? 'Privacy policy' : 'Terms of service') + ' • PostDrop'

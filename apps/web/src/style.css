@@ -1,6 +1,5 @@
 @import '@ui-sdk/core/layer.css';
 @import 'tailwindcss';
-@import '@ui-sdk/core/web.css' layer(components);
 @source not '../test';
 
 /* Both palettes set the same names. The studio has its own pair. */
@@ -50,7 +49,7 @@
 /* One design in two palettes. Themes only swap colors, never sizes or layout:
    the canvas is the darkest, and whatever sits closer is lighter. Orange marks
    only the next step. */
-:root:has(.studio) {
+:root[data-studio] {
   --paper: #eeeeef;
   --main: #f8f8f9;
   --surface: #fff;
@@ -71,7 +70,7 @@
   --shadow: 0 0 0 1px var(--line), 0 12px 32px #0000001f;
   --display: 'Inter Variable', system-ui, sans-serif;
 }
-:root[data-theme='dark']:has(.studio) {
+:root[data-theme='dark'][data-studio] {
   --paper: #08090a;
   --main: #0f1011;
   --surface: #151617;

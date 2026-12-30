@@ -121,17 +121,18 @@ export const lasting = (days: string) =>
   days === '1' ? '24 hours' : days + ' days'
 // A day from the platform, which has no time or time zone.
 const date = (day: string) => new Date(day + 'T12:00')
-export const dayName = (day: string) =>
-  date(day).toLocaleDateString(undefined, {
-    calendar,
-    month: 'short',
-    day: 'numeric',
-  })
+const dayNameFormat = new Intl.DateTimeFormat(undefined, {
+  calendar,
+  month: 'short',
+  day: 'numeric',
+})
+const mediumDateFormat = new Intl.DateTimeFormat(undefined, {
+  calendar,
+  dateStyle: 'medium',
+})
+export const dayName = (day: string) => dayNameFormat.format(date(day))
 export const dates = (from: string, to: string) =>
-  new Intl.DateTimeFormat(undefined, {
-    calendar,
-    dateStyle: 'medium',
-  }).formatRange(date(from), date(to))
+  mediumDateFormat.formatRange(date(from), date(to))
 // How long ago something was, for what is about now.
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'always' })
 export function ago(time: number, now = Date.now()) {
@@ -141,10 +142,7 @@ export function ago(time: number, now = Date.now()) {
   if (minutes < 1440) return relative.format(-Math.floor(minutes / 60), 'hour')
   if (minutes < 7 * 1440)
     return relative.format(-Math.floor(minutes / 1440), 'day')
-  return new Date(time).toLocaleDateString(undefined, {
-    calendar,
-    dateStyle: 'medium',
-  })
+  return mediumDateFormat.format(time)
 }
 export const share = (part?: number | null, whole?: number | null) =>
   typeof part === 'number' && whole ? (100 * part) / whole : null

@@ -17,11 +17,16 @@ export const gap = (at: string) =>
   `CASE WHEN ${at}>?1-${2 * day} THEN ${29 * minute} ELSE ${6 * 60 * minute} END`
 
 export async function record(e: Env, a: Account, posts: Post[]) {
-  const now = Date.now()
-  const rows = posts
-    .filter((p) => p.kind !== 'story' && p.at > now - kept * day)
-    .filter((p) => typeof p.stats.views === 'number')
-    .map(({ id, at, stats }) => ({ id, at, ...stats }))
+  const now = Date.now(),
+    cutoff = now - kept * day
+  const rows: Record<string, unknown>[] = []
+  for (const p of posts)
+    if (
+      p.kind !== 'story' &&
+      p.at > cutoff &&
+      typeof p.stats.views === 'number'
+    )
+      rows.push({ id: p.id, at: p.at, ...p.stats })
   if (!rows.length) return
   await e.DB.prepare(
     // The account may have been disconnected meanwhile.
@@ -64,9 +69,11 @@ export const jobs = `FROM publish_jobs j JOIN connected_accounts c
 // What was published here on an account since a moment.
 export async function published(e: Env, a: Account, since: number) {
   const { results } = await e.DB.prepare(
-    `SELECT j.remote ${jobs} AND c.id=? AND j.due>=? ORDER BY j.due DESC LIMIT 10`,
+    `SELECT remote FROM publish_jobs
+ WHERE owner=? AND mode='live' AND provider=? AND external=? AND status='published' AND remote IS NOT NULL AND due>=?
+ ORDER BY due DESC LIMIT 10`,
   )
-    .bind(a.id, since)
+    .bind(a.owner, a.provider, a.external, since)
     .all<{ remote: string }>()
   return results.map((r) => r.remote)
 }

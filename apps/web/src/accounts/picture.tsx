@@ -3,13 +3,41 @@ import { api } from '../shared/api'
 import { initial } from '../shared/page'
 import { Photo } from '../shared/photo'
 
+const cacheTtl = 5 * 60000
+let cachedKey: unknown
+let cachedAt = 0
+let cachedData: Record<string, string> | undefined
+let inflight: Promise<Record<string, string>> | undefined
+
 // The profile pictures of connected accounts, by the account's ID. They're asked
 // for again when what they depend on changes.
 export function usePictures(on: unknown) {
-  const [pictures, set] = useState<Record<string, string>>({})
+  const [pictures, set] = useState<Record<string, string>>(
+    () => (cachedKey === on && cachedData) || {},
+  )
   useEffect(() => {
+    if (cachedKey === on && cachedData && Date.now() - cachedAt < cacheTtl) {
+      set(cachedData)
+      return
+    }
     let stale = false
-    api('/pictures').then(
+    const req =
+      cachedKey === on && inflight
+        ? inflight
+        : (cachedKey = on,
+          (inflight = api('/pictures').then(
+            (found: Record<string, string>) => {
+              cachedData = found
+              cachedAt = Date.now()
+              inflight = undefined
+              return found
+            },
+            (e) => {
+              inflight = undefined
+              throw e
+            },
+          )))
+    req.then(
       (found) => stale || set(found),
       () => {},
     )

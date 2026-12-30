@@ -33,6 +33,13 @@ export type View = {
   drop: (s: Slot, to: number) => void
 }
 const columns = 'grid grid-cols-[3.625rem_repeat(7,minmax(0,1fr))] '
+const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
+const hourFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric' })
+const hourLabels = Array.from({ length: 23 }, (_, i) => ({
+  i,
+  top: down((i + 1) * 60),
+  label: hourFormat.format(new Date(2026, 0, 1, i + 1)),
+}))
 export function Week({
   shown,
   now,
@@ -109,7 +116,7 @@ export function Week({
               (endOf(d) <= now ? 'text-muted' : '')
             }
           >
-            <small>{d.toLocaleDateString(undefined, { weekday: 'short' })}</small>
+            <small>{weekdayFormat.format(d)}</small>
             <b
               className={today}
               aria-current={sameDay(now, d) ? 'date' : undefined}>
@@ -133,14 +140,12 @@ export function Week({
       {/* Three rem an hour, so that larger text gets more room. */}
       <div className={columns + 'relative h-[72rem]'}>
         <div className="hours relative" aria-hidden>
-          {Array.from({ length: 23 }, (_, i) => (
+          {hourLabels.map(({ i, top: y, label }) => (
             <small
               key={i}
               className="absolute right-2 -translate-y-1/2 text-2xs leading-none whitespace-nowrap"
-              style={{ top: down((i + 1) * 60) }}>
-              {new Date(2026, 0, 1, i + 1).toLocaleTimeString(undefined, {
-                hour: 'numeric',
-              })}
+              style={{ top: y }}>
+              {label}
             </small>
           ))}
         </div>

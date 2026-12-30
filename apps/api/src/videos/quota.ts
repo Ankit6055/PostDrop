@@ -16,8 +16,10 @@ export async function spend(
   const today = dayOf(Date.now())
   const taken = await e.DB.prepare(
     `INSERT INTO youtube_quota(day,owner,used) SELECT ?1,?2,?3
- WHERE coalesce((SELECT sum(used) FROM youtube_quota WHERE day=?1),0)+?3<=?4
- AND coalesce((SELECT used FROM youtube_quota WHERE day=?1 AND owner=?2),0)+?3<=?5
+ WHERE EXISTS(SELECT 1 FROM (
+  SELECT coalesce(sum(used),0) AS total,coalesce(sum(CASE WHEN owner=?2 THEN used ELSE 0 END),0) AS mine
+  FROM youtube_quota WHERE day=?1
+ ) WHERE total+?3<=?4 AND mine+?3<=?5)
  ON CONFLICT DO UPDATE SET used=used+excluded.used`,
   )
     .bind(today, owner, units, everyone, each)

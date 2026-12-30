@@ -3,7 +3,7 @@ import type { connections } from '../db/schema'
 import { report } from '../shared'
 import { asker, Limited } from './ask'
 import { stories } from './instagram'
-import { filled, keep, recall, rest, resting, version } from './kept'
+import { filled, keep, recall, rest, restPause, version } from './kept'
 import type { Post } from './statistics'
 
 // Instagram forgets a story's numbers once it ends, after a day. So PostDrop
@@ -13,11 +13,17 @@ type Account = typeof connections.$inferSelect
 const hour = 3600000
 // With the week that answers are kept after the last look, that's 28 days.
 const kept = 21 * 24 * hour
-export async function remember(e: Env, a: Account, posts: Post[]) {
-  const had: Post[] = (await recall(e, a, 'stories:kept'))?.data.posts ?? []
-  const ids = new Set(posts.map((p) => p.id))
-  const all = [...filled(posts, had), ...had.filter((p) => !ids.has(p.id))]
-    .filter((p) => p.at > Date.now() - kept)
+export async function remember(
+  e: Env,
+  a: Account,
+  posts: Post[],
+  known?: Post[],
+) {
+  const had: Post[] =
+    known ?? (await recall(e, a, 'stories:kept'))?.data.posts ?? []
+  const cutoff = Date.now() - kept
+  const all = filled(posts, had, true)
+    .filter((p) => p.at > cutoff)
     .sort((x, y) => y.at - x.at)
     .slice(0, 100)
   await keep(e, a, 'stories:kept', { posts: all })
@@ -37,32 +43,41 @@ export async function gather(e: Env) {
  JOIN account_insights seen ON seen.account=c.id AND seen.kind=?1
  LEFT JOIN account_insights tried ON tried.account=c.id AND tried.kind=?2
  WHERE c.provider='instagram' AND c.mode='live' AND c.insights=1 AND c.problem IS NULL
- AND seen.at>?3 AND coalesce(tried.at,0)<=?4 ORDER BY tried.at LIMIT 1`,
+ AND seen.at>?3 AND coalesce(tried.at,0)<=?4
+ AND NOT EXISTS(SELECT 1 FROM account_insights r WHERE r.account=c.id AND r.kind=?5 AND r.at>?6)
+ ORDER BY tried.at LIMIT 1`,
   )
     .bind(
       version + 'latest',
       version + 'stories:tried',
       now - 7 * 24 * hour,
       now - gap,
+      version + 'rest',
+      now - restPause,
     )
     .first<Account>()
   if (!a) return
   // First, so one that fails can't hold up the others.
-  await keep(e, a, 'stories:tried', {})
-  if (await resting(e, a)) return
+  const [, keptRow] = await Promise.all([
+    keep(e, a, 'stories:tried', {}),
+    recall(e, a, 'stories:kept'),
+  ])
   try {
-    const had: Post[] = (await recall(e, a, 'stories:kept'))?.data.posts ?? []
+    const had: Post[] = keptRow?.data.posts ?? []
     const read = new Set(had.map((p) => p.id))
     let unread = 0
     const ask = asker(await access(e, a))
     const { posts } = await stories(e, a, ask, (up) => {
-      const [old, fresh] = [true, false].map((known) =>
-        up.toReversed().filter((m) => read.has(String(m.id)) === known),
-      )
+      const fresh: any[] = []
+      const old: any[] = []
+      for (let i = up.length - 1; i >= 0; i--) {
+        const m = up[i]
+        ;(read.has(String(m.id)) ? old : fresh).push(m)
+      }
       unread = fresh.length
       return [...fresh, ...old].slice(0, atOnce)
     })
-    if (posts.length) await remember(e, a, posts)
+    if (posts.length) await remember(e, a, posts, had)
     if (ask.gaps()?.limited) await rest(e, a)
     // Some are left, so it's this account's turn again, after the others.
     else if (unread > atOnce) await keep(e, a, 'stories:tried', {}, now - gap)

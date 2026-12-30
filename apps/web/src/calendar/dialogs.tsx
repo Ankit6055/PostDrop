@@ -236,14 +236,24 @@ export function Change({
     act(async () => {
       const problems: string[] = []
       // One account's failure must not hold back the others.
-      for (const j of waiting)
-        await api(
-          '/jobs/' + j.id,
-          to
-            ? { action: 'move', version: j.version, due }
-            : { action: 'cancel', version: j.version },
-          'PATCH',
-        ).catch((e) => problems.push(j.label.trim() + ': ' + e.message))
+      const settled = await Promise.allSettled(
+        waiting.map((j) =>
+          api(
+            '/jobs/' + j.id,
+            to
+              ? { action: 'move', version: j.version, due }
+              : { action: 'cancel', version: j.version },
+            'PATCH',
+          ),
+        ),
+      )
+      for (let i = 0; i < settled.length; i++) {
+        const outcome = settled[i]
+        if (outcome.status === 'rejected')
+          problems.push(
+            waiting[i].label.trim() + ': ' + (outcome.reason as Error).message,
+          )
+      }
       const done = waiting.length - problems.length
       if (!done) throw Error(problems.join(' '))
       const what = to ? `Moved to ${when(due)}` : 'Schedule canceled'

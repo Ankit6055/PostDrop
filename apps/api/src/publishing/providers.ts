@@ -244,6 +244,9 @@ async function wait(r: Response): Promise<Outcome & { unclear?: boolean }> {
   return failed
 }
 const data = async (r: Response) => await r.json<any>()
+const igLinkRe = /^https:\/\/(www\.)?instagram\.com\//
+const ytLocationRe = /^https:\/\/(www|youtube)\.googleapis\.com\//
+const rangeRe = /^bytes=0-(\d+)$/
 export async function advance(
   e: CloudflareBindings,
   j: Job,
@@ -254,8 +257,9 @@ export async function advance(
   // Saves like the above and takes one of the day's YouTube uploads with it, or
   // does neither and resolves to false.
   admit: () => Promise<boolean> = async () => (await save(), true),
+  parsed?: Content,
 ): Promise<Outcome> {
-  const d: Content = JSON.parse(j.metadata)
+  const d: Content = parsed ?? JSON.parse(j.metadata)
   const cover = coverOf(j.provider, d)
   const headers = { Authorization: 'Bearer ' + token }
   const get = (
@@ -275,12 +279,16 @@ export async function advance(
   if (j.provider === 'instagram') {
     const base = graph(e) + '/'
     if (!cp.container) {
+      const [videoUrl, coverUrl] = await Promise.all([
+        signed(e, a),
+        cover ? signed(e, { ...a, id: cover }) : null,
+      ])
       const body = new URLSearchParams({
         media_type: 'REELS',
         caption: d.caption,
-        video_url: await signed(e, a),
+        video_url: videoUrl,
       })
-      if (cover) body.set('cover_url', await signed(e, { ...a, id: cover }))
+      if (coverUrl) body.set('cover_url', coverUrl)
       const { trial, feed, collaborators, ai } = d.reel ?? {}
       // A trial Reel can't have collaborators, and isn't shown in the feed yet.
       if (trial)
@@ -356,10 +364,7 @@ export async function advance(
       status: 'published',
       remote: id,
       link:
-        typeof link === 'string' &&
-        /^https:\/\/(www\.)?instagram\.com\//.test(link)
-          ? link
-          : undefined,
+        typeof link === 'string' && igLinkRe.test(link) ? link : undefined,
     }
   }
   if (cp.video) {
@@ -387,20 +392,20 @@ export async function advance(
         await save()
         return out(cp, d.privacy, note)
       }
-      if (cp.thumbnail === undefined) {
-        cp.thumbnail = 0
-        await save()
-      }
       // A Short may ignore a thumbnail set before processing is over.
       if (
         item?.processingDetails?.processingStatus === 'processing' &&
         j.tries < patience
-      )
+      ) {
+        if (cp.thumbnail === undefined) {
+          cp.thumbnail = 0
+          await save()
+        }
         return processing
-      if (cp.thumbnail >= thumbnailTries) return finish(without)
-      cp.thumbnail++
-      await save()
-      const image = await e.MEDIA.get(cover)
+      }
+      if ((cp.thumbnail ?? 0) >= thumbnailTries) return finish(without)
+      cp.thumbnail = (cp.thumbnail ?? 0) + 1
+      const [, image] = await Promise.all([save(), e.MEDIA.get(cover)])
       if (!image) return finish(without)
       // Setting the same thumbnail again after a lost answer changes nothing.
       const set = await get(
@@ -507,11 +512,7 @@ export async function advance(
       return { ...uploading, after: Math.max(cp.again - Date.now(), 0) }
     }
     const location = r.headers.get('location')
-    if (
-      !location ||
-      !/^https:\/\/(www|youtube)\.googleapis\.com\//.test(location)
-    )
-      return failed
+    if (!location || !ytLocationRe.test(location)) return failed
     cp.session = await seal(e, j.id, location)
     delete cp.again
     await save()
@@ -527,7 +528,7 @@ export async function advance(
   let refused = !cp.last
   for (let n = 0; r.status === 308; n++) {
     const range = r.headers.get('range')
-    const start = range ? Number(range.match(/^bytes=0-(\d+)$/)?.[1]) + 1 : 0
+    const start = range ? Number(range.match(rangeRe)?.[1]) + 1 : 0
     if (!Number.isSafeInteger(start) || start >= a.size) return uncertain
     const moved = start !== (cp.at ?? 0)
     cp.at = start
@@ -539,8 +540,10 @@ export async function advance(
       await save()
       return uploading
     }
-    if (moved || cp.last) await save()
-    const part = await e.MEDIA.get(a.id, { range: { offset: start, length } })
+    const [, part] = await Promise.all([
+      moved || cp.last ? save() : Promise.resolve(),
+      e.MEDIA.get(a.id, { range: { offset: start, length } }),
+    ])
     if (!part) return failed
     r = await get(url, {
       method: 'PUT',

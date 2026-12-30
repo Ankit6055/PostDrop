@@ -120,6 +120,13 @@
       "when": 1798648797436,
       "tag": "0016_post_readings",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798663485544,
+      "tag": "0017_performance_indexes",
+      "breakpoints": true
     }
   ]
 }

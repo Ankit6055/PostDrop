@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { createDb } from '../db'
 import { insights, type connections } from '../db/schema'
 import { daysIn, type Post, type Span } from './statistics'
@@ -17,7 +17,25 @@ export async function recall(e: Env, a: Account, kind: string) {
     .get()
   return kept && { at: kept.at, data: JSON.parse(kept.data) }
 }
-export const keep = (
+export async function recallMany(e: Env, a: Account, kinds: string[]) {
+  const rows = await createDb(e.DB)
+    .select({ kind: insights.kind, at: insights.at, data: insights.data })
+    .from(insights)
+    .where(
+      and(
+        eq(insights.account, a.id),
+        inArray(
+          insights.kind,
+          kinds.map((k) => version + k),
+        ),
+      ),
+    )
+  const out = new Map<string, { at: number; data: any }>()
+  for (const r of rows)
+    out.set(r.kind.slice(version.length), { at: r.at, data: JSON.parse(r.data) })
+  return out
+}
+export const keepStmt = (
   e: Env,
   a: Account,
   kind: string,
@@ -28,15 +46,20 @@ export const keep = (
   e.DB.prepare(
     `INSERT INTO account_insights(account,kind,at,data) SELECT id,?,?,? FROM connected_accounts WHERE id=?
  ON CONFLICT(account,kind) DO UPDATE SET at=excluded.at,data=excluded.data`,
-  )
-    .bind(version + kind, at, JSON.stringify(data), a.id)
-    .run()
+  ).bind(version + kind, at, JSON.stringify(data), a.id)
+export const keep = (
+  e: Env,
+  a: Account,
+  kind: string,
+  data: object,
+  at = Date.now(),
+) => keepStmt(e, a, kind, data, at).run()
 
 // A platform that wants fewer calls gets none for this long.
-const pause = 15 * 60000
+export const restPause = 15 * 60000
 export const rest = (e: Env, a: Account) => keep(e, a, 'rest', {})
 export const resting = async (e: Env, a: Account) =>
-  Date.now() - ((await recall(e, a, 'rest'))?.at ?? 0) < pause
+  Date.now() - ((await recall(e, a, 'rest'))?.at ?? 0) < restPause
 
 // Whether there's nothing in it, such as a list of days without any number.
 const blank = (x: unknown) =>
@@ -59,27 +82,28 @@ export function patched(now: any, had: any): any {
 type Daily = Record<string, (number | null)[]>
 export function moved(had: Span & { daily: Daily }, to: Span): Daily {
   const place = new Map(daysIn(had).map((day, i) => [day, i]))
-  const lists = Object.entries(had.daily).map(([name, list]) => [
-    name,
-    daysIn(to).map((day) => list[place.get(day) ?? -1] ?? null),
-  ])
-  return Object.fromEntries(lists.filter(([, list]) => !blank(list)))
+  const idx = daysIn(to).map((day) => place.get(day) ?? -1)
+  const out: Daily = {}
+  for (const [name, list] of Object.entries(had.daily)) {
+    const shifted = idx.map((i) => (i >= 0 ? (list[i] ?? null) : null))
+    if (!blank(shifted)) out[name] = shifted
+  }
+  return out
 }
 // `all` also brings back those that aren't there this time.
 export function filled(posts: Post[], had: Post[] = [], all = false) {
   const before = new Map(had.map((p) => [p.id, p]))
-  const ids = new Set(posts.map((p) => p.id))
-  return [
-    ...posts.map((p) => {
-      const old = before.get(p.id)
-      return old
-        ? {
-            ...p,
-            ...(!p.format && old.format && { format: old.format }),
-            stats: patched(p.stats, old.stats),
-          }
-        : p
-    }),
-    ...(all ? had.filter((p) => !ids.has(p.id)) : []),
-  ]
+  const ids = all ? new Set(posts.map((p) => p.id)) : null
+  const out = posts.map((p) => {
+    const old = before.get(p.id)
+    return old
+      ? {
+          ...p,
+          ...(!p.format && old.format && { format: old.format }),
+          stats: patched(p.stats, old.stats),
+        }
+      : p
+  })
+  if (ids) for (const p of had) if (!ids.has(p.id)) out.push(p)
+  return out
 }

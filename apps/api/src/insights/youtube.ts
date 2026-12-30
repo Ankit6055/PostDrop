@@ -64,10 +64,18 @@ const named = (row: Row, names: Record<string, string>): Stats =>
   )
 // Rows as objects, since YouTube names the columns apart from the values.
 function table(r: any): Row[] {
-  const names: string[] = (r.columnHeaders ?? []).map((c: any) => c.name)
-  return (r.rows ?? []).map((row: unknown[]) =>
-    Object.fromEntries(names.map((name, i) => [name, row[i]])),
-  )
+  const headers = r.columnHeaders ?? []
+  const names: string[] = []
+  for (let i = 0; i < headers.length; i++) names.push(headers[i].name)
+  const raw: unknown[][] = r.rows ?? []
+  const out: Row[] = []
+  for (let j = 0; j < raw.length; j++) {
+    const row = raw[j]
+    const obj: Row = {}
+    for (let i = 0; i < names.length; i++) obj[names[i]] = row[i]
+    out.push(obj)
+  }
+  return out
 }
 const reports = (
   ask: Ask,
@@ -115,12 +123,11 @@ async function byDay(ask: Ask, days: number, video?: string) {
 }
 const daily = (rows: Row[], span: Span) => {
   const found = new Map(rows.map((r) => [r.day, r]))
-  return Object.fromEntries(
-    perDay.map((name) => [
-      ytTotals[name],
-      daysIn(span).map((day) => number(found.get(day)?.[name])),
-    ]),
-  )
+  const dayRows = daysIn(span).map((day) => found.get(day))
+  const out: Record<string, (number | null)[]> = {}
+  for (const name of perDay)
+    out[ytTotals[name]] = dayRows.map((row) => number(row?.[name]))
+  return out
 }
 
 // YouTube has spelled these in more than one way.
@@ -225,11 +232,14 @@ export async function overview(
   ask: Ask,
   days: number,
 ): Promise<Overview> {
-  const { rows, now, before } = await byDay(ask, days)
   const channel = async () => {
     await spend(e, a.owner, 1)
     return ask(data + 'channels?part=statistics&mine=true')
   }
+  const [{ rows, now, before }, about] = await Promise.all([
+    byDay(ask, days),
+    ask.optional(channel(), null, 'followers'),
+  ])
   const totals = (span: Span) =>
     reports(ask, span, { metrics: Object.keys(ytTotals).join() }).then(
       ([row]) => named(row ?? {}, ytTotals),
@@ -253,7 +263,6 @@ export async function overview(
   const earns = extrasOf(a).includes('revenue')
   const nothing: Stats = {}
   const [
-    about,
     current,
     previous,
     sources,
@@ -270,7 +279,6 @@ export async function overview(
     earned,
     earnedBefore,
   ] = await Promise.all([
-    ask.optional(channel(), null, 'followers'),
     // The page is about these, so there's none without them.
     totals(now),
     ask.optional(totals(before), nothing, 'totals'),
@@ -384,9 +392,10 @@ async function videosOf(e: Env, a: Account, ask: Ask, ids: string[]) {
   )
 }
 // One that isn't out yet, or never will be, is no post.
+const badUploadStatus = new Set(['failed', 'rejected', 'deleted'])
 const isOut = (v: any) =>
   !(Date.parse(v.status?.publishAt) > Date.now()) &&
-  !['failed', 'rejected', 'deleted'].includes(v.status?.uploadStatus) &&
+  !badUploadStatus.has(v.status?.uploadStatus) &&
   v.snippet?.liveBroadcastContent !== 'upcoming'
 const publishedAt = (v: any) => Date.parse(v.snippet?.publishedAt)
 function postOf(v: any, stats: Stats, format?: FormatName): Post {
@@ -590,6 +599,7 @@ export async function posts(
       counts: stats,
     })),
   ]
+  const end = midnight(now.to)
   return {
     ...now,
     posts: known
@@ -604,21 +614,17 @@ export async function posts(
         // All that ever happened to it is part of the period, so what YouTube
         // counts right now is right, and days ahead of its reports.
         const current = at >= since ? counts : null
+        const stats: Stats = { ...reported }
+        if (current) {
+          for (const key in current)
+            stats[key] = current[key] ?? reported[key]
+        }
+        Object.assign(stats, shown.stats)
         return {
           ...shown,
-          stats: {
-            ...reported,
-            ...(current &&
-              Object.fromEntries(
-                Object.entries(current).map(([name, n]) => [
-                  name,
-                  n ?? reported[name],
-                ]),
-              )),
-            ...shown.stats,
-          },
+          stats,
           ...(current && { live: true }),
-          ...(!row && at >= midnight(now.to) && { waiting: true }),
+          ...(!row && at >= end && { waiting: true }),
         }
       })
       .sort((x, y) => (y.stats.views ?? -1) - (x.stats.views ?? -1)),
@@ -759,7 +765,8 @@ async function remembered(
   ids: string[],
   name: string,
 ): Promise<Map<string, { shown: Post; length: number }>> {
-  const known = new Map(had.toReversed().map((p) => [p.id, p]))
+  const known = new Map<string, Post>()
+  for (const p of had) if (!known.has(p.id)) known.set(p.id, p)
   const now = new Map<string, any>()
   const there: string[] = []
   await Promise.all(
@@ -821,10 +828,15 @@ export async function detail(
   video: string,
   listed: () => Promise<Post[]>,
 ): Promise<Omit<Detail, 'readings'>> {
-  const [{ shown, length, streamed }, { rows, now: whole }] = await Promise.all([
-    current(e, a, ask, video, listed),
-    byDay(ask, days, video),
-  ])
+  const earliestFrom = spans('youtube', days).now.from
+  const [{ shown, length, streamed }, { rows, now: whole }, allReach, ordered] =
+    await Promise.all([
+      current(e, a, ask, video, listed),
+      byDay(ask, days, video),
+      reachOf(e, a.id, video, earliestFrom),
+      counting(e, a.id),
+    ])
+  const reach = allReach.filter((r) => r.day >= whole.from)
   const { at } = shown
   // Days before it was there would look like days nobody watched.
   const born = dayOf(at)
@@ -845,8 +857,6 @@ export async function detail(
     moments,
     [earned],
     [crowd],
-    reach,
-    ordered,
   ] = await Promise.all([
     ask.optional(
       reports(ask, whole, {
@@ -894,8 +904,6 @@ export async function detail(
           'stats',
         )
       : [],
-    reachOf(e, a.id, video, whole.from),
-    counting(e, a.id),
   ])
   const totals: Row | undefined = totalled[0]
   const waiting =

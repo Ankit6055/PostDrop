@@ -14,6 +14,8 @@ export function Photo({
   return (
     <img
       className="size-full object-cover"
+      loading="lazy"
+      decoding="async"
       src={src}
       alt=""
       referrerPolicy="no-referrer"

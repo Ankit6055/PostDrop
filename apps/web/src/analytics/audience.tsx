@@ -143,6 +143,7 @@ export function Crowd({
 
 // When followers are around, by the reader's own clock. Instagram doesn't say
 // where its hours are from, so it's taken to be the same as for its days.
+const shortTimeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
 function Online({
   hours,
   lost,
@@ -162,8 +163,7 @@ function Online({
   // An hour Instagram says nothing about isn't one without followers.
   const known = list.flatMap(({ n, at }) => (n === null ? [] : [{ n, at }]))
   const most = Math.max(0, ...known.map((x) => x.n))
-  const time = (d: Date) =>
-    d.toLocaleTimeString(undefined, { timeStyle: 'short' })
+  const time = (d: Date) => shortTimeFormat.format(d)
   const told = (x: (typeof list)[number]) =>
     `${time(x.at)}: ${x.n === null ? 'No data' : amount(x.n, undefined, true)}`
   if (!most)

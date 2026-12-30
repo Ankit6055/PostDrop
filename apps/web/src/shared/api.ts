@@ -37,6 +37,7 @@ export async function api(
   path: string,
   body?: unknown,
   method = body ? 'POST' : 'GET',
+  signal?: AbortSignal,
 ) {
   const res = await fetch('/api' + path, {
     method,
@@ -44,7 +45,9 @@ export async function api(
       'Content-Type': body instanceof Blob ? body.type : 'application/json',
     },
     body: body instanceof Blob ? body : JSON.stringify(body),
-  }).catch(() => {
+    ...(signal && { signal }),
+  }).catch((e) => {
+    if (signal?.aborted) throw e
     throw Error(lost)
   })
   if (res.status === 401 && !ending) {
@@ -85,26 +88,28 @@ export type Step = {
   waiting?: boolean
 }
 
+const hex = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))
 async function fingerprint(file: File, signal?: AbortSignal) {
-  const hashes = []
-  for (let i = 0; i < file.size; i += 8388608) {
+  const hashes: Uint8Array<ArrayBuffer>[] = []
+  const partSize = 8388608
+  let nextBuf =
+    file.size > 0 ? file.slice(0, partSize).arrayBuffer() : undefined
+  for (let i = 0; i < file.size; i += partSize) {
     signal?.throwIfAborted()
-    hashes.push(
-      new Uint8Array(
-        await crypto.subtle.digest(
-          'SHA-256',
-          await file.slice(i, i + 8388608).arrayBuffer(),
-        ),
-      ),
-    )
+    const buf = await nextBuf!
+    // Overlap reading the next chunk with hashing the current one.
+    nextBuf =
+      i + partSize < file.size
+        ? file.slice(i + partSize, i + partSize * 2).arrayBuffer()
+        : undefined
+    hashes.push(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)))
   }
-  const sum = await crypto.subtle.digest(
-    'SHA-256',
-    await new Blob(hashes).arrayBuffer(),
+  const sum = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', await new Blob(hashes).arrayBuffer()),
   )
-  return Array.from(new Uint8Array(sum), (x) =>
-    x.toString(16).padStart(2, '0'),
-  ).join('')
+  let out = ''
+  for (let i = 0; i < sum.length; i++) out += hex[sum[i]]
+  return out
 }
 
 // Resolves after a moment, once there's a connection, or when it's canceled.
@@ -179,17 +184,32 @@ export async function upload(
   // Without the parts that were there already, which took no time now.
   let fresh = 0
   let percent = 0
+  let lastPercent = -1
+  let lastWaiting: boolean | undefined
+  let lastMinute: number | undefined
   const tell = (at: number, sent: number, waiting?: boolean) => {
     // A part that starts over doesn't move it back.
     percent = Math.max(percent, Math.floor((100 * at) / file.size))
     const time = Date.now() - began
+    const left =
+      !waiting && sent && time > 3000
+        ? ((file.size - at) * time) / sent / 1000
+        : undefined
+    const minute = left === undefined ? undefined : Math.round(left / 60)
+    if (
+      !waiting &&
+      percent === lastPercent &&
+      waiting === lastWaiting &&
+      minute === lastMinute
+    )
+      return
+    lastPercent = percent
+    lastWaiting = waiting
+    lastMinute = minute
     report({
       phase: 'sending',
       percent,
-      left:
-        !waiting && sent && time > 3000
-          ? ((file.size - at) * time) / sent / 1000
-          : undefined,
+      left,
       waiting,
     })
   }

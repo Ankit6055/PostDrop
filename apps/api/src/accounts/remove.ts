@@ -35,16 +35,19 @@ export async function removeUser(e: CloudflareBindings, owner: string) {
     409,
   )
   // What Google doesn't confirm now is tried again without the account.
-  await endAccess(e, owner)
   const rows = assets.results as Row[]
+  const ops: Promise<unknown>[] = [endAccess(e, owner)]
   for (let i = 0; i < rows.length; i += 1000)
-    await e.MEDIA.delete(rows.slice(i, i + 1000).map((a) => a.id))
+    ops.push(e.MEDIA.delete(rows.slice(i, i + 1000).map((a) => a.id)))
   for (const a of rows)
-    if (a.upload && !['ready', 'invalid'].includes(a.status))
+    if (a.upload && a.status !== 'ready' && a.status !== 'invalid')
       // The bucket drops unfinished uploads after 7 days if this fails.
-      await e.MEDIA.resumeMultipartUpload(a.id, a.upload)
-        .abort()
-        .catch(() => {})
+      ops.push(
+        e.MEDIA.resumeMultipartUpload(a.id, a.upload)
+          .abort()
+          .catch(() => {}),
+      )
+  await Promise.all(ops)
   // Sessions and sign-in tokens go with the user. A video added meanwhile
   // makes this fail instead of being left behind.
   await db.batch([

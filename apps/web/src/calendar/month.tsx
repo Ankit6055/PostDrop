@@ -13,6 +13,9 @@ const dots: Record<string, string> = {
   failed: 'rotate-45 rounded-[1px] bg-danger',
   attention: 'rotate-45 rounded-[1px] bg-danger',
 }
+const shortWeekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
+const narrowWeekday = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' })
+
 export function Month({
   shown,
   now,
@@ -35,9 +38,7 @@ export function Month({
     <div className="month card grid auto-rows-[minmax(116px,1fr)] grid-cols-7 grid-rows-[auto] min-h-(--room) max-md:min-h-0 max-md:auto-rows-[54px]">
       {shown.slice(0, 7).map((d) => (
         <small key={d.getDay()} className="px-2.5 py-2 text-xs max-md:px-0 max-md:text-center">
-          {d.toLocaleDateString(undefined, {
-            weekday: phone ? 'narrow' : 'short',
-          })}
+          {(phone ? narrowWeekday : shortWeekday).format(d)}
         </small>
       ))}
       {shown.map((d) => {
