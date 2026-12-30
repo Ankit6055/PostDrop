@@ -35,6 +35,7 @@ import {
   type Platform,
 } from '../accounts/accounts'
 import { ChannelCard } from '../compose/channel'
+import { About } from '../compose/about'
 import {
   CoverButton,
   coverOf,
@@ -541,6 +542,16 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       setLocal((all) => ({ ...all, [v.id]: url }))
       if (alt) swap(video, v)
       else swap(v, null)
+      // The post may have been changed during the upload.
+      const now = base
+        ? written.current
+        : aim(written.current, scope, connected)
+      if (v.instagram && now.instagram && offers.includes('instagram'))
+        warn(
+          alt
+            ? 'Video uploaded, but Instagram can’t use this one. See why under Instagram Reel.'
+            : 'Video uploaded, but Instagram can’t use it. Add a different video for Instagram under Instagram Reel.',
+        )
     })
   }
   // Where the preview stops while the form scrolls: below the header, or higher
@@ -600,20 +611,20 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     const other = p === 'instagram' ? 'youtube' : 'instagram'
     setLook({ p: next[p] === false && draft[other] ? other : p, id })
   }
-  function picker(alt = false) {
+  function picker(alt = false, urgent = false) {
     const current = alt ? extra : video
     return (
       <label
         className={
           'picker in-[.channel]:text-start in-[.channel]:whitespace-normal in-[.prompt]:mt-2.25 ' +
-          (current || alt ? 'secondary' : 'primary')
+          (urgent || !(current || alt) ? 'primary' : 'secondary')
         }
       >
         <CloudUpload className="in-[.screen]:stroke-[1.9]" />
         {current
           ? 'Replace video'
           : alt
-            ? 'Attach Instagram export'
+            ? 'Add a video for Instagram'
             : 'Select video'}
         <input
           type="file"
@@ -848,10 +859,15 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     advice={(extra || video)?.advice}
                     footage={footage(extra || video)}
                     busy={busy}
+                    lead={!!(extra || video?.instagram)}
                   >
                     {video && (
                       <div className="flex flex-wrap items-center gap-2">
-                        {picker(true)}{' '}
+                        {picker(true, !!(extra || video).instagram)}
+                        <About label="About the video for Instagram">
+                          Only Instagram gets this video. Your main video stays
+                          the same.
+                        </About>
                         {extra && (
                           <>
                             <button

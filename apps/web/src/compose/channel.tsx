@@ -146,6 +146,7 @@ export function ChannelCard({
   advice,
   footage,
   busy,
+  lead,
   children,
 }: {
   p: Platform
@@ -159,6 +160,8 @@ export function ChannelCard({
   footage?: Footage
   // Whether the video, which images are taken from, is being replaced.
   busy: boolean
+  // Whether the children answer the problem, and so belong next to it.
+  lead?: boolean
   children?: ReactNode
 }) {
   // Brings text back when a channel is unticked or shared by mistake.
@@ -257,6 +260,7 @@ export function ChannelCard({
         <div className="grid grid-cols-1 gap-3.5 p-4">
           <strong role="alert">{problem}</strong>
           {!problem && advice && <small>{advice}</small>}
+          {lead && children}
           {lost.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-control bg-soft py-0.75 pr-1.25 pl-3">
               <small className="error min-w-0 flex-[1_1_200px]">
@@ -335,7 +339,7 @@ export function ChannelCard({
               )
             )
           })}
-          {children}
+          {!lead && children}
         </div>
       )}
     </section>

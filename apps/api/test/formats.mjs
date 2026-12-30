@@ -103,3 +103,31 @@ test('shapes outside Instagram’s range are refused', () => {
   assert.match(judge(f, 1).instagram, /too narrow/)
   assert.match(judge({ ...f, width: 1100, height: 100 }, 1).instagram, /too wide/)
 })
+test('each reason says what this video has, and only what is wrong', () => {
+  const f = { width: 1080, height: 1920, duration: 30, codec: 'avc', fps: 30, audio: { codec: 'aac', rate: 48000, channels: 2 } }
+  const sound = (x) => ({ audio: { ...f.audio, ...x } })
+  for (const [change, instagram, size = 1] of [
+    [{}, ''],
+    [{ fps: 10 }, 'This video is 10 fps. Instagram needs 23–60.'],
+    [{ fps: 60.12 }, 'This video is 60.2 fps. Instagram needs 23–60.'],
+    [{ fps: 0 }, 'The frame rate of this video can’t be read. Instagram needs 23–60 fps.'],
+    [{ width: 2160, height: 3840 }, 'This video is 2160 pixels wide. Instagram takes up to 1920.'],
+    [{ duration: 2.99 }, 'This video is 2.9 seconds long. Instagram needs at least 3.'],
+    [{ duration: 900.2 }, 'This video is 15:01 long. Instagram takes up to 15 minutes.'],
+    [{ codec: 'vp9' }, 'This video is in VP9. Instagram needs H.264 or HEVC.'],
+    [{ codec: 'new' }, 'This video is in another format. Instagram needs H.264 or HEVC.'],
+    [{ bitrate: 25_010_000 }, 'This video is 25.1 Mbps. Instagram takes up to 25 Mbps.'],
+    [{ chroma: '4:2:2' }, 'This video has 4:2:2 color. Instagram needs 4:2:0.'],
+    [{ interlaced: true }, 'This video is interlaced. Instagram needs progressive video.'],
+    [sound({ codec: 'pcm-s16' }), 'The sound is uncompressed. Instagram needs AAC.'],
+    [sound({ codec: null }), 'The sound is in another format. Instagram needs AAC.'],
+    [sound({ rate: 96000 }), 'The sound is 96 kHz. Instagram takes up to 48 kHz.'],
+    [sound({ channels: 6 }), 'The sound has 6 channels. Instagram needs mono or stereo.'],
+    [{}, 'This video is 300.1 MB. Instagram takes up to 300 MB.', maxReel + 1],
+    [{}, 'This video is 1.5 GB. Instagram takes up to 300 MB.', 1.5e9],
+    [{ fps: 120, codec: 'av1' }, 'This video is 120 fps. Instagram needs 23–60. This video is in AV1. Instagram needs H.264 or HEVC.'],
+  ])
+    assert.equal(judge({ ...f, ...change }, size).instagram, instagram)
+  assert.equal(judge({ ...f, duration: 180.5 }, 1).youtube, 'This video is 3:01 long. YouTube Shorts can be up to 3 minutes.')
+  assert.equal(judge({ ...f, width: 1920, height: 1080 }, 1).youtube, 'This video is 1920 × 1080. YouTube Shorts need a square or vertical one.')
+})
