@@ -1,5 +1,6 @@
 import { ThemeButton } from '../shared/theme'
 import { Film } from './film'
+import { Headline, Posts } from './hero'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -23,7 +24,7 @@ import { Brand, PlatformIcon } from '../shared/brand'
 const wrap = 'mx-auto w-[min(88%,1180px)] max-[1081px]:w-[91%] '
 const section = 'scroll-mt-6 py-[clamp(68px,7vw,110px)] '
 const title =
-  'text-[clamp(32px,3.65vw,52px)] font-[530] '
+  'text-[clamp(32px,3.65vw,52px)] font-[620] tracking-[-0.05em] '
 const tile =
   'flex min-w-0 items-center gap-3.25 rounded-[17px] border border-line bg-surface p-3.75 shadow-[0_8px_18px_#470e000a] max-[1081px]:gap-2.5 max-[1081px]:p-3 '
 const tileName =
@@ -473,10 +474,7 @@ function Landing({ signedIn }: { signedIn: boolean }) {
               <Clapperboard className="size-[1.44em] stroke-[2.6] text-action" />
               For short-form creators
             </div>
-            <h1 className="text-[min(5.18vw,112px)] leading-[1.07] font-[515] tracking-[-0.06em] stacked:text-[6.65vw] compact:text-[7.7vw] small:text-[10.3vw] small:text-balance">
-              One upload for Instagram
-              <br className="small:hidden" /> Reels and YouTube Shorts.
-            </h1>
+            <Headline />
             <p className="mx-auto mt-[1.18em] w-[min(41vw,23em)] text-[clamp(16px,1.36vw,26px)] leading-[1.46] tracking-[-0.028em] text-pretty text-muted stacked:w-[min(80%,23em)] compact:w-[min(90%,23em)] compact:text-balance">
               Customize each post, choose when it goes out, and track both from
               one dashboard.
@@ -500,11 +498,12 @@ function Landing({ signedIn }: { signedIn: boolean }) {
             </div>
           </div>
           <div
-            className="artwork pointer-events-none relative -z-1 mt-[max(-10vw,-194px)] mb-[2.2vw] aspect-[100/32] w-full [--camera-width:28%] [--print:url(#light-print)] before:absolute before:inset-0 before:z-1 before:[background:url('/slate.svg')_4%_100%/30%_auto_no-repeat] before:[filter:url(#day-print)] after:relative after:-mt-px after:mr-[3.6%] after:ml-auto after:block after:aspect-[1254/156] after:w-(--camera-width) after:[background:url('/tripod.svg')_center/100%_100%_no-repeat] after:[filter:var(--print)] dark:[--print:url(#night-print)] dark:before:[filter:none] stacked:mt-[1vw] compact:mt-9 compact:mb-8 compact:aspect-auto compact:[--camera-width:min(82%,420px)] compact:before:hidden compact:after:mx-auto small:[--camera-width:min(82%,36svh)]"
+            className="artwork pointer-events-none relative -z-1 mt-[max(-10vw,-194px)] mb-[2.2vw] aspect-[100/32] w-full [--camera-width:28%] [--posts-top:12.5vw] [--posts-width:27vw] [--print:url(#light-print)] before:absolute before:inset-0 before:z-1 before:[background:url('/slate.svg')_4%_100%/30%_auto_no-repeat] before:[filter:url(#day-print)] after:relative after:-mt-px after:mr-[3.6%] after:ml-auto after:block after:aspect-[1254/156] after:w-(--camera-width) after:[background:url('/tripod.svg')_center/100%_100%_no-repeat] after:[filter:var(--print)] dark:[--print:url(#night-print)] dark:before:[filter:none] stacked:mt-[1vw] stacked:[--posts-top:3vw] stacked:[--posts-width:34vw] compact:mt-7 compact:mb-px compact:aspect-auto compact:h-[calc(var(--posts-top)+var(--posts-width)*0.8)] compact:[--camera-width:min(66vw,340px)] compact:[--posts-top:calc(var(--camera-width)*0.56)] compact:[--posts-width:min(84vw,430px)] compact:before:hidden compact:after:mx-auto"
             aria-hidden="true"
           >
             <div className="desk absolute inset-x-0 bottom-[-2vw] -z-2 h-[8vw] border-t border-action [background:radial-gradient(circle,#ff794c_21%,transparent_27%)_0_0/5px_5px,radial-gradient(circle,#ff794c_21%,transparent_27%)_2.5px_2.5px/5px_5px] [mask-image:linear-gradient(black,transparent_96%)] opacity-52 compact:-bottom-8 compact:h-20" />
             <Film />
+            <Posts clip={clips[2]} />
             <img
               className="camera relative mr-[3.6%] ml-auto block h-auto w-(--camera-width) max-w-none [filter:var(--print)] compact:mx-auto"
               alt=""
@@ -527,7 +526,7 @@ function Landing({ signedIn }: { signedIn: boolean }) {
           }
         >
           <div>
-            <h2 className="mb-[clamp(34px,3.5vw,54px)] text-[clamp(34px,3.55vw,48px)] font-[530] tracking-[-0.052em] max-[901px]:mb-6.5 max-[901px]:text-[clamp(26px,6.95vw,41px)]">
+            <h2 className="mb-[clamp(34px,3.5vw,54px)] text-[clamp(34px,3.55vw,48px)] font-[620] tracking-[-0.052em] max-[901px]:mb-6.5 max-[901px]:text-[clamp(26px,6.95vw,41px)]">
               How scheduling works
             </h2>
             <div
@@ -583,7 +582,18 @@ function Landing({ signedIn }: { signedIn: boolean }) {
       </section>
       <section id="features" className={wrap + section}>
         <h2 className={title + 'mb-13 text-center max-[901px]:mb-8'}>
-          Control each destination
+          Control each{' '}
+          <span aria-hidden="true" className="whitespace-nowrap">
+            <PlatformIcon
+              name="instagram"
+              className="ml-[0.06em] size-[0.92em] -rotate-6 align-[-0.13em]"
+            />
+            <PlatformIcon
+              name="youtube"
+              className="ml-[0.1em] size-[0.92em] rotate-6 align-[-0.13em]"
+            />
+          </span>{' '}
+          destination
         </h2>
         <div className="grid grid-cols-3 gap-6.5 max-[901px]:m-auto max-[901px]:max-w-147.5 max-[901px]:grid-cols-[1fr] max-[901px]:gap-11">
           <article>
