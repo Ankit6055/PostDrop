@@ -51,6 +51,13 @@ export async function removeUser(e: CloudflareBindings, owner: string) {
     db
       .prepare("DELETE FROM media_assets WHERE owner=? AND status IN ('removing','removed')")
       .bind(owner),
+    // What was used today still counts for everyone together.
+    db
+      .prepare(
+        `INSERT INTO youtube_quota(day,owner,used) SELECT day,'',used FROM youtube_quota WHERE owner=?
+ ON CONFLICT DO UPDATE SET used=used+excluded.used`,
+      )
+      .bind(owner),
     db.prepare('DELETE FROM youtube_quota WHERE owner=?').bind(owner),
     db.prepare('DELETE FROM user WHERE id=?').bind(owner),
   ])

@@ -513,6 +513,15 @@ test('one creator can’t use up the platform’s limit', async (t) => {
   assert.deepEqual(keys, ['insights u', 'insights u'])
   // What is kept needs no permission.
   assert.equal((await w.get('yt')).body.problem, undefined)
+  const used = () => w.db.prepare('SELECT coalesce(sum(used),0) n FROM youtube_quota').get().n
+  assert.equal(used(), 1)
+  // Nor may they use up what publishing needs from YouTube.
+  delete w.env.LIMITER
+  w.db.exec('UPDATE youtube_quota SET used=1500')
+  const before = w.calls.length
+  assert.equal((await w.get('yt/posts')).body.code, 'busy')
+  assert.equal(w.calls.length, before)
+  assert.equal(used(), 1500)
 })
 test('refusals say what to do, and none of them blocks publishing', async (t) => {
   let answer

@@ -64,7 +64,8 @@ test('changing the text keeps everything YouTube would clear', async (t) => {
     id: 'v1',
     snippet: { ...next, categoryId: '22', defaultLanguage: 'hi', defaultAudioLanguage: 'hi' },
   })
-  assert.equal(w.used(), 50)
+  // Two looks at the video, and the change.
+  assert.equal(w.used(), 52)
   for (const bad of [{ title: ' ' }, { title: 'a<b' }, { description: 'é'.repeat(3000) }, { tags: ['x'.repeat(100), 'y'.repeat(100), 'z'.repeat(100), 'q'.repeat(100), 'r'.repeat(100)] }]) {
     assert.equal((await w.ask('PUT', '', { ...next, ...bad })).status, 400)
     assert.equal(w.sent().length, 0)
@@ -82,7 +83,8 @@ test('nothing is changed on someone else’s video', async (t) => {
     assert.equal((await w.ask(method, path, body)).status, 404)
     assert.equal(w.sent().length, 0)
   }
-  assert.equal(w.used(), 0)
+  // Only looking was paid for.
+  assert.equal(w.used(), 4)
 })
 test('comments are read, answered and judged', async (t) => {
   const w = await world(t)
@@ -117,7 +119,7 @@ test('comments are read, answered and judged', async (t) => {
   assert.deepEqual([q.get('id'), q.get('moderationStatus')], ['c1', 'rejected'])
   assert.equal((await w.ask('POST', '/moderation', { comment: 'c1,c2', status: 'rejected' })).status, 400)
   assert.equal((await w.ask('POST', '/replies', { comment: 'c1', text: ' ' })).status, 400)
-  assert.equal(w.used(), 100)
+  assert.equal(w.used(), 102)
 })
 test('a video joins a playlist once', async (t) => {
   const w = await world(t)
@@ -148,7 +150,7 @@ test('captions arrive whole, and only with times', async (t) => {
   assert.equal(parts.length, 4)
   assert.deepEqual(JSON.parse(parts[1].split('\r\n\r\n')[1]).snippet, { videoId: 'v1', language: 'hi', name: '' })
   assert.equal(parts[2].split('\r\n\r\n')[1], srt + '\r\n')
-  assert.equal(w.used(), 450)
+  assert.equal(w.used(), 451)
   for (const bad of [{ text: 'Just words' }, { language: 'Hindi!' }])
     assert.equal((await w.ask('POST', '/captions', { language: 'en', text: srt, ...bad })).status, 400)
 })
@@ -202,6 +204,11 @@ test('changes never use up what posting needs, and nobody takes it all', async (
   // Refused before anything is sent.
   assert.equal((await w.ask('POST', '/replies', { comment: 'c1', text: 'Hi' })).status, 429)
   assert.equal(w.calls.length, 0)
+  for (const path of ['', '/comments', '/playlists', '/captions']) {
+    const r = await w.ask('GET', path)
+    assert.deepEqual([r.status, r.code], [429, 'busy'], path)
+    assert.equal(w.calls.length, 0, path)
+  }
   w.db.exec("UPDATE youtube_quota SET day='2020-01-01'")
   await retain(w.env)
   assert.equal(w.used(), 0)

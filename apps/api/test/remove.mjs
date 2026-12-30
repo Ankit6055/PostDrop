@@ -87,6 +87,16 @@ test('a storage failure can be finished by trying again', async () => {
   assert.equal(db.prepare('SELECT count(*) n FROM publish_attempts').get().n, 0)
   assert.equal(left(db, 'v'), 2)
 })
+test('what an account used today still counts for everyone after it’s gone', async () => {
+  const { db, e } = world('scheduled')
+  db.exec("INSERT INTO youtube_quota(day,owner,used) VALUES('2026-07-10','u',500),('2026-07-10','v',50),('2026-07-10','',7)")
+  await removeUser(e, 'u')
+  await removeUser(e, 'u')
+  assert.deepEqual(
+    db.prepare('SELECT owner,used FROM youtube_quota ORDER BY owner').all().map((r) => ({ ...r })),
+    [{ owner: '', used: 507 }, { owner: 'v', used: 50 }],
+  )
+})
 test('a post whose channel was erased can be sent to the account now confirmed', async () => {
   const { cookie, job } = await setup()
   const body = job('youtube')

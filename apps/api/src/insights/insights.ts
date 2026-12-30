@@ -8,6 +8,7 @@ import type { AppEnv } from '../index'
 import { reachOf } from './reach'
 import { sampleOverview, samplePosts, sampleVideo } from './sample'
 import { check, Refusal, report } from '../shared'
+import { spend } from '../videos/quota'
 import {
   dayOf,
   daysIn,
@@ -797,6 +798,8 @@ export function insightRoutes(app: Hono<AppEnv>) {
             'Too many requests. Wait a minute, then try again.',
             429,
           )
+        // Each of these asks YouTube's Data API once. Its reports are free.
+        if (a.provider === 'youtube') await spend(e, a.owner, 1)
         const data = await live(e, a, await access(e, a), n, video)
         const at = Date.now()
         // The account may have been disconnected meanwhile.

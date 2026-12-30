@@ -4,12 +4,15 @@ import type { AppEnv } from '../index'
 import { createDb } from '../db'
 import { connections, insights } from '../db/schema'
 import { lostAccess, report } from '../shared'
+import { spend } from '../videos/quota'
 import { access, graph, mode } from './accounts'
 
 type Env = CloudflareBindings
 type Account = typeof connections.$inferSelect
 // The links Instagram gives stop working after a while.
 const fresh = 86400000
+// How long a platform that didn't answer is left alone.
+const rest = 3600000
 
 async function read(e: Env, a: Account): Promise<string> {
   const token = await access(e, a)
@@ -48,23 +51,33 @@ export function pictureRoutes(app: Hono<AppEnv>) {
       .where(
         and(eq(connections.owner, c.var.user.id), eq(connections.mode, mode(e))),
       )
+    const due = (a: Account, at: number | null) =>
+      !a.problem && !(at && Date.now() - at < fresh)
+    const may =
+      list.some((x) => due(x.account, x.at)) &&
+      (!e.LIMITER ||
+        (await e.LIMITER.limit({ key: 'insights ' + c.var.user.id })).success)
     const found = await Promise.all(
       list.map(async ({ account: a, at, data }) => {
         const old: string = data ? JSON.parse(data) : ''
-        if (a.problem || (at && Date.now() - at < fresh)) return [a.id, old]
-        try {
-          const url = await read(e, a)
-          // The account may have been disconnected meanwhile.
-          await e.DB.prepare(
+        if (!may || !due(a, at)) return [a.id, old]
+        // The account may have been disconnected meanwhile.
+        const keep = (url: string, at: number) =>
+          e.DB.prepare(
             `INSERT INTO account_insights(account,kind,at,data) SELECT id,'picture',?,? FROM connected_accounts WHERE id=?
  ON CONFLICT(account,kind) DO UPDATE SET at=excluded.at,data=excluded.data`,
           )
-            .bind(Date.now(), JSON.stringify(url), a.id)
+            .bind(at, JSON.stringify(url), a.id)
             .run()
+        try {
+          if (a.provider === 'youtube') await spend(e, a.owner, 1)
+          const url = await read(e, a)
+          await keep(url, Date.now())
           return [a.id, url]
         } catch (error) {
           // Nothing depends on a picture, so nobody has to hear about it.
           if (!lostAccess(error)) report('picture', error, { account: a.id })
+          await keep(old, Date.now() - fresh + rest)
           return [a.id, old]
         }
       }),
