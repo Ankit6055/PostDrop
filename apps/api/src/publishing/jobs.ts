@@ -597,7 +597,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     // A resumed job can be canceled after the provider already has its video.
     check(
       job.status !== 'canceled' || !begun(job.checkpoint),
-      'This post may already have started. Check the provider, then use a new draft.',
+      'This post may already have started. Check the provider, then create a new post.',
       409,
     )
     // It continues with the content the provider already has.
@@ -609,7 +609,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     if (resume) {
       check(
         job.fix,
-        'Check the provider, then use a new draft to post again.',
+        'Check the provider, then create a new post to publish it again.',
         409,
       )
       await connection(e, owner, job.provider, job.external)

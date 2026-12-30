@@ -257,8 +257,10 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     watch(undefined)
   }, [news, bad])
   const load = async () => {
-    setPosts(await api('/posts'))
+    const next: Post[] = await api('/posts')
+    setPosts(next)
     list(true)
+    return next
   }
   // A draft that was published everywhere leaves the list.
   const published = jobs
@@ -361,6 +363,28 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       act: () => run(fn),
     })
   }
+  // What's in the composer, as it was last saved.
+  const current = posts.find((p) => p.id === id)
+  // Asks first when there is anything to clear, even if it's saved.
+  function startOver() {
+    if (!unsaved && !base) return run(() => open())
+    const place = current?.done ? 'History' : 'Drafts'
+    put({
+      name: unsaved ? 'Discard and start a new post' : 'Start a new post',
+      title: 'Start a new post?',
+      text: [
+        !base
+          ? 'Everything on this page will be removed. It isn’t saved as a draft.'
+          : unsaved
+            ? `This page will be cleared, and your unsaved changes will be lost. The saved version stays in ${place}.`
+            : `This page will be cleared. Your post is saved and stays in ${place}.`,
+      ],
+      stay: 'Keep editing',
+      go: 'Start new post',
+      safe: !unsaved,
+      act: () => run(() => open()),
+    })
+  }
   function reopen(key: string, time?: number) {
     const show = () => {
       if (time) plan(time)
@@ -411,8 +435,13 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     setBase(updated)
     set(tidy)
     keep(content(tidy, video, extra))
-    await load()
-    say('Draft saved.')
+    // One that's out everywhere isn't listed under Drafts.
+    const done = (await load()).find((p) => p.id === key)?.done
+    say(
+      done
+        ? 'Saved. This post is already published, so it’s in History, not in Drafts.'
+        : 'Draft saved.',
+    )
   }
   const uploading = !!step
   const sending = !!watched && !watched.sent
@@ -741,15 +770,17 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         <Planning view={view} badges={badges} />
         <section className={page} hidden={view !== 'create'}>
           <Head
-            title={posts.some((p) => p.id === id) ? 'Edit draft' : 'Create'}
+            title={
+              current?.done ? 'Edit post' : current ? 'Edit draft' : 'Create'
+            }
           >
             <button
               className="quiet max-[361px]:px-1.5"
               disabled={busy}
-              onClick={() => replace(() => open())}
+              onClick={startOver}
             >
               <Plus />
-              New draft
+              New post
             </button>
             <button
               className="secondary"
