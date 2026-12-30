@@ -25,9 +25,9 @@ const views = [
 // With data, these are screens of their own.
 const dialogs = ['plan', 'post', 'day', 'confirm', 'reconnect', 'disconnect']
 const more = ['channel', 'video', 'table', 'choice', 'moment', 'switcher', 'cover', ...dialogs]
-// Only the worst data has a connection to confirm, a post on its way, and text
-// for one account.
-const most = [...more, 'connect', 'progress', 'thumbnail']
+// Only the worst data has a connection to confirm, a post on its way, text for
+// one account, and accounts to choose from in the composer.
+const most = [...more, 'connect', 'progress', 'thumbnail', 'reels', 'shorts']
 // What differs when only some accounts are shown.
 const scoped = ['create', 'scheduled', 'drafts', 'connections', 'switcher']
 // Where to begin for the ones that have no address.
@@ -48,6 +48,8 @@ const on = {
   progress: 'drafts',
   cover: 'drafts',
   thumbnail: 'drafts',
+  reels: 'drafts',
+  shorts: 'drafts',
   connect: 'connections',
   reconnect: 'connections',
   disconnect: 'connections',
@@ -149,6 +151,10 @@ async function sweep(views, state, { large = false, only } = {}) {
       if (state === 'worst')
         await p.getByRole('button', { name: 'Change cover, can’t be shown' }).waitFor()
       if (view === 'cover') await press(/^(Choose|Change) cover/)
+      if (view === 'reels' || view === 'shorts') {
+        await press(view === 'reels' ? /, Instagram accounts/ : /, YouTube accounts/)
+        await p.locator('.picks:visible').waitFor()
+      }
       if (view === 'thumbnail') {
         await press('Change thumbnail')
         await p.getByText(/edges are cropped/).waitFor()

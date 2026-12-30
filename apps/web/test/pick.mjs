@@ -8,3 +8,14 @@ export async function pick(control, name) {
   await page.getByRole('option', { name, exact: true }).click()
   await page.getByRole('listbox').waitFor({ state: 'hidden' })
 }
+// Opens the list of accounts a post goes to on a platform, and closes it after,
+// unless what was done there already has.
+export async function posting(page, platform, act) {
+  const list = page.locator('.picks:visible')
+  await page.getByRole('button', { name: `, ${platform} accounts` }).click()
+  await list.waitFor()
+  const result = await act(list)
+  if (await list.isVisible()) await page.keyboard.press('Escape')
+  await list.waitFor({ state: 'hidden' })
+  return result
+}

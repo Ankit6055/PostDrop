@@ -21,7 +21,7 @@ type Option = { value: string; label: string; icon?: ReactNode }
 type Group = { name?: string; options: Option[] }
 
 // An account's name, with its handle in the background.
-function Name({ children }: { children: string }) {
+export function Name({ children }: { children: string }) {
   const [, name, handle] = /^(.+) (@\S+)$/.exec(children) ?? []
   if (!handle) return <bdi>{children}</bdi>
   return (
