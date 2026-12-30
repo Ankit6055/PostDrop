@@ -1,6 +1,6 @@
 import { PlatformIcon } from '../shared/brand'
 import { Scheduled, Send } from '../shared/icons'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { expired, type Account, type Platform } from '../accounts/accounts'
 import {
   channelsFor,
@@ -88,10 +88,16 @@ export function useOlder(jobs: Job[], query: string) {
     )
     return () => controller.abort()
   }, [latest, query])
+  const merged = useMemo(() => {
+    if (!crowded) return jobs
+    const extra = older?.jobs
+    if (!extra?.length) return jobs
+    const known = new Set(jobs.map((j) => j.id))
+    return [...jobs, ...extra.filter((j) => !known.has(j.id))]
+  }, [crowded, jobs, older])
   if (!crowded) return { jobs, complete: true, problem: '' }
-  const known = new Set(jobs.map((j) => j.id))
   return {
-    jobs: [...jobs, ...(older?.jobs ?? []).filter((j) => !known.has(j.id))],
+    jobs: merged,
     // Until then, an empty page may only look like one.
     complete: !problem && older?.query === query,
     problem,

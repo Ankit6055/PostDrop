@@ -77,15 +77,15 @@ export function parse(csv: string): { day: string; rows: Seen[] } | null {
   const rows: Seen[] = []
   for (let i = 1; i < lines.length; i++) {
     const cells = i === 1 ? firstCells : lines[i].split(',')
-    const ctrText = cells[ctrIdx] ?? ''
-    const ctr = ctrText === '' ? NaN : Number(ctrText)
-    if (ctr > 1) aboveOne = true
     if ((cells[dateIdx] ?? '') !== firstDate) continue
     const video = cells[videoIdx] ?? ''
     if (!video) continue
     const impressions = Number(cells[impIdx] ?? '')
     if (!(impressions > 0)) continue
-    rows.push({ video, impressions, rate: Number.isNaN(ctr) ? null : ctr })
+    const ctrText = (cells[ctrIdx] ?? '').trim()
+    const ctr = ctrText === '' ? NaN : Number(ctrText)
+    if (ctr > 1) aboveOne = true
+    rows.push({ video, impressions, rate: Number.isFinite(ctr) ? ctr : null })
   }
   // Google calls it a percentage, but defines it as clicks by impressions.
   // Nothing above 1 means that it's the latter.

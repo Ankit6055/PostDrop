@@ -111,9 +111,13 @@ function pruneUiSdkCss(): Plugin {
     name: 'prune-ui-sdk-css',
     enforce: 'pre',
     transform(_code, id) {
-      if (!id.endsWith('/studio/ui-sdk.css')) return null
+      const cleanId = id.split('?')[0].replaceAll('\\', '/')
+      if (!cleanId.endsWith('/studio/ui-sdk.css')) return null
       const webCss = readFileSync(require.resolve('@ui-sdk/core/web.css'), 'utf8')
-      return { code: pruneCssBlocks(webCss), map: null }
+      return {
+        code: `@layer components {\n${pruneCssBlocks(webCss)}\n}\n`,
+        map: null,
+      }
     },
   }
 }

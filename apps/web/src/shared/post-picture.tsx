@@ -53,6 +53,8 @@ function Frame({ video }: { video: string }) {
     const target = canvas.current!
     const cached = frameCache.get(video)
     if (cached) {
+      frameCache.delete(video)
+      frameCache.set(video, cached)
       target.width = cached.width
       target.height = cached.height
       target.getContext('2d')?.drawImage(cached, 0, 0)

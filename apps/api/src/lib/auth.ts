@@ -20,7 +20,8 @@ function getOrigins(value: string | undefined) {
 }
 
 const parseOrigins = (value: string | undefined) => getOrigins(value).list
-export const originSet = (value: string | undefined) => getOrigins(value).set
+export const originSet = (value: string | undefined): ReadonlySet<string> =>
+  getOrigins(value).set
 
 // Bindings (like D1) are only available on the Worker's `env`, so the auth
 // instance is built from it rather than at module scope.

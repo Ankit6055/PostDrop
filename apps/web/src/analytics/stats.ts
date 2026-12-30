@@ -233,13 +233,16 @@ export function usePosts(account: string, days: string) {
     next = page.older && page.older < next ? page.older : undefined
   }
   useFresh(paths, lasts.older)
-  const pageKey = pages.map((p) => p.posts.length).join(',') + ':' + (data?.at ?? 0)
+  const pageKey =
+    (data?.at ?? 0) +
+    ':' +
+    paths.map((p) => entries.get(p)?.rev ?? 0).join(',')
   const list = useMemo(() => {
     const seen = new Map<string, Post>()
     for (const page of pages)
       for (const p of page.posts) seen.set(p.id, p)
     return [...seen.values()]
-    // pages contents change whenever pageKey or pages.length changes
+    // pages contents change whenever pageKey or data changes
     // oxlint-disable-next-line react/exhaustive-deps
   }, [pageKey, data])
   return {

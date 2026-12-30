@@ -2,7 +2,7 @@ import { Scheduled, Clapperboard, CloudUpload, Drafts, Plus, X } from '../shared
 import '@fontsource-variable/inter'
 import './ui-sdk.css'
 import { Posts } from './dashboard'
-import type { SignOut, User } from './account'
+import { AccountPage, type SignOut, type User } from './account'
 import { go, Planning, Sidebar, toTop, useView, views } from './sidebar'
 import { Profile } from './profile'
 import { brief } from '../shared/brief'
@@ -22,14 +22,20 @@ import {
   ending,
   follow,
   lively,
+  Progress,
   settled,
   type Target,
   type Watched,
 } from '../publishing/progress'
-import type { Account, Accounts, Platform } from '../accounts/accounts'
+import {
+  Connections,
+  type Account,
+  type Accounts,
+  type Platform,
+} from '../accounts/accounts'
 import { ChannelCard } from '../compose/channel'
 import { About } from '../compose/about'
-import { CoverButton, coverOf, coverText } from '../compose/cover'
+import { CoverButton, CoverPicker, coverOf, coverText } from '../compose/cover'
 import { Phone, targetFor, targetsFor, type Look } from '../compose/phone'
 import { Choice } from '../shared/choice'
 import { PlatformIcon } from '../shared/brand'
@@ -94,18 +100,6 @@ const Calendar = lazy(() =>
 )
 const Analytics = lazy(() =>
   import('../analytics/analytics').then((m) => ({ default: m.Analytics })),
-)
-const Connections = lazy(() =>
-  import('../accounts/accounts').then((m) => ({ default: m.Connections })),
-)
-const AccountPage = lazy(() =>
-  import('./account').then((m) => ({ default: m.AccountPage })),
-)
-const CoverPicker = lazy(() =>
-  import('../compose/cover').then((m) => ({ default: m.CoverPicker })),
-)
-const Progress = lazy(() =>
-  import('../publishing/progress').then((m) => ({ default: m.Progress })),
 )
 export type Video = {
   id: string
@@ -1174,29 +1168,20 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               </div>
               {/* Out here, since what is dropped above is a video. */}
               {dressing && (
-                <Suspense fallback={null}>
-                  <CoverPicker
-                    p={target.p}
-                    value={cover}
-                    footage={footage(playing)}
-                    same={shares ? alike : undefined}
-                    change={setCover}
-                    close={() => dress(false)}
-                  />
-                </Suspense>
+                <CoverPicker
+                  p={target.p}
+                  value={cover}
+                  footage={footage(playing)}
+                  same={shares ? alike : undefined}
+                  change={setCover}
+                  close={() => dress(false)}
+                />
               )}
             </aside>
           </div>
         </section>
         {view === 'calendar' && (
-          <Suspense
-            fallback={
-              <section className={page}>
-                <Head title="Calendar" />
-                <PostsLoading />
-              </section>
-            }
-          >
+          <Suspense fallback={null}>
             <Calendar
               jobs={jobs}
               loaded={loaded && sorted}
@@ -1286,14 +1271,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           </section>
         )}
         {view === 'analytics' && (
-          <Suspense
-            fallback={
-              <section className={page}>
-                <Head title="Analytics" />
-                <OverviewLoading />
-              </section>
-            }
-          >
+          <Suspense fallback={null}>
             <Analytics
               // Starts over with the accounts it's about.
               key={shown}
@@ -1309,31 +1287,27 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             <Head title="Connected accounts" />
             {until(!!accounts, <AccountsLoading />)}
             {accounts && (
-              <Suspense fallback={<AccountsLoading />}>
-                <Connections
-                  data={accounts}
-                  jobs={jobs}
-                  loaded={loaded}
-                  scope={scope}
-                  showAll={showAll}
-                  refresh={() =>
-                    Promise.all([refresh().then(welcome), reload()])
-                  }
-                />
-              </Suspense>
+              <Connections
+                data={accounts}
+                jobs={jobs}
+                loaded={loaded}
+                scope={scope}
+                showAll={showAll}
+                refresh={() =>
+                  Promise.all([refresh().then(welcome), reload()])
+                }
+              />
             )}
           </section>
         )}
         {view === 'account' && (
           <section className={page}>
             <Head title="Your account" />
-            <Suspense fallback={null}>
-              <AccountPage
-                user={user}
-                leaving={leaving}
-                signOut={askToLeave}
-              />
-            </Suspense>
+            <AccountPage
+              user={user}
+              leaving={leaving}
+              signOut={askToLeave}
+            />
           </section>
         )}
       </div>
@@ -1365,29 +1339,27 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         </div>
       </dialog>
       {watched?.open && progressing && (
-        <Suspense fallback={null}>
-          <Progress
-            items={progressing}
-            sent={watched.sent}
-            demo={accounts?.mode === 'demo'}
-            close={() => {
-              watch((w) =>
-                w && !follow(w, jobs).every(settled)
-                  ? { ...w, open: false }
-                  : undefined,
-              )
-              // The button that opened it may be gone.
-              requestAnimationFrame(() => {
-                if (document.activeElement === document.body)
-                  document
-                    .querySelector<HTMLElement>(
-                      '.view > section:not([hidden]) h1',
-                    )
-                    ?.focus({ preventScroll: true })
-              })
-            }}
-          />
-        </Suspense>
+        <Progress
+          items={progressing}
+          sent={watched.sent}
+          demo={accounts?.mode === 'demo'}
+          close={() => {
+            watch((w) =>
+              w && !follow(w, jobs).every(settled)
+                ? { ...w, open: false }
+                : undefined,
+            )
+            // The button that opened it may be gone.
+            requestAnimationFrame(() => {
+              if (document.activeElement === document.body)
+                document
+                  .querySelector<HTMLElement>(
+                    '.view > section:not([hidden]) h1',
+                  )
+                  ?.focus({ preventScroll: true })
+            })
+          }}
+        />
       )}
       {/* Always present, since a region added with its text isn't announced. */}
       <div

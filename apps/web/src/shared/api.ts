@@ -95,7 +95,10 @@ async function fingerprint(file: File, signal?: AbortSignal) {
   let nextBuf =
     file.size > 0 ? file.slice(0, partSize).arrayBuffer() : undefined
   for (let i = 0; i < file.size; i += partSize) {
-    signal?.throwIfAborted()
+    if (signal?.aborted) {
+      nextBuf?.catch(() => {})
+      signal.throwIfAborted()
+    }
     const buf = await nextBuf!
     // Overlap reading the next chunk with hashing the current one.
     nextBuf =

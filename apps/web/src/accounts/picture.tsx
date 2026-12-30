@@ -12,31 +12,40 @@ let inflight: Promise<Record<string, string>> | undefined
 // The profile pictures of connected accounts, by the account's ID. They're asked
 // for again when what they depend on changes.
 export function usePictures(on: unknown) {
-  const [pictures, set] = useState<Record<string, string>>(
-    () => (cachedKey === on && cachedData) || {},
+  const [pictures, set] = useState<Record<string, string>>(() =>
+    on && cachedKey === on && cachedData ? cachedData : {},
   )
   useEffect(() => {
+    if (!on) {
+      set({})
+      return
+    }
     if (cachedKey === on && cachedData && Date.now() - cachedAt < cacheTtl) {
       set(cachedData)
       return
     }
     let stale = false
-    const req =
-      cachedKey === on && inflight
-        ? inflight
-        : (cachedKey = on,
-          (inflight = api('/pictures').then(
-            (found: Record<string, string>) => {
-              cachedData = found
-              cachedAt = Date.now()
-              inflight = undefined
-              return found
-            },
-            (e) => {
-              inflight = undefined
-              throw e
-            },
-          )))
+    let req: Promise<Record<string, string>>
+    if (cachedKey === on && inflight) {
+      req = inflight
+    } else {
+      cachedKey = on
+      req = api('/pictures').then(
+        (found: Record<string, string>) => {
+          if (inflight === req) {
+            cachedData = found
+            cachedAt = Date.now()
+            inflight = undefined
+          }
+          return found
+        },
+        (e) => {
+          if (inflight === req) inflight = undefined
+          throw e
+        },
+      )
+      inflight = req
+    }
     req.then(
       (found) => stale || set(found),
       () => {},
