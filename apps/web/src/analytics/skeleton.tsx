@@ -7,7 +7,7 @@ import { accountRow, tiles } from './table'
 // The numbers of an account's row, and the line beside them.
 export const NumbersLoading = () => (
   <>
-    <div className="grid grid-cols-3 gap-x-3.5 gap-y-2 max-lg:[grid-area:2/1]">
+    <div className="grid grid-cols-3 gap-x-3.5 gap-y-2 max-lg:[grid-area:2/1] max-sm:col-span-2 max-[361px]:gap-x-2">
       {['w-12', 'w-14', 'w-18'].map((width, i) => (
         <div key={i}>
           <Line className="text-xs">

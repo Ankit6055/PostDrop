@@ -72,9 +72,9 @@ const sticks = (
 // The three columns stay on one line, however large the text is set.
 const column =
   'px-3.5 pt-2.25 pb-3 not-first:border-l-2 not-first:border-(--print) first:pl-6 upright:px-3 upright:first:pl-4.5 slim:px-2.25 slim:first:pl-4.5 sideways:first:pl-4.5'
-const take = 'text-[min(0.8rem,4vw)] font-semibold text-accent'
+const take = 'text-[min(0.8rem,4vw)] font-semibold sideways:text-[min(0.8rem,max(13px,2.2vw))] text-accent'
 const shot =
-  'flex items-center gap-1.75 text-[min(1.12rem,5vw)] font-semibold tracking-[-0.03em] whitespace-nowrap text-headline slim:gap-1.25 slim:text-[min(0.98rem,5vw)]'
+  'flex items-center gap-1.75 text-[min(1.12rem,5vw)] font-semibold tracking-[-0.03em] whitespace-nowrap text-headline slim:gap-1.25 slim:text-[min(0.98rem,5vw)] sideways:text-[min(1.12rem,max(18px,2.6vw))]'
 
 type StartSignIn = () => Promise<string | undefined>
 
@@ -113,7 +113,7 @@ function SignIn({
         <ThemeButton className="bg-surface text-ink" />
       </header>
       <div
-        className="group mb-[clamp(32px,9svh,96px)] ml-[clamp(20px,8vw,132px)] w-[min(40vw,460px)] self-center upright:mx-auto upright:mt-[clamp(0px,3svh,60px)] upright:mb-47.5 upright:w-[min(100%-2*var(--gutter),460px)] upright:self-start sideways:mt-0 sideways:mr-0 sideways:mb-6 sideways:ml-(--gutter) sideways:w-[min(50vw,420px)]"
+        className="group mb-[clamp(32px,9svh,96px)] ml-[clamp(20px,8vw,132px)] w-[min(40vw,460px)] self-center upright:mx-auto upright:mt-[clamp(0px,3svh,60px)] upright:mb-47.5 upright:w-[min(100%-2*var(--gutter),460px)] upright:self-start sideways:mt-0 sideways:mr-0 sideways:mb-6 sideways:ml-(--gutter) sideways:w-[min(100%-2*var(--gutter),clamp(320px,50vw,420px))]"
         data-clapped={busy || undefined}
       >
         {sticks}

@@ -69,10 +69,11 @@ export function MomentField({
             align="end"
             sideOffset={10}
             collisionPadding={12}
-            className="flex max-w-none origin-(--transform-origin) flex-row gap-0 overflow-hidden rounded-card border-0 bg-surface p-0 text-sm text-ink shadow-float transition-[opacity,scale] duration-120 ease-out data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0"
+            // Always on top. The order is for accessibility checkers, which can’t tell.
+            className="z-1 flex max-w-none origin-(--transform-origin) flex-row gap-0 overflow-hidden rounded-card border-0 bg-surface p-0 text-sm text-ink shadow-float transition-[opacity,scale] duration-120 ease-out data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0"
           >
             <Calendar
-              className="block w-auto border-0 bg-transparent p-2.5"
+              className="block w-auto overflow-y-auto overscroll-contain border-0 bg-transparent p-2.5"
               value={day || null}
               onValueChange={(next) => {
                 if (typeof next !== 'string') return
@@ -102,7 +103,7 @@ export function MomentField({
                   {(index) => (
                     <CalendarWeekday
                       index={index}
-                      className="h-7 w-[min(34px,calc((100vw-148px)/7))] text-xs text-muted"
+                      className="h-7 w-[min(34px,calc((100vw-148px)/7))] max-[321px]:w-[calc((100vw-128px)/7)] text-xs text-muted"
                     />
                   )}
                 </CalendarWeekdays>
@@ -110,13 +111,13 @@ export function MomentField({
                   {(cell) => (
                     <CalendarDay
                       value={cell.date}
-                      className="h-8.5 w-[min(34px,calc((100vw-148px)/7))] rounded-lg text-caption hover:bg-soft focus-visible:-outline-offset-2 data-disabled:opacity-40 data-today:no-underline data-today:shadow-[inset_0_0_0_1px_var(--line)] data-selected:bg-ink! data-selected:font-[600] data-selected:text-surface!"
+                      className="h-8.5 w-[min(34px,calc((100vw-148px)/7))] max-[321px]:w-[calc((100vw-128px)/7)] rounded-lg text-caption hover:bg-soft focus-visible:-outline-offset-2 data-disabled:opacity-40 data-today:no-underline data-today:shadow-[inset_0_0_0_1px_var(--line)] data-selected:bg-ink! data-selected:font-[600] data-selected:text-surface!"
                     />
                   )}
                 </CalendarWeeks>
               </CalendarGrid>
             </Calendar>
-            <div className="relative w-25 border-l border-line">
+            <div className="relative w-25 border-l max-[321px]:w-20 border-line">
               <Listbox
                 aria-label="Time"
                 activation="manual"

@@ -433,7 +433,7 @@ export function Publishing({
                 <div className={acts}>
                   {job?.link && (
                     <a
-                      className="link"
+                      className="link tap"
                       href={job.link}
                       target="_blank"
                       rel="noreferrer"

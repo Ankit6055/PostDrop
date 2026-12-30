@@ -189,8 +189,12 @@ async function sweep(views, state, { large = false, only } = {}) {
     if (large)
       await p.evaluate(() => (document.documentElement.style.fontSize = '32px'))
     // Doubled text on the narrowest phones isn't a real combination.
-    for (const width of [2560, 1280, 961, 800, 741, 740, 375, ...(large ? [] : [320])]) {
-      await p.setViewportSize({ width, height: 900 })
+    // The last ones are small phones, one with the browser's bars in view, a
+    // folded one, and phones on their side.
+    const sizes = [[2560], [1280], [961], [800], [741], [740], [375]]
+    if (!large) sizes.push([320, 568], [375, 553], [344, 882], [430, 932], [568, 320], [667, 375], [844, 390])
+    for (const [width, height = 900] of sizes) {
+      await p.setViewportSize({ width, height })
       const found = await p.evaluate(async (large) => {
         // Some screens change shape once the page knows its new width.
         for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
@@ -201,6 +205,14 @@ async function sweep(views, state, { large = false, only } = {}) {
           panel.scrollWidth > panel.clientWidth
         )
           found.add('the page scrolls sideways')
+        // What a dialog asks can be answered without scrolling first.
+        for (const el of document.querySelectorAll('dialog[open] .bar:last-child button'))
+          if (!large && el.getBoundingClientRect().bottom > innerHeight)
+            found.add('below the screen: ' + el.textContent)
+        // Enough to read which account it shows.
+        const filter = document.querySelector('.view > :not([hidden]) .head [role=combobox]')
+        if (!large && filter?.getBoundingClientRect().width < 100)
+          found.add('crushed: the account filter')
         for (const el of document.querySelectorAll('.studio *')) {
           if (!el.checkVisibility()) continue
           // The light over a line that's loading passes beyond its ends.
@@ -316,6 +328,46 @@ async function names() {
   }
   await p.close()
 }
+// On a low screen, every theme can be chosen without scrolling first.
+async function themes() {
+  const p = await b.newPage()
+  for (const [width, height] of [[320, 480], [390, 561], [568, 320], [740, 560], [667, 375], [390, 844], [844, 390]]) {
+    await p.setViewportSize({ width, height })
+    await p.goto('about:blank')
+    await p.goto('http://localhost:5199/?data=demo#drafts')
+    await p.getByRole('button', { name: /Profile$/ }).click()
+    await p.getByRole('button', { name: 'Theme', exact: true }).click()
+    const box = await p.locator('.theme-menu').boundingBox()
+    if (box.x < 0 || box.y < 0 || box.x + box.width > width || box.y + box.height > height)
+      problems.push(`The themes are off the screen at ${width}x${height}`)
+  }
+  await p.close()
+}
+// Scrolled to its end, no screen has anything left behind the tab bar of a phone.
+async function ends(state) {
+  const p = await b.newPage()
+  await p.route('**/api/media/**', (route) => route.fulfill({ status: 404 }))
+  for (const view of ['create', 'calendar', 'month', 'scheduled', 'drafts', 'analytics', 'history', 'connections', 'account'])
+    for (const [width, height] of [[320, 568], [360, 640], [390, 844], [667, 375]]) {
+      await p.setViewportSize({ width, height })
+      await p.goto('about:blank')
+      await p.goto(`http://localhost:5199/?data=${state}#${on[view] === 'calendar' ? 'calendar' : view}`)
+      await p.locator('.view > :not([hidden]) h1').waitFor({ state: 'attached' })
+      if (view === 'month') await p.getByRole('button', { name: 'Month', exact: true }).click()
+      await p.waitForTimeout(300)
+      const hidden = await p.evaluate(async () => {
+        scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+        await new Promise(requestAnimationFrame)
+        const bar = document.querySelector('nav[aria-label=Studio]').getBoundingClientRect().top
+        const parts = [...document.querySelector('.view > section:not([hidden])').children]
+        const end = Math.max(...parts.filter((el) => el.checkVisibility() && !el.matches('dialog')).map((el) => el.getBoundingClientRect().bottom))
+        return Math.round(end - bar)
+      })
+      if (hidden > 0)
+        problems.push(`${state}, ${view} at ${width}x${height}: its last ${hidden}px stay behind the tab bar`)
+    }
+  await p.close()
+}
 async function outside(path) {
   const p = await b.newPage()
   await p.route('http://localhost:5199/api/**', (route) =>
@@ -325,8 +377,8 @@ async function outside(path) {
   await p.locator('h1').waitFor()
   for (const size of ['16px', '32px']) {
     await p.evaluate((x) => (document.documentElement.style.fontSize = x), size)
-    for (const width of [2560, 1280, 800, 375, 320]) {
-      await p.setViewportSize({ width, height: 800 })
+    for (const [width, height = 800] of [[2560], [1280], [800], [375], [320], [568, 320], [667, 375], [844, 390]]) {
+      await p.setViewportSize({ width, height })
       const over = await p.evaluate(
         () => document.documentElement.scrollWidth - innerWidth,
       )
@@ -347,6 +399,9 @@ try {
   await Promise.all([
     back(),
     names(),
+    themes(),
+    ends('demo'),
+    ends('worst'),
     outside('/'),
     outside('/sign-in'),
     outside('/privacy'),

@@ -113,7 +113,7 @@ export function Month({
               {!past && (
                 <button
                   type="button"
-                  className="menu ml-auto size-6.5 rounded-[7px]"
+                  className="menu tap ml-auto size-6.5 rounded-[7px]"
                   aria-label={'Add a post on ' + longDay(d)}
                   disabled={busy}
                   onClick={() => pick(nextFree(d, now))}

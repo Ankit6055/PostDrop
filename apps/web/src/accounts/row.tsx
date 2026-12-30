@@ -303,7 +303,7 @@ export function AccountRow({
         <span className="font-[450] text-muted">Nothing scheduled</span>
       ),
       note: scheduled.length > 0 && (
-        <a className="font-[450] hover:underline" href="#scheduled">
+        <a className="tap font-[450] hover:underline" href="#scheduled">
           {scheduled.length} scheduled
         </a>
       ),
@@ -320,7 +320,7 @@ export function AccountRow({
         </span>
       ),
       note: review > 0 && (
-        <a className="font-[450] text-danger hover:text-danger hover:underline" href="#history">
+        <a className="tap font-[450] text-danger hover:text-danger hover:underline" href="#history">
           {review} to review
         </a>
       ),

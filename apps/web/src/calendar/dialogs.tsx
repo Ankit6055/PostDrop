@@ -57,7 +57,7 @@ export function Details({
               )}
               {j.link && (
                 <a
-                  className="link"
+                  className="link tap"
                   href={j.link}
                   target="_blank"
                   rel="noreferrer"

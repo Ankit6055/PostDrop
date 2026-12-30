@@ -24,7 +24,7 @@ function Tries({ job }: { job: Job }) {
       className="group col-[2/-1] text-caption text-muted"
       onToggle={(e) => open(e.currentTarget.open)}
     >
-      <summary className="inline-flex list-none items-center gap-1 rounded-sm hover:text-ink">
+      <summary className="tap inline-flex list-none items-center gap-1 rounded-sm hover:text-ink">
         Attempts <ChevronDown className="size-3.5 group-open:rotate-180" />
       </summary>
       {opened && <Attempts job={job} />}
@@ -50,7 +50,7 @@ export function ChannelFilter({
   if (channels.length < 2) return null
   return (
     <AccountChoice
-      className="w-auto max-w-[min(50%,260px)] max-md:in-[.planning~section]:w-full max-md:in-[.planning~section]:max-w-none"
+      className="w-auto max-w-[min(50%,260px)] max-md:in-[.planning~section]:w-full max-md:in-[.planning~section]:max-w-none max-md:sideways:in-[.planning~section]:w-auto max-md:sideways:in-[.planning~section]:flex-[1_1_160px]"
       label="Filter by account"
       some={some}
       accounts={channels.map((j) => ({
@@ -208,7 +208,7 @@ export function Posts({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <strong className={'status ' + j.status}>{status(j)}</strong>{' '}
                 {j.link && (
-                  <a href={j.link} target="_blank" rel="noreferrer">
+                  <a className="tap" href={j.link} target="_blank" rel="noreferrer">
                     View post
                   </a>
                 )}

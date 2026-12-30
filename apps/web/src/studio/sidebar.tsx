@@ -91,7 +91,7 @@ const side = {
 }
 // The same links in the switcher that phones have under Calendar.
 const switcher: typeof side = {
-  tab: 'relative min-h-10 min-w-0 flex-[1_1_0] gap-1.25 rounded-lg text-caption font-[520] text-muted hover:text-ink aria-[current=page]:text-ink',
+  tab: 'relative min-h-10 min-w-0 flex-[1_1_0] gap-1.25 max-[321px]:flex-auto rounded-lg text-caption font-[520] text-muted hover:text-ink aria-[current=page]:text-ink',
   pill: 'group-aria-[current=page]:shadow-lift',
   icon: 'hidden',
   name: '',
@@ -234,12 +234,12 @@ export function Sidebar({
         'sidebar flex flex-none flex-col overflow-y-auto pt-2 ' +
         (rail
           ? 'narrow w-17 items-center gap-1.5 pb-3.5 short:gap-0.5 short:pb-2'
-          : 'w-59 gap-1 px-3 pb-2.5 max-md:w-auto max-md:flex-row max-md:items-center max-md:overflow-visible max-md:pb-0 max-md:pl-2')
+          : 'w-59 gap-1 px-3 pb-2.5 max-md:w-auto max-md:flex-row max-md:items-center max-md:overflow-visible max-md:pb-0 max-md:pl-1')
       }
     >
       {/* As high as the header beside it. */}
       <div className="side-top flex h-13 flex-none items-center justify-between pr-1 pl-2.75 in-[.narrow]:h-auto in-[.narrow]:flex-col in-[.narrow]:p-0 max-md:mr-auto max-md:h-auto max-md:pr-0 max-md:pl-1">
-        <a className="brand in-[.narrow]:h-13" href="#create" aria-label="PostDrop">
+        <a className="brand in-[.narrow]:h-13 max-md:min-h-9 max-md:min-w-9" href="#create" aria-label="PostDrop">
           <img width="36" height="36" src="/favicon.svg" alt="" />
           <span
             // Gives its room to the accounts on a phone.

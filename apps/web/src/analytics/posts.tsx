@@ -126,7 +126,7 @@ export function PostList({
         {!ig && (
           <button
             type="button"
-            className="link mt-0.5 text-caption"
+            className="link tap mt-0.5 text-caption"
             aria-label={'Details of ' + (p.title.trim() || 'Untitled post')}
             autoFocus={opened === p.id}
             onClick={() => open(p)}
