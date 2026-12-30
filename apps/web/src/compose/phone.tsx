@@ -1,7 +1,7 @@
 import { Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Account, Platform } from '../accounts/accounts'
-import { initial } from '../shared/page'
+import { initial, parts } from '../shared/page'
 import { Photo } from '../shared/photo'
 import { instagram, youtube } from './app-icons'
 import { origin, slider } from './cover'
@@ -116,7 +116,7 @@ function Overlay({ target, photo }: { target: Target; photo?: string | null }) {
   const [open, expand] = useState(false)
   const { p, text } = target
   if (p === 'youtube') {
-    const channel = target.name || 'Your channel'
+    const { title, handle } = parts(target.name || 'Your channel @yourchannel')
     return (
       <>
         <div className={top + 'justify-end gap-[1.4em]'} aria-hidden="true">
@@ -139,9 +139,10 @@ function Overlay({ target, photo }: { target: Target; photo?: string | null }) {
         <div className={byline + 'bottom-[5.9em]'}>
           <div className="flex min-w-0 items-center gap-[0.6em]">
             <i className={face + 'size-[2em]'}>
-              <Photo src={photo}>{initial(channel)}</Photo>
+              <Photo src={photo}>{initial(title)}</Photo>
             </i>
-            <b className="min-w-0 truncate" dir="auto">{channel}</b>
+            {/* Shorts names a channel by its handle only. */}
+            <b className="min-w-0 truncate" dir="auto">{handle || title}</b>
             <span className={follow + 'rounded-[2em] border-white bg-white py-[0.35em] text-[#0f0f0f]'}>Subscribe</span>
           </div>
           <p className={

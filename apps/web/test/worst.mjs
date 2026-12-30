@@ -373,6 +373,23 @@ async function ends(state) {
     }
   await p.close()
 }
+// Both apps name an account by its username only, not by its title.
+async function usernames() {
+  const p = await b.newPage({ viewport: { width: 1280, height: 900 } })
+  await p.route('**/api/media/**', (route) => route.fulfill({ status: 404 }))
+  await p.goto('http://localhost:5199/?data=demo#drafts')
+  await p.locator('.row').first().click()
+  const look = p.getByLabel('Preview as', { exact: true })
+  for (const [format, name] of [
+    ['YouTube Short', '@janetravels'],
+    ['Instagram Reel', 'jane.travels'],
+  ]) {
+    await look.click()
+    await p.getByRole('option', { name: format }).click()
+    await p.locator('.phone b').getByText(name, { exact: true }).waitFor()
+  }
+  await p.close()
+}
 async function outside(path) {
   const p = await b.newPage()
   await p.route('http://localhost:5199/api/**', (route) =>
@@ -404,6 +421,7 @@ try {
   await Promise.all([
     back(),
     names(),
+    usernames(),
     themes(),
     ends('demo'),
     ends('worst'),
