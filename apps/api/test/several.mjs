@@ -217,6 +217,8 @@ function live(t) {
       // Otherwise Meta silently reuses the account signed in there.
       assert.equal(consent.searchParams.get('prompt'), 'login')
       assert.equal(consent.searchParams.get('config_id'), 'config')
+      // Without this, Meta finishes in a small window of its own.
+      assert.equal(consent.searchParams.get('display'), 'popup')
       // The configuration names the permissions, and Meta wants no others.
       assert.equal(consent.searchParams.has('scope'), false)
       const state = consent.searchParams.get('state')

@@ -459,6 +459,9 @@ export function accountRoutes(app: Hono<AppEnv>) {
             config_id: e.IG_CONFIG_ID!,
             // Offers Instagram as well as Facebook, and other accounts.
             prompt: 'login',
+            // Despite its name, this keeps Instagram's sign-in in the same tab.
+            // Otherwise Meta opens a window for it, and PostDrop ends up there.
+            display: 'popup',
           })
         : 'https://accounts.google.com/o/oauth2/v2/auth?' +
           new URLSearchParams({
