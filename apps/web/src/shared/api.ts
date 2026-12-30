@@ -94,18 +94,19 @@ async function fingerprint(file: File, signal?: AbortSignal) {
   const partSize = 8388608
   let nextBuf =
     file.size > 0 ? file.slice(0, partSize).arrayBuffer() : undefined
-  for (let i = 0; i < file.size; i += partSize) {
-    if (signal?.aborted) {
-      nextBuf?.catch(() => {})
-      signal.throwIfAborted()
+  try {
+    for (let i = 0; i < file.size; i += partSize) {
+      signal?.throwIfAborted()
+      const buf = await nextBuf!
+      // Overlap reading the next chunk with hashing the current one.
+      nextBuf =
+        i + partSize < file.size
+          ? file.slice(i + partSize, i + partSize * 2).arrayBuffer()
+          : undefined
+      hashes.push(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)))
     }
-    const buf = await nextBuf!
-    // Overlap reading the next chunk with hashing the current one.
-    nextBuf =
-      i + partSize < file.size
-        ? file.slice(i + partSize, i + partSize * 2).arrayBuffer()
-        : undefined
-    hashes.push(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)))
+  } finally {
+    nextBuf?.catch(() => {})
   }
   const sum = new Uint8Array(
     await crypto.subtle.digest('SHA-256', await new Blob(hashes).arrayBuffer()),

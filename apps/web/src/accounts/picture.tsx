@@ -7,6 +7,7 @@ const cacheTtl = 5 * 60000
 let cachedKey: unknown
 let cachedAt = 0
 let cachedData: Record<string, string> | undefined
+let inflightKey: unknown
 let inflight: Promise<Record<string, string>> | undefined
 
 // The profile pictures of connected accounts, by the account's ID. They're asked
@@ -26,21 +27,26 @@ export function usePictures(on: unknown) {
     }
     let stale = false
     let req: Promise<Record<string, string>>
-    if (cachedKey === on && inflight) {
+    if (inflightKey === on && inflight) {
       req = inflight
     } else {
-      cachedKey = on
+      inflightKey = on
       req = api('/pictures').then(
         (found: Record<string, string>) => {
           if (inflight === req) {
+            cachedKey = on
             cachedData = found
             cachedAt = Date.now()
             inflight = undefined
+            inflightKey = undefined
           }
           return found
         },
         (e) => {
-          if (inflight === req) inflight = undefined
+          if (inflight === req) {
+            inflight = undefined
+            inflightKey = undefined
+          }
           throw e
         },
       )
