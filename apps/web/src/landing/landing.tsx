@@ -359,7 +359,7 @@ function Tour({ close, clip }: { close: () => void; clip: number }) {
           </div>
           {step === 2 ? (
             <a className={control + 'text-accent'} href="/sign-up">
-              Get started <ArrowRight />
+              Get started <ArrowRight className="tiny:hidden" />
             </a>
           ) : (
             <button className={control} onClick={() => go(step + 1)}>
@@ -411,11 +411,30 @@ function Landing({ signedIn }: { signedIn: boolean }) {
   const [step, setStep] = useState(0)
   const [clip, select] = useState(1)
   const [menu, toggle] = useState(false)
+  const top = useRef<HTMLElement>(null)
+  // Escape or a press outside the header closes the menu that phones have.
+  useEffect(() => {
+    if (!menu) return
+    const outside = (e: PointerEvent) => {
+      if (!top.current!.contains(e.target as Node)) toggle(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      toggle(false)
+      top.current!.querySelector<HTMLElement>('.menu')!.focus()
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [menu])
   return (
     <div className="landing">
       <div className="cover relative isolate flex min-h-[min(100svh,68vw)] flex-col overflow-hidden">
-        <header className="top relative z-2 mx-auto flex w-[88%] items-center justify-center gap-[1.5em] py-[clamp(20px,1.85vw,38px)] text-[clamp(14px,1.04vw,20px)] max-[1101px]:gap-4 max-[1081px]:w-[91%] min-[761px]:max-[941px]:gap-[0.7em] min-[761px]:max-[941px]:text-[13px] compact:justify-between compact:gap-1 compact:py-5 compact:text-[15px]">
-          <Brand className="text-[1.35em] tiny:text-[1.16em]" />
+        <header ref={top} className="top relative z-2 mx-auto flex w-[88%] items-center justify-center gap-[1.5em] py-[clamp(20px,1.85vw,38px)] text-[clamp(14px,1.04vw,20px)] max-[1101px]:gap-4 max-[1081px]:w-[91%] min-[761px]:max-[941px]:gap-[0.7em] min-[761px]:max-[941px]:text-[13px] compact:justify-between compact:gap-1 compact:py-5 compact:text-[15px]">
+          <Brand className="min-h-10 text-[1.35em] tiny:text-[1.16em]" />
           {/* Closes the menu after one of its links, which the keyboard clicks too. */}
           {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
           <nav
@@ -682,12 +701,12 @@ function Landing({ signedIn }: { signedIn: boolean }) {
         </div>
       </section>
       <footer className={wrap + 'bar border-t border-line py-10'}>
-        <Brand />
+        <Brand className="min-h-10" />
         <nav className="actions">
           <a href="/privacy">Privacy</a>
           <a href="/terms">Terms</a>
         </nav>
-        <a href="/sign-up" className="primary tiny:px-3.75 tiny:text-[0.86rem]">
+        <a href="/sign-up" className="primary small:w-full">
           Get started <ArrowRight />
         </a>
       </footer>

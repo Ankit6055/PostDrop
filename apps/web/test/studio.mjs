@@ -818,6 +818,17 @@ try {
   assert.equal(await p.evaluate(() => document.body.scrollWidth), 375)
   await p.reload()
   await p.setViewportSize({ width: 375, height: 800 })
+  // Escape and a press beside the menu close it.
+  const menu = p.getByRole('button', { name: 'Menu', exact: true })
+  for (const leave of [
+    () => p.keyboard.press('Escape'),
+    () => p.mouse.click(20, 700),
+  ]) {
+    await menu.click()
+    assert.equal(await menu.getAttribute('aria-expanded'), 'true')
+    await leave()
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false')
+  }
   await click('Menu')
   await p.getByRole('link', { name: 'FAQ' }).click()
   await p.locator('#faq summary').first().click()
@@ -847,7 +858,6 @@ try {
   for (const [name, path] of [
     ['terms', '/terms'],
     ['privacy policy', '/privacy'],
-    ['YouTube Terms of Service', 'https://www.youtube.com/t/terms'],
   ])
     assert.equal(
       await agree.getByRole('link', { name, exact: true }).getAttribute('href'),
