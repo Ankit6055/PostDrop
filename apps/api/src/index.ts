@@ -7,6 +7,7 @@ import { HTTPException } from 'hono/http-exception'
 import { mediaRoutes } from './media/media'
 import { imageRoutes } from './media/images'
 import { accountRoutes } from './accounts/accounts'
+import { pictureRoutes } from './accounts/pictures'
 import { insightRoutes } from './insights/insights'
 import { collect } from './insights/reach'
 import { videoRoutes } from './videos/videos'
@@ -100,6 +101,7 @@ app.delete('/api/users/:id', async (c) => {
 mediaRoutes(app)
 imageRoutes(app)
 accountRoutes(app)
+pictureRoutes(app)
 draftRoutes(app)
 jobRoutes(app)
 insightRoutes(app)

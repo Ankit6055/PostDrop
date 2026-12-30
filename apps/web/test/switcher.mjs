@@ -107,7 +107,7 @@ async function three({ p, click, button }) {
   ]) {
     await click(name)
     await click('Connect account')
-    await button('Disconnect ' + account).waitFor()
+    await button('Options for ' + account).waitFor()
   }
 }
 
@@ -119,7 +119,7 @@ async function pages() {
   await p.goto(url + '#connections')
   await click('Connect instagram')
   await click('Connect account')
-  await s.button('Disconnect ' + ig).waitFor()
+  await s.button('Options for ' + ig).waitFor()
   // One account leaves nothing to choose.
   assert.equal(await s.trigger.count(), 0)
   await click('Connect youtube')
@@ -144,7 +144,7 @@ async function pages() {
   await only(yt)
   await shows(yt)
   assert.equal(await p.locator('#connections .card').count(), 1)
-  assert.equal(await s.button('Disconnect ' + ig).count(), 0)
+  assert.equal(await s.button('Options for ' + ig).count(), 0)
   await visit('Create')
   assert.deepEqual(await s.cards(), ['YouTube Short'])
   await p.getByLabel('Title').fill('Only here')
@@ -209,7 +209,7 @@ async function pages() {
   await click('Add Instagram account')
   await click('Connect account')
   await shows('Instagram')
-  assert.equal(await s.button('Disconnect ' + yt).count(), 0)
+  assert.equal(await s.button('Options for ' + yt).count(), 0)
   await visit('Analytics')
   await p.locator('.channel-row dl').nth(1).waitFor()
   assert.equal(await p.locator('.channel-row').count(), 2)
@@ -230,9 +230,10 @@ async function pages() {
   await only('@sample.creator2')
   await visit('Accounts')
   for (const name of ['@sample.creator2', yt]) {
-    await click('Disconnect ' + name)
+    await click('Options for ' + name)
+    await p.getByRole('menuitem', { name: 'Disconnect' }).click()
     await s.dialog.getByRole('button', { name: 'Disconnect' }).click()
-    await s.button('Disconnect ' + name).waitFor({ state: 'detached' })
+    await s.button('Options for ' + name).waitFor({ state: 'detached' })
     if (name !== yt) await shows('All accounts')
   }
   await s.trigger.waitFor({ state: 'detached' })
@@ -529,7 +530,7 @@ async function drafts() {
   await only(ig)
   await click('Reconnect ' + yt)
   await shows('All accounts')
-  await s.button('Disconnect ' + yt).waitFor()
+  await s.button('Options for ' + yt).waitFor()
   await p.unroute('**/api/accounts')
   await p.reload()
 
@@ -546,14 +547,15 @@ async function drafts() {
   // The rest of a double click isn't meant for what takes the button's place.
   await s.button('Show all accounts').dblclick({ delay: 20 })
   await shows('All accounts')
-  await s.button('Disconnect ' + yt).waitFor()
+  await s.button('Options for ' + yt).waitFor()
   assert.equal(await s.dialog.count(), 0)
 
   // A whole platform is still named when it has one account left.
   await only('All YouTube accounts')
-  await click('Disconnect ' + second)
+  await click('Options for ' + second)
+  await p.getByRole('menuitem', { name: 'Disconnect' }).click()
   await s.dialog.getByRole('button', { name: 'Disconnect' }).click()
-  await s.button('Disconnect ' + second).waitFor({ state: 'detached' })
+  await s.button('Options for ' + second).waitFor({ state: 'detached' })
   await shows('YouTube')
   await s.trigger.click()
   const whole = s.panel.getByRole('button', { name: 'All YouTube accounts' })
@@ -569,7 +571,7 @@ async function crowded() {
   await p.goto(url + '#connections')
   await s.click('Connect instagram')
   await s.click('Connect account')
-  await s.button('Disconnect ' + ig).waitFor()
+  await s.button('Options for ' + ig).waitFor()
   await s.click('Connect youtube')
   await s.click('Connect account')
   await s.shows('All accounts')

@@ -98,7 +98,7 @@ try {
   await click('Connect account')
   await click('Connect youtube')
   await click('Connect account')
-  await button('Disconnect Sample channel').waitFor()
+  await button('Options for Sample channel').waitFor()
 
   // Options of each platform, kept with the draft.
   await visit('Create')

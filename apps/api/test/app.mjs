@@ -194,6 +194,7 @@ const requests = {
   'PUT /api/posts/:id': { path: '/api/posts/' + id.post, body: draft, other: 404 },
   'DELETE /api/posts/:id': { path: '/api/posts/' + id.post, other: 404, owner: 409 },
   'GET /api/accounts': { other: empty },
+  'GET /api/pictures': { other: empty },
   'POST /api/connect/:provider': { path: '/api/connect/youtube', body: { account: id.account }, other: 404 },
   'GET /api/connect/:provider/callback': {
     path: `/api/connect/youtube/callback?state=${id.grant}&code=x`,

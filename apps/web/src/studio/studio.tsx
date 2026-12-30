@@ -1160,6 +1160,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               <Connections
                 data={accounts}
                 jobs={jobs}
+                loaded={loaded}
                 scope={scope}
                 showAll={showAll}
                 refresh={() => Promise.all([refresh().then(welcome), reload()])}

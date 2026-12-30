@@ -336,9 +336,14 @@ sign-ins with several accounts have only run against mocks.
 
 Connecting YouTube also asks Google for the account's email address (`openid email`), so
 Connected accounts can say which Google account each channel uses. Channels connected
-before this ask to be reconnected to show it. Brand Accounts have no real address, so only
-their channel ID is shown, and Instagram doesn't share one. Hide email in the profile menu
-covers these too. Apply migration 0013 before deploying this code.
+before this ask to be reconnected to show it. Brand Accounts have no real address, and
+Instagram doesn't share one. An account's ID is only shown when nothing else tells it
+apart. Hide email in the profile menu covers these too. Apply migration 0013 before deploying this code.
+
+Connected accounts also shows each account's profile picture, with the permissions it has
+anyway. `/api/pictures` asks for the link once a day, since Instagram's stop working, and
+keeps it in `account_insights`. Without one, the first letter of the name shows instead.
+This has only run against mocks.
 
 #### Choosing which accounts to see
 With two or more accounts, a menu at the top of the sidebar shows all of them, one

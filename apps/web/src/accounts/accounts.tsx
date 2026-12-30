@@ -1,4 +1,5 @@
 import { PlatformIcon } from '../shared/brand'
+import { CircleAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../shared/api'
 import { platformName, platforms } from '../compose/draft'
@@ -6,10 +7,12 @@ import { isActive, type Job } from '../publishing/delivery'
 import { release } from '../shared/keep'
 import { Dialog } from '../shared/dialog'
 import { Email } from '../shared/email'
-import { PolicyLinks, toHeading, when } from '../shared/page'
+import { PolicyLinks, toHeading } from '../shared/page'
 import { googleAccessUrl } from '../legal/policy'
+import { troubled } from '../studio/attention'
 import { covers, has, type Scope } from '../studio/scope'
 import { Elsewhere } from '../studio/switcher'
+import { AccountRow, Identity } from './row'
 export type Platform = 'instagram' | 'youtube'
 export type Account = {
   id: string
@@ -61,8 +64,19 @@ export async function reconnect(a: Account, extras: Extra[] = []) {
   location.reload()
 }
 
-const row = 'bar min-h-15 gap-x-4 gap-y-2.5 px-4 py-2.5 '
-const about = 'grid min-w-0 flex-[1_1_240px] wrap-anywhere'
+// Said before the first account is connected, since the wrong kind can't be.
+const intro: Record<Platform, { offer: string; needs: string }> = {
+  instagram: {
+    offer: 'Publish Reels now or on a schedule, and see their views and reach.',
+    needs:
+      'You need a Creator or Business account. Switching from a personal one is free, in Instagram’s settings.',
+  },
+  youtube: {
+    offer:
+      'Publish Shorts now or on a schedule, and see their views and watch time.',
+    needs: 'Choose the Google account that has your channel.',
+  },
+}
 
 const problems: Record<string, string> = {
   denied: 'The connection was canceled. No account was added.',
@@ -156,6 +170,7 @@ function Renewal({ account: a, demo }: { account: Account; demo: boolean }) {
 export function Connections({
   data,
   jobs,
+  loaded,
   scope,
   showAll,
   refresh,
@@ -163,6 +178,8 @@ export function Connections({
   // Every account, since what happens to one can affect those not shown.
   data: Accounts
   jobs: Job[]
+  // Until then, no posts isn't the same as none.
+  loaded: boolean
   scope: Scope
   showAll: () => void
   refresh: () => Promise<unknown>
@@ -237,6 +254,37 @@ export function Connections({
       {error}
     </span>
   )
+  // By the account's ID. The first letter of its name does until they're there.
+  const [pictures, picture] = useState<Record<string, string>>({})
+  useEffect(() => {
+    let stale = false
+    api('/pictures').then(
+      (found) => stale || picture(found),
+      () => {},
+    )
+    return () => {
+      stale = true
+    }
+  }, [data.accounts])
+  const notice = useRef<HTMLDivElement>(null)
+  const told = asking ? '' : error || access
+  useEffect(() => {
+    // The button that failed can be far below it.
+    if (told) notice.current?.scrollIntoView({ block: 'nearest' })
+  }, [told])
+  // Those with the same name need more to tell them apart.
+  const named = [...data.accounts, ...data.pending]
+  const twin = (a: Account | Pending) =>
+    named.some(
+      (x) =>
+        x.provider === a.provider &&
+        x.external !== a.external &&
+        x.label.trim() === a.label.trim(),
+    )
+  // What can't be connected yet comes after what can.
+  const order = platforms.toSorted(
+    (a, b) => Number(!!data.soon?.includes(a)) - Number(!!data.soon?.includes(b)),
+  )
   return (
     <div id="connections" ref={root}>
       {data.mode === 'demo' && (
@@ -250,63 +298,115 @@ export function Connections({
           Your other accounts are hidden.
         </Elsewhere>
       )}
-      {platforms.map((p) => {
+      {told && (
+        <div
+          ref={notice}
+          role="alert"
+          className="mb-4 flex scroll-mt-20 items-start gap-2.5 rounded-control border border-line bg-surface px-3.5 py-2.5"
+        >
+          <CircleAlert className="mt-0.5" />
+          <div className="grid min-w-0 gap-1.5">
+            {error && <span>{error}</span>}
+            {access && (
+              <span>
+                The channel is disconnected, but Google hasn’t confirmed yet
+                that PostDrop’s access has ended.{' '}
+                {access === 'retrying'
+                  ? 'PostDrop keeps trying. You can also end it yourself in your '
+                  : 'End it yourself in your '}
+                <a
+                  className="link"
+                  href={googleAccessUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Google settings
+                </a>
+                .
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+      {order.map((p) => {
+        const waiting = data.pending.filter((a) => a.provider === p)
         // A consent that waits for an answer is always there to give it.
-        if (!covers(scope, p) && !data.pending.some((a) => a.provider === p))
-          return null
+        if (!covers(scope, p) && !waiting.length) return null
         const every = data.accounts.filter((a) => a.provider === p)
         const mine = every.filter((a) => has(scope, a))
         const soon = data.soon?.includes(p)
+        const postponed = waiting.filter((a) => later.includes(a.id))
+        const broken = mine.filter(troubled).length
+        const connect = !soon && (
+          <button
+            type="button"
+            // The next step, while there's nothing else to do here.
+            className={data.accounts.length ? 'secondary' : 'primary'}
+            disabled={busy}
+            aria-label={
+              every.length ? `Add ${platformName[p]} account` : 'Connect ' + p
+            }
+            onClick={() => act('/connect/' + p, {})}
+          >
+            {going === '/connect/' + p && !renewing
+              ? 'Opening…'
+              : every.length
+                ? 'Add account'
+                : 'Connect'}
+          </button>
+        )
         return (
-          <section key={p} className="card [.card+&]:mt-4" aria-label={platformName[p]}>
-            <div className="strip flex-wrap">
-              <PlatformIcon name={p} />
-              <b className="flex-none">{platformName[p]}</b>
-              <small>
-                {every.length
-                  ? every.length > mine.length
+          <section
+            key={p}
+            className="card [.card+&]:mt-4"
+            aria-label={platformName[p]}
+          >
+            {every.length > 0 ? (
+              <div className="strip flex-wrap">
+                <PlatformIcon name={p} />
+                <h2 className="flex-none">{platformName[p]}</h2>
+                {/* Phones only have room for the one that matters more. */}
+                <small className={broken ? 'max-md:hidden' : ''}>
+                  {every.length > mine.length
                     ? `${mine.length} of ${every.length} shown`
-                    : mine.length + ' connected'
-                  : soon
-                    ? 'Coming soon'
-                    : 'Not connected'}
-              </small>
-              {!soon && (
-                <button
-                  className="secondary ml-auto"
-                  disabled={busy}
-                  aria-label={
-                    every.length
-                      ? `Add ${platformName[p]} account`
-                      : 'Connect ' + p
-                  }
-                  onClick={() => act('/connect/' + p, {})}
-                >
-                  {going === '/connect/' + p && !renewing
-                    ? 'Opening…'
-                    : every.length
-                      ? 'Add account'
-                      : 'Connect'}
-                </button>
-              )}
-            </div>
-            <div className="list">
-              {data.pending
-                .filter((a) => a.provider === p && later.includes(a.id))
-                .map((a) => (
-                  <div key={a.id} className={row + 'bg-tint'}>
-                    <span className={about}>
-                      <b>
-                        <bdi>{a.label}</bdi>
-                      </b>
-                      <Which account={a} />
-                      <small>
-                        {isKnown(a, data.accounts)
-                          ? 'Access not renewed yet'
-                          : 'Not connected yet'}
-                      </small>
-                    </span>
+                    : mine.length + ' connected'}
+                </small>
+                {broken > 0 && (
+                  <span className="status attention">
+                    {broken} to reconnect
+                  </span>
+                )}
+                <span className="ml-auto flex">{connect}</span>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-3.5 p-4 not-last:border-b not-last:border-line">
+                <PlatformIcon name={p} className="size-9 self-start" />
+                <div className="grid min-w-0 flex-[1_1_220px] gap-0.5">
+                  <h2>{platformName[p]}</h2>
+                  <p>{intro[p].offer}</p>
+                  {!soon && <small>{intro[p].needs}</small>}
+                </div>
+                {connect || <span className="status">Coming soon</span>}
+              </div>
+            )}
+            {postponed.length + mine.length > 0 && (
+              <div className="list">
+                {postponed.map((a) => (
+                  <div
+                    key={a.id}
+                    className="bar gap-x-4 gap-y-2.5 bg-tint px-4 py-3"
+                  >
+                    <div className="min-w-0 flex-[1_1_240px]">
+                      <Identity account={a} twin={twin(a)}>
+                        <small>
+                          {isKnown(a, data.accounts)
+                            ? 'Access not renewed yet'
+                            : 'Not connected yet'}
+                        </small>
+                      </Identity>
+                    </div>
                     <button
+                      type="button"
                       className="primary"
                       disabled={busy}
                       aria-label={'Finish connecting ' + a.label}
@@ -319,89 +419,37 @@ export function Connections({
                     </button>
                   </div>
                 ))}
-              {mine.map((a) => (
-                <div key={a.id} className={row}>
-                  <span className={about}>
-                    <b>
-                      <bdi>{a.label}</bdi>
-                    </b>
-                    <Which account={a} />
-                    {ending(a) && (
-                      <small className="error">
-                        Access ends {when(a.expires)}. Reconnect to keep
-                        posting.
-                      </small>
-                    )}
-                    {expired(a) && (
-                      <small className="error">
-                        Permission expired. Reconnect to keep posting.
-                      </small>
-                    )}
-                    {!expired(a) &&
-                      a.provider === 'youtube' &&
-                      a.email == null && (
-                        <small>Reconnect to see which email it uses.</small>
-                      )}
-                    {!expired(a) && a.insights === false && (
-                      <small>
-                        Reconnect and allow statistics to see its analytics.
-                      </small>
-                    )}
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    <button
-                      className={expired(a) || ending(a) ? 'primary' : 'quiet'}
-                      disabled={busy}
-                      aria-label={'Reconnect ' + a.label}
-                      onClick={() => {
-                        say('')
-                        renew(a)
-                      }}
-                    >
-                      Reconnect
-                    </button>
-                    <button
-                      className="quiet"
-                      disabled={busy}
-                      aria-label={'Disconnect ' + a.label}
-                      onClick={() => {
-                        say('')
-                        leave(a)
-                      }}
-                    >
-                      Disconnect
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                {mine.map((a) => (
+                  <AccountRow
+                    key={a.id}
+                    account={a}
+                    twin={twin(a)}
+                    picture={pictures[a.id]}
+                    jobs={loaded ? jobs : undefined}
+                    // The API gives the latest 500.
+                    complete={jobs.length < 500}
+                    demo={data.mode === 'demo'}
+                    busy={busy}
+                    renew={() => {
+                      say('')
+                      renew(a)
+                    }}
+                    leave={() => {
+                      say('')
+                      leave(a)
+                    }}
+                  />
+                ))}
+              </div>
+            )}
           </section>
         )
       })}
-      <p className="mt-4 mb-3.5">
-        By connecting an account, you agree to PostDrop’s <PolicyLinks />.
-        PostDrop asks to post for you and to read your statistics, which is
-        optional on YouTube.
+      <p className="mt-4 mb-3.5 max-w-[80ch]! text-caption mx-0!">
+        PostDrop only publishes what you confirm, and never sees your password.
+        It also asks to read your statistics, which is optional on YouTube. By
+        connecting an account, you agree to PostDrop’s <PolicyLinks />.
       </p>
-      {!asking && problem}
-      {access && (
-        <p className="mt-3 mb-3.5 block" role="alert">
-          The channel is disconnected, but Google hasn’t confirmed yet that
-          PostDrop’s access has ended.{' '}
-          {access === 'retrying'
-            ? 'PostDrop keeps trying. You can also end it yourself in your '
-            : 'End it yourself in your '}
-          <a
-            className="link"
-            href={googleAccessUrl}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Google settings
-          </a>
-          .
-        </p>
-      )}
       {asked && (
         <Dialog
           key={asked.id}

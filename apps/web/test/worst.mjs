@@ -181,8 +181,10 @@ async function sweep(views, state, { large = false, only } = {}) {
       await p.getByRole('dialog').waitFor()
       if (view !== 'connect') await p.keyboard.press('Escape')
     }
-    if (view === 'reconnect') await press(/^Reconnect /)
-    if (view === 'disconnect') await press(/^Disconnect /)
+    if (view === 'reconnect' || view === 'disconnect') {
+      await press(/^Options for /)
+      await p.getByRole('menuitem', { name: new RegExp('^' + view, 'i') }).click()
+    }
     if ([...dialogs, 'cover', 'thumbnail'].includes(view)) await p.getByRole('dialog').waitFor()
     if (large)
       await p.evaluate(() => (document.documentElement.style.fontSize = '32px'))
