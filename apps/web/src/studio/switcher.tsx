@@ -305,21 +305,26 @@ export function Elsewhere({
   return (
     <div
       className={
-        'elsewhere-note fleeting flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-control border border-line bg-surface p-1.5 pl-3.5 text-ink ' +
+        'elsewhere-note fleeting flex items-start gap-2.5 rounded-card border border-line bg-surface p-2 pl-4 text-sm text-ink ' +
         className
       }
     >
-      <UsersRound className="text-muted" />
-      <span className="min-w-0 flex-[1_1_220px]">{children}</span>
+      {/* As tall as the button, so that both line up with the first line. */}
+      <UsersRound className="h-8.5 text-muted max-md:h-9.5" />
+      <span className="min-w-0 flex-1 py-1.75 leading-5 wrap-anywhere max-md:py-2.25">
+        {children}
+      </span>
       <button
         type="button"
-        className="quiet"
+        className="secondary flex-none"
+        // Short, so that it fits beside the text on a phone.
+        aria-label="Show all accounts"
         onClick={(e) => {
           toHeading(e.currentTarget)
           show()
         }}
       >
-        Show all accounts
+        Show all
       </button>
     </div>
   )
