@@ -34,7 +34,8 @@ type Sent = {
   account: string | null
 }
 // Where a draft was published. It's done once every account it goes to has it,
-// as it is now: changes made since would otherwise be out of sight.
+// as it is now: changes made since would otherwise be out of sight. Once it's out
+// somewhere, a platform it has no account for isn't waited for.
 export function outcome(d: Draft, sent: Sent[], connected: Set<string>) {
   const goals = (['instagram', 'youtube'] as const)
     .filter((p) => d[p])
@@ -48,6 +49,7 @@ export function outcome(d: Draft, sent: Sent[], connected: Set<string>) {
       return {
         p,
         got,
+        aimed: picks.length > 0 || got.length > 0,
         // An account that's gone can't be told by its ID, so it's counted.
         full:
           got.length >= Math.max(1, picks.length) &&
@@ -60,15 +62,18 @@ export function outcome(d: Draft, sent: Sent[], connected: Set<string>) {
     published: goals.filter((g) => g.full).map((g) => g.p),
     // Some accounts of a platform have it, and others don't.
     partly: goals.some((g) => !g.full && g.got.length > 0),
-    done: goals.every(
-      (g) =>
-        g.full &&
-        g.got.every(
-          (j) =>
-            !j.account ||
-            same(g.p, JSON.parse(j.metadata), contentFor(d, j.account)),
-        ),
-    ),
+    done:
+      goals.some((g) => g.got.length > 0) &&
+      goals.every(
+        (g) =>
+          !g.aimed ||
+          (g.full &&
+            g.got.every(
+              (j) =>
+                !j.account ||
+                same(g.p, JSON.parse(j.metadata), contentFor(d, j.account)),
+            )),
+      ),
   }
 }
 
