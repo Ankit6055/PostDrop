@@ -113,7 +113,7 @@ function SignIn({
         <ThemeButton className="bg-surface text-ink" />
       </header>
       <div
-        className="group mb-[clamp(32px,9svh,96px)] ml-[clamp(20px,8vw,132px)] w-[min(40vw,460px)] self-center upright:mx-auto upright:mt-[clamp(0px,3svh,60px)] upright:mb-47.5 upright:w-[min(100%-2*var(--gutter),460px)] upright:self-start sideways:mt-0 sideways:mr-0 sideways:mb-6 sideways:ml-(--gutter) sideways:w-[min(50vw,420px)]"
+        className="group mb-[clamp(32px,9svh,96px)] ml-[clamp(20px,8vw,132px)] w-[min(40vw,460px)] self-center upright:mx-auto upright:mt-[clamp(0px,3svh,60px)] upright:mb-47.5 upright:w-[min(100%-2*var(--gutter),460px)] upright:self-start sideways:mt-0 sideways:mr-0 sideways:mb-6 sideways:ml-(--gutter) sideways:w-[clamp(320px,50vw,420px)]"
         data-clapped={busy || undefined}
       >
         {sticks}

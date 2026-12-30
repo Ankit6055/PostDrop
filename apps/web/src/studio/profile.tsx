@@ -265,7 +265,7 @@ export function Profile({
           <div
             ref={themes}
             id="theme-menu"
-            className="theme-menu absolute w-36 rounded-card bg-surface p-1.25 text-ink shadow-float"
+            className="theme-menu w-36 rounded-card bg-surface p-1.25 text-ink shadow-float"
             popover="auto"
             role="group"
             aria-label="Theme"

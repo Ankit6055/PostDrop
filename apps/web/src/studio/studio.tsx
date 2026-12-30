@@ -692,7 +692,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     )
   return (
     <div
-      className="studio flex h-svh md:pb-[env(safe-area-inset-bottom)] bg-paper text-sm leading-[1.45] tracking-[-0.006em] wrap-anywhere max-md:block max-md:h-auto max-md:min-h-svh max-md:bg-main"
+      className="studio flex h-svh bg-paper text-sm leading-[1.45] tracking-[-0.006em] wrap-anywhere max-md:block max-md:h-auto max-md:min-h-svh max-md:bg-main"
       onClickCapture={(e) => {
         // The rest of a double click that opened or closed a dialog, a menu or a
         // note isn't meant for whatever is under the pointer now. Clicks on
@@ -1225,7 +1225,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       )}
       {/* Always present, since a region added with its text isn't announced. */}
       <div
-        className="fixed right-5 bottom-5 z-5 flex max-h-[50svh] max-w-[min(calc(100vw-32px),420px)] items-center gap-3 overflow-y-auto rounded-control bg-control py-2 pr-2 pl-3.5 font-[520] text-ink shadow-float empty:hidden max-md:right-[calc(16px+env(safe-area-inset-right))] max-md:bottom-[calc(72px+env(safe-area-inset-bottom))]"
+        className="fixed right-5 bottom-5 z-5 flex max-h-[50svh] max-w-[min(calc(100vw-32px),420px)] items-center gap-3 overflow-y-auto rounded-control bg-control py-2 pr-2 pl-3.5 font-[520] text-ink shadow-float empty:hidden max-md:right-4 max-md:bottom-[calc(72px+env(safe-area-inset-bottom))]"
         role="status"
       >
         {message.text && (

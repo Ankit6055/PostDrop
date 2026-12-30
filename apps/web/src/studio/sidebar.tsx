@@ -256,7 +256,7 @@ export function Sidebar({
       <nav
         ref={nav}
         // Above the view, for the names that appear beside the icons.
-        className="relative z-5 flex flex-[1_0_auto] flex-col gap-1 pt-2 in-[.narrow]:gap-1.5 in-[.narrow]:p-0 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:z-4 max-md:grid max-md:grid-cols-5 max-md:gap-0 max-md:border-t max-md:border-line max-md:bg-paper max-md:pr-[max(6px,env(safe-area-inset-right))] max-md:pl-[max(6px,env(safe-area-inset-left))] max-md:pt-1 max-md:pb-[calc(4px+env(safe-area-inset-bottom))] short:in-[.narrow]:gap-0.5"
+        className="relative z-5 flex flex-[1_0_auto] flex-col gap-1 pt-2 in-[.narrow]:gap-1.5 in-[.narrow]:p-0 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:z-4 max-md:grid max-md:grid-cols-5 max-md:gap-0 max-md:border-t max-md:border-line max-md:bg-paper max-md:px-1.5 max-md:pt-1 max-md:pb-[calc(4px+env(safe-area-inset-bottom))] short:in-[.narrow]:gap-0.5"
         aria-label="Studio"
       >
         {phone ? (

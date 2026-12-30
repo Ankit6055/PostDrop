@@ -225,11 +225,6 @@
 }
 
 @layer base {
-  /* The page goes up to the edges of the screen, but not under the notch of a
-     phone on its side. */
-  body {
-    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
-  }
   h1,
   h2,
   h3 {
@@ -578,7 +573,7 @@
   }
   /* Dialogs. The last bar in one has its buttons. */
   .review {
-    @apply m-auto w-[min(440px,calc(100%-32px))] scroll-pb-20 rounded-card bg-surface p-5 wrap-anywhere text-ink shadow-float;
+    @apply m-auto w-[min(440px,calc(100%-32px))] scroll-pb-[6rem] rounded-card bg-surface p-5 wrap-anywhere text-ink shadow-float;
     &::backdrop {
       background: #00000059;
     }
@@ -632,6 +627,7 @@
   /* Opens beside its row in the profile menu, or over the menu where there's no
      room. Browsers without anchors get a fixed spot beside the menu. */
   .theme-menu {
+    position: absolute;
     inset: auto auto 66px 271px;
     @variant max-md {
       inset: 200px 17px auto auto;
@@ -640,6 +636,17 @@
       position-anchor: --theme;
       inset: calc(anchor(top) - 5px) auto auto anchor(right);
       position-try-fallbacks: --theme-below, --theme-above;
+    }
+    /* A low phone has no room below its row. It goes beside the menu, or over it
+       where the phone is narrow too. */
+    @media (max-width: 740px) and (max-height: 560px) {
+      position: fixed;
+      position-anchor: auto;
+      position-try-fallbacks: none;
+      inset: auto 12px 12px auto;
+    }
+    @media (min-width: 481px) and (max-width: 740px) and (max-height: 560px) {
+      right: 280px;
     }
   }
 }

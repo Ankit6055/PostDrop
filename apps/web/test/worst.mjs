@@ -191,7 +191,7 @@ async function sweep(views, state, { large = false, only } = {}) {
     // Doubled text on the narrowest phones isn't a real combination.
     // The last ones are small phones, a folded one, and phones on their side.
     const sizes = [[2560], [1280], [961], [800], [741], [740], [375]]
-    if (!large) sizes.push([320, 568], [344, 882], [430, 932], [667, 375], [844, 390])
+    if (!large) sizes.push([320, 568], [344, 882], [430, 932], [568, 320], [667, 375], [844, 390])
     for (const [width, height = 900] of sizes) {
       await p.setViewportSize({ width, height })
       const found = await p.evaluate(async (large) => {
@@ -323,6 +323,21 @@ async function names() {
   }
   await p.close()
 }
+// On a low screen, every theme can be chosen without scrolling first.
+async function themes() {
+  const p = await b.newPage()
+  for (const [width, height] of [[320, 480], [568, 320], [667, 375], [390, 844], [844, 390]]) {
+    await p.setViewportSize({ width, height })
+    await p.goto('about:blank')
+    await p.goto('http://localhost:5199/?data=demo#drafts')
+    await p.getByRole('button', { name: /Profile$/ }).click()
+    await p.getByRole('button', { name: 'Theme', exact: true }).click()
+    const box = await p.locator('.theme-menu').boundingBox()
+    if (box.x < 0 || box.y < 0 || box.x + box.width > width || box.y + box.height > height)
+      problems.push(`The themes are off the screen at ${width}x${height}`)
+  }
+  await p.close()
+}
 async function outside(path) {
   const p = await b.newPage()
   await p.route('http://localhost:5199/api/**', (route) =>
@@ -332,7 +347,7 @@ async function outside(path) {
   await p.locator('h1').waitFor()
   for (const size of ['16px', '32px']) {
     await p.evaluate((x) => (document.documentElement.style.fontSize = x), size)
-    for (const [width, height = 800] of [[2560], [1280], [800], [375], [320], [667, 375], [844, 390]]) {
+    for (const [width, height = 800] of [[2560], [1280], [800], [375], [320], [568, 320], [667, 375], [844, 390]]) {
       await p.setViewportSize({ width, height })
       const over = await p.evaluate(
         () => document.documentElement.scrollWidth - innerWidth,
@@ -354,6 +369,7 @@ try {
   await Promise.all([
     back(),
     names(),
+    themes(),
     outside('/'),
     outside('/sign-in'),
     outside('/privacy'),
