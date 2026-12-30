@@ -50,7 +50,7 @@ export function ChannelFilter({
   if (channels.length < 2) return null
   return (
     <AccountChoice
-      className="w-auto max-w-[min(50%,260px)] max-md:in-[.planning~section]:w-full max-md:in-[.planning~section]:max-w-none max-md:short:in-[.planning~section]:w-auto max-md:short:in-[.planning~section]:flex-1"
+      className="w-auto max-w-[min(50%,260px)] max-md:in-[.planning~section]:w-full max-md:in-[.planning~section]:max-w-none max-md:sideways:in-[.planning~section]:w-auto max-md:sideways:in-[.planning~section]:flex-[1_1_160px]"
       label="Filter by account"
       some={some}
       accounts={channels.map((j) => ({

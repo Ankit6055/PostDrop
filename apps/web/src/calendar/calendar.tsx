@@ -215,7 +215,7 @@ export function Calendar({
             {title}
           </h2>
           <small
-            className="min-w-0 max-md:flex-[1_1_100%] max-md:short:flex-initial"
+            className="min-w-0 max-md:flex-[1_1_100%] max-md:sideways:flex-initial"
             title="Times are in this time zone">
             {zone.replaceAll('_', ' ')}
           </small>

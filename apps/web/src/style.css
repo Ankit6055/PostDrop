@@ -637,16 +637,23 @@
       inset: calc(anchor(top) - 5px) auto auto anchor(right);
       position-try-fallbacks: --theme-below, --theme-above;
     }
-    /* A low phone has no room below its row. It goes beside the menu, or over it
-       where the phone is narrow too. */
-    @media (max-width: 740px) and (max-height: 560px) {
+    /* A low phone has no room below its row. It goes beside the menu, or above
+       the row where the phone is narrow too. It always touches the row, since it
+       closes when a mouse leaves both. */
+    @media (max-width: 740px) and (max-height: 640px) {
       position: fixed;
-      position-anchor: auto;
       position-try-fallbacks: none;
       inset: auto 12px 12px auto;
+      @supports (left: anchor(right)) {
+        position-anchor: --theme;
+        bottom: max(12px, anchor(top));
+      }
     }
-    @media (min-width: 481px) and (max-width: 740px) and (max-height: 560px) {
-      right: 280px;
+    @media (min-width: 481px) and (max-width: 740px) and (max-height: 640px) {
+      right: 276px;
+      @supports (left: anchor(right)) {
+        bottom: max(12px, calc(anchor(bottom) - 5px));
+      }
     }
   }
 }

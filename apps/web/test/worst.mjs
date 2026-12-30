@@ -189,9 +189,10 @@ async function sweep(views, state, { large = false, only } = {}) {
     if (large)
       await p.evaluate(() => (document.documentElement.style.fontSize = '32px'))
     // Doubled text on the narrowest phones isn't a real combination.
-    // The last ones are small phones, a folded one, and phones on their side.
+    // The last ones are small phones, one with the browser's bars in view, a
+    // folded one, and phones on their side.
     const sizes = [[2560], [1280], [961], [800], [741], [740], [375]]
-    if (!large) sizes.push([320, 568], [344, 882], [430, 932], [568, 320], [667, 375], [844, 390])
+    if (!large) sizes.push([320, 568], [375, 553], [344, 882], [430, 932], [568, 320], [667, 375], [844, 390])
     for (const [width, height = 900] of sizes) {
       await p.setViewportSize({ width, height })
       const found = await p.evaluate(async (large) => {
@@ -208,6 +209,10 @@ async function sweep(views, state, { large = false, only } = {}) {
         for (const el of document.querySelectorAll('dialog[open] .bar:last-child button'))
           if (!large && el.getBoundingClientRect().bottom > innerHeight)
             found.add('below the screen: ' + el.textContent)
+        // Enough to read which account it shows.
+        const filter = document.querySelector('.view > :not([hidden]) .head [role=combobox]')
+        if (!large && filter?.getBoundingClientRect().width < 100)
+          found.add('crushed: the account filter')
         for (const el of document.querySelectorAll('.studio *')) {
           if (!el.checkVisibility()) continue
           // The light over a line that's loading passes beyond its ends.
@@ -326,7 +331,7 @@ async function names() {
 // On a low screen, every theme can be chosen without scrolling first.
 async function themes() {
   const p = await b.newPage()
-  for (const [width, height] of [[320, 480], [568, 320], [667, 375], [390, 844], [844, 390]]) {
+  for (const [width, height] of [[320, 480], [390, 561], [568, 320], [740, 560], [667, 375], [390, 844], [844, 390]]) {
     await p.setViewportSize({ width, height })
     await p.goto('about:blank')
     await p.goto('http://localhost:5199/?data=demo#drafts')

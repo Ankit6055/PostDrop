@@ -144,7 +144,7 @@ export function Head({
   return (
     <header
       // The title and actions line up with the content below them.
-      className="head sticky top-0 z-3 -mx-6 mb-6 flex min-h-13 flex-wrap items-center gap-2 border-b border-line bg-main px-[max(24px,calc(50%-var(--content)/2+24px))] py-2 max-md:-mx-4 max-md:mb-4 max-md:px-4 max-md:in-[.planning~section]:static max-md:short:static max-md:in-[.planning~section]:mb-3 max-md:in-[.planning~section]:min-h-0 max-md:in-[.planning~section]:border-0 max-md:in-[.planning~section]:pt-3 max-md:in-[.planning~section]:pb-0"
+      className="head sticky top-0 z-3 -mx-6 mb-6 flex min-h-13 flex-wrap items-center gap-2 border-b border-line bg-main px-[max(24px,calc(50%-var(--content)/2+24px))] py-2 max-md:-mx-4 max-md:mb-4 max-md:px-4 max-md:in-[.planning~section]:static max-md:sideways:static max-md:in-[.planning~section]:mb-3 max-md:in-[.planning~section]:min-h-0 max-md:in-[.planning~section]:border-0 max-md:in-[.planning~section]:pt-3 max-md:in-[.planning~section]:pb-0"
     >
       <h1
         // Only code moves the focus here, so a ring would look like a mistake.
@@ -212,7 +212,7 @@ export function Segments({
   return (
     <div
       ref={group}
-      className="isolate inline-flex gap-0.5 rounded-control bg-soft p-0.5 in-[.calendar-bar]:ml-auto in-[.head]:flex-wrap in-[.panel]:flex-wrap max-md:in-[.calendar-bar]:m-0 max-md:in-[.calendar-bar]:flex-[1_1_100%] max-md:in-[.head]:w-full max-md:short:in-[.calendar-bar]:flex-none max-md:short:in-[.head]:w-auto"
+      className="isolate inline-flex gap-0.5 rounded-control bg-soft p-0.5 in-[.calendar-bar]:ml-auto in-[.head]:flex-wrap in-[.panel]:flex-wrap max-md:in-[.calendar-bar]:m-0 max-md:in-[.calendar-bar]:flex-[1_1_100%] max-md:in-[.head]:w-full max-md:sideways:in-[.calendar-bar]:flex-none max-md:sideways:in-[.head]:w-auto"
       role="group"
       aria-label={label}
     >
