@@ -1,5 +1,6 @@
 // The tab bar of phones: each tab goes back to where its view was left, and the
-// tab of the open view goes up to its top. Links open a view at its top.
+// tab of the open view goes up to its top. Links open a view at its top. The bar
+// is drawn smaller on the way down a page, and gets its size back on the way up.
 
 // Needs a page of a context that is signed in.
 export async function checkPlaces(p, url) {
@@ -34,4 +35,46 @@ export async function checkPlaces(p, url) {
   await p.evaluate(() => (location.hash = 'create'))
   await bar.locator('a[href="#create"][aria-current]').waitFor()
   await at(0, 'Create, from a link')
+
+  const is = async (height, what) => {
+    const size = () =>
+      p.evaluate(() => document.querySelector('.sidebar nav').getBoundingClientRect().height)
+    try {
+      await p.waitForFunction(
+        (height) =>
+          Math.abs(document.querySelector('.sidebar nav').getBoundingClientRect().height - height) < 0.1,
+        height,
+      )
+    } catch (cause) {
+      throw new Error(`${what}: the bar is ${await size()} high, not ${height}`, { cause })
+    }
+  }
+  // One at a time, as a finger does it.
+  const move = async (...tops) => {
+    for (const top of tops) {
+      await scroll(top)
+      await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    }
+  }
+  const full = 60
+  const small = full * 0.86
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await move(10, 30)
+  await is(full, 'Barely down')
+  await move(60, 100)
+  await is(small, 'Down')
+  await move(95, 98, 92)
+  await is(small, 'A trembling finger')
+  await move(80)
+  await is(full, 'Up')
+  await move(200)
+  await is(small, 'Down again')
+  await tab(/^Calendar/)
+  await is(full, 'Another view')
+  await tab(/^Create/)
+  await at(200, 'Create, from its tab')
+  await is(full, 'A view that went back to its place')
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await move(210, 300)
+  await is(full, 'Less motion')
 }
