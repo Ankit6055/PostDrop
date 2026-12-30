@@ -24,7 +24,8 @@
     "test:web": "node apps/web/test/headers.mjs && node --no-warnings apps/web/test/studio.mjs",
     "test:worst": "node apps/web/test/worst.mjs",
     "test:planning": "node --no-warnings apps/web/test/planning.mjs",
-    "test:switcher": "node --no-warnings apps/web/test/switcher.mjs"
+    "test:switcher": "node --no-warnings apps/web/test/switcher.mjs",
+    "test:update": "node --no-warnings apps/web/test/update.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

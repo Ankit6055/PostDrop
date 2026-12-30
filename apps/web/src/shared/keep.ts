@@ -55,6 +55,13 @@ export function recall(user: string): Work | null {
   return null
 }
 
+declare global {
+  // In index.html, since the file that is gone can be the app itself. Loads the
+  // page again, unless it just did.
+  function renew(leave?: () => void): boolean
+  function missed(e: Event): void
+}
+
 // Leaves without asking, when the work is kept or was given up on purpose.
 export const release = () => {
   released = true

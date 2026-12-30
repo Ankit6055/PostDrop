@@ -127,6 +127,8 @@ export default defineConfig({
   // The operator's details may come from .env next to .dev.vars.
   envDir: '../..',
   plugins: [pruneUiSdkCss(), tailwindcss()],
+  // Not the usual /assets/, where some browsers still keep a page as a script.
+  build: { assetsDir: 'static' },
   define: {
     'import.meta.env.PREVIEW': JSON.stringify(!!branch && branch !== 'main'),
   },
