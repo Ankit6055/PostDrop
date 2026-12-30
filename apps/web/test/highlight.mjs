@@ -1,5 +1,5 @@
-// How the highlight of the current tab moves, in the sidebar, in the switcher
-// that phones have under Calendar and in a row of choices. Every animation is held the moment
+// How the highlight of the current tab moves, in the sidebar, in the tab bar of
+// phones, in the switcher they have under Calendar and in a row of choices. Every animation is held the moment
 // it starts, so what's measured doesn't depend on how fast this computer is.
 import assert from 'node:assert/strict'
 
@@ -7,6 +7,9 @@ const side = '.sidebar nav'
 const lists = '.planning'
 const desktop = { width: 1200, height: 930 }
 const phone = { width: 390, height: 844 }
+const short = { duration: 200, easing: 'ease' }
+// The tab bar is as wide as the phone, so there it takes longer.
+const long = { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
 
 // Needs a page of a context that is signed in. It's left collapsed.
 export async function checkHighlight(p, url) {
@@ -87,7 +90,7 @@ export async function checkHighlight(p, url) {
     assert.equal(await count(), before, what + ' started an animation')
   }
   // Goes to a tab, and leaves the highlight on its way there.
-  const slides = async (tab, nav, axis) => {
+  const slides = async (tab, nav, axis, timing = short) => {
     const what = `${nav} to ${tab}`
     const before = await count()
     const { pill: start } = await at(nav)
@@ -95,10 +98,10 @@ export async function checkHighlight(p, url) {
     assert.equal(await count(), before + 1, what + ' did not slide once')
     const first = await at(nav, 0)
     assert.ok(first.own && first.moving === 1, what)
-    assert.equal(first.timing.duration, 200)
-    assert.equal(first.timing.easing, 'ease')
+    assert.equal(first.timing.duration, timing.duration)
+    assert.equal(first.timing.easing, timing.easing)
     same(first.pill, start, what + ' jumped')
-    const last = await at(nav, 200)
+    const last = await at(nav, timing.duration)
     same(last.pill, last.tab, what + ' ended elsewhere')
     const { pill, tab: end } = await at(nav, 60)
     const done = (pill[axis] - start[axis]) / (end[axis] - start[axis])
@@ -159,15 +162,16 @@ export async function checkHighlight(p, url) {
   let before = await count()
   await resize(phone, lists)
   await settled(lists, 'The highlight on a phone')
+  await settled(side, 'The highlight of the tab bar')
   assert.equal(await count(), before)
   await slides('scheduled', lists, across)
   await slides('history', lists, across)
   await slides('calendar', lists, across)
-  // The bar at the bottom has no highlight to move.
-  await jumps('drafts', side, 'The bottom bar')
-  await jumps('calendar', side, 'Opening the switcher')
+  // The switcher opens with its own highlight in place.
+  await slides('drafts', side, across, long)
+  await slides('calendar', side, across, long)
   await settled(lists, 'The switcher')
-  await jumps('drafts', side, 'The bottom bar')
+  await slides('drafts', side, across, long)
   before = await count()
   await resize(desktop, side + ' a[href="#scheduled"]')
   await settled(side, 'The highlight on a wide screen')

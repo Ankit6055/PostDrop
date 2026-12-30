@@ -10,7 +10,12 @@ import {
   Compose,
   type IconComponent,
 } from '../shared/icons'
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+} from 'react'
 import { usePhone, useSlide, useTablet } from '../shared/page'
 
 export const views = {
@@ -33,29 +38,39 @@ const icons: Partial<Record<View, IconComponent>> = {
   history: History,
   connections: Accounts,
 }
-const current = (): View => {
-  const key = location.hash.slice(1)
+const named = (hash: string): View => {
+  const key = hash.slice(1)
   return Object.hasOwn(views, key) ? (key as View) : 'create'
 }
+const current = () => named(location.hash)
 export const go = (view: View) => {
   location.hash = view
 }
-// The view scrolls on its own on wide screens, and the page does on phones.
-export function toTop() {
+// The view scrolls on its own on wide screens, and the page does on phones. The
+// page would glide there, past things that belong to the view before.
+export function toTop(top = 0) {
   document.querySelector('.view')?.scrollTo(0, 0)
-  scrollTo(0, 0)
+  scrollTo({ top, behavior: 'instant' })
 }
+// How far down each view was left. Only the tab bar goes back there. Links and
+// the browser's own buttons open a view at its top.
+const places = new Map<View, number>()
+let tapped: View | undefined
 export function useView() {
   const [view, set] = useState(current)
   useEffect(() => {
-    const change = () => set(current())
+    const change = ({ oldURL }: HashChangeEvent) => {
+      places.set(named(new URL(oldURL).hash), scrollY)
+      set(current())
+    }
     addEventListener('hashchange', change)
     return () => removeEventListener('hashchange', change)
   }, [])
   useEffect(() => {
     // Views stay mounted, so a hidden video would keep playing.
     document.querySelectorAll('video').forEach((v) => v.pause())
-    toTop()
+    toTop(tapped === view ? places.get(view) : 0)
+    tapped = undefined
   }, [view])
   // Going back can hide one that is open, which would still block the page. This
   // runs before the next view opens one of its own.
@@ -80,16 +95,19 @@ const name =
 export const sidebarCaption =
   'whitespace-nowrap md:overflow-hidden folding:transition-[opacity,visibility] folding:in-[.sidebar:not(.narrow)]:delay-75 folding:duration-100 in-[.narrow]:invisible in-[.narrow]:opacity-0'
 // A link in the sidebar, in its rail of icons, and in the tab bar of phones.
-// Five labels have to fit there, however large the text is set.
+// Five labels have to fit there, however large the text is set. What's behind the
+// bar shines through, so its labels are stronger than muted text. They are solid,
+// or the lines of an icon would show where they cross.
 const side = {
-  tab: 'relative min-h-10 min-w-0 justify-start gap-2.75 rounded-control px-2.75 text-md font-[510] text-muted hover:bg-soft hover:text-ink folding:transition-[min-height,border-radius,background-color,color] in-[.narrow]:min-h-11 in-[.narrow]:pr-0 in-[.narrow]:rounded-card aria-[current=page]:bg-transparent aria-[current=page]:text-ink max-md:m-0 max-md:min-h-12.5 max-md:flex-col max-md:justify-center max-md:gap-0.75 max-md:p-0 max-md:text-[min(0.6875rem,max(11px,3vw))] max-md:whitespace-nowrap max-md:hover:bg-transparent short:in-[.narrow]:min-h-10',
-  pill: 'group-aria-[current=page]:shadow-[var(--lift),inset_0_0_0_1px_var(--line)] max-md:hidden',
-  icon: 'size-5.5 shrink-0',
+  tab: 'relative min-h-10 min-w-0 justify-start gap-2.75 rounded-control px-2.75 text-md font-[510] text-muted hover:bg-soft hover:text-ink folding:transition-[min-height,border-radius,background-color,color] in-[.narrow]:min-h-11 in-[.narrow]:pr-0 in-[.narrow]:rounded-card aria-[current=page]:bg-transparent aria-[current=page]:text-ink max-md:m-0 max-md:min-h-13 max-md:flex-col max-md:justify-center max-md:gap-0.75 max-md:not-aria-[current=page]:text-[color-mix(in_oklab,var(--ink)_70%,var(--control))] max-md:rounded-full max-md:p-0 max-md:text-[min(0.6875rem,max(11px,3vw))] max-md:leading-none max-md:whitespace-nowrap max-md:select-none max-md:[-webkit-touch-callout:none] max-md:hover:bg-transparent max-md:sideways:min-h-10 max-md:sideways:flex-row max-md:sideways:gap-1.5 short:in-[.narrow]:min-h-10',
+  pill: 'group-aria-[current=page]:shadow-[var(--lift),inset_0_0_0_1px_var(--line)] max-md:group-aria-[current=page]:bg-ink/10 max-md:group-aria-[current=page]:shadow-none',
+  // Gives way under a finger, before the next view is there.
+  icon: 'size-5.5 shrink-0 max-md:transition-[scale] max-md:group-active:scale-85',
   name: sidebarCaption,
   badge:
-    'ml-auto max-md:absolute max-md:top-0.5 max-md:left-[calc(50%+9px)] max-md:m-0 max-md:text-[0.625rem]',
+    'ml-auto max-md:absolute max-md:top-1 max-md:left-[calc(50%+9px)] max-md:m-0 max-md:text-[0.625rem] max-md:sideways:static',
   // A count would cover its icon, so it's with the name instead.
-  count: 'in-[.narrow]:hidden ',
+  count: 'in-[.narrow]:hidden max-md:text-[color-mix(in_oklab,var(--ink)_70%,var(--control))] ',
   alert:
     'in-[.narrow]:absolute in-[.narrow]:top-1 in-[.narrow]:right-0.75 in-[.narrow]:min-w-4 in-[.narrow]:rounded-lg in-[.narrow]:px-1 in-[.narrow]:text-[10px] in-[.narrow]:leading-4 in-[.narrow]:shadow-[0_0_0_2px_var(--paper)] max-md:min-w-3.75 max-md:px-1 max-md:leading-[15px] ',
 }
@@ -109,8 +127,10 @@ function Tab({
   look,
   badge,
   rail,
+  onClick,
 }: {
   to: View
+  onClick?: () => void
   rail?: boolean
   current: boolean
   look: typeof side
@@ -120,6 +140,7 @@ function Tab({
   return (
     <a
       href={'#' + to}
+      onClick={onClick}
       className={'group ' + look.tab}
       aria-current={current ? 'page' : undefined}
       aria-label={views[to] + (badge ? ', ' + badge.label : '')}
@@ -154,6 +175,8 @@ function Tab({
     </a>
   )
 }
+// Quick to answer and slow to settle, since it can go the whole width of a phone.
+const glide = { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
 export function Planning({ view, badges }: { view: View; badges: Badges }) {
   const shown = usePhone() && planning.includes(view)
   const nav = useSlide<HTMLElement>(view, shown)
@@ -186,8 +209,11 @@ export function Sidebar({
 }) {
   const phone = usePhone()
   const tablet = useTablet()
-  // The bar on phones has no highlight.
-  const nav = useSlide<HTMLElement>(view, !phone)
+  const nav = useSlide<HTMLElement>(
+    view,
+    phone ? 'bar' : 'side',
+    phone ? glide : undefined,
+  )
   const [narrow, setNarrow] = useState(() => {
     try {
       return localStorage.getItem('postdrop-sidebar') === 'narrow'
@@ -212,11 +238,18 @@ export function Sidebar({
       // It still collapses on this page when storage is blocked.
     }
   }
+  // A tab in the bar goes back to where its view was left, or up to the top of
+  // the view that's open.
+  const tap = (to: View) => () => {
+    if (to === view) scrollTo(0, 0)
+    else tapped = to
+  }
   const link = (key: View) => (
     <Tab
       key={key}
       rail={rail}
       to={key}
+      onClick={phone ? tap(key) : undefined}
       look={side}
       current={view === key}
       badge={badges[key]}
@@ -243,7 +276,7 @@ export function Sidebar({
   return (
     // The icons share one column with the logo and the photo, and stay in it when
     // the sidebar collapses. The screens come first, the rest is at the bottom.
-    // On phones it's a bar at the top, and its links are another at the bottom.
+    // On phones it's a bar at the top, and its links float over the bottom.
     <div
       className={
         'sidebar flex flex-none flex-col overflow-x-hidden overflow-y-auto px-3 pt-2 folding:transition-[width,gap,padding-bottom] ' +
@@ -273,10 +306,12 @@ export function Sidebar({
         {collapse}
       </div>
       {switcher?.(rail, name)}
+      {/* The view fades out behind the bar, so nothing is cut off below it. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-4 h-(--bar) bg-linear-to-t from-main to-transparent md:hidden" />
       <nav
         ref={nav}
         // Above the view, for the names that appear beside the icons.
-        className="relative z-5 flex flex-[1_0_auto] flex-col gap-1 pt-1 folding:transition-[gap,padding-top] in-[.narrow]:gap-1.5 in-[.narrow]:p-0 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:z-4 max-md:grid max-md:grid-cols-5 max-md:gap-0 max-md:border-t max-md:border-line max-md:bg-paper max-md:px-1.5 max-md:pt-1 max-md:pb-[calc(4px+env(safe-area-inset-bottom))] short:in-[.narrow]:gap-0.5"
+        className="relative z-5 flex flex-[1_0_auto] flex-col gap-1 pt-1 folding:transition-[gap,padding-top] in-[.narrow]:gap-1.5 in-[.narrow]:p-0 max-md:fixed max-md:inset-x-0 max-md:bottom-(--gap) max-md:z-4 max-md:mx-auto max-md:grid max-md:w-[min(100%-32px,440px)] max-[361px]:w-[calc(100%-20px)] max-md:grid-cols-5 max-md:gap-0 max-md:rounded-full max-md:bg-control/85 max-md:p-1 max-md:shadow-float max-md:backdrop-blur-xl max-md:backdrop-saturate-150 max-md:sideways:w-[min(100%-32px,560px)] [@media(prefers-reduced-transparency:reduce)]:max-md:bg-control short:in-[.narrow]:gap-0.5"
         aria-label="Studio"
       >
         {phone ? (
@@ -284,6 +319,7 @@ export function Sidebar({
             {link('create')}
             <Tab
               to="calendar"
+              onClick={tap('calendar')}
               look={side}
               current={planning.includes(view)}
               badge={badges.history || badges.scheduled}

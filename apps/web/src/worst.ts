@@ -766,8 +766,13 @@ export function start() {
   const bar = document.createElement('nav')
   bar.id = 'data-toggle'
   bar.setAttribute('aria-label', 'Test data')
-  bar.style.cssText =
-    'position:fixed;z-index:9;bottom:8px;left:50%;translate:-50%;display:flex;padding:2px;border-radius:99px;background:#d4d4d8;font:12px system-ui;white-space:nowrap'
+  // At the end of the page on phones, where the tab bar has the bottom edge.
+  const style = document.createElement('style')
+  style.textContent = `
+    #data-toggle { position: fixed; z-index: 9; bottom: 8px; left: 50%; translate: -50%; display: flex; padding: 2px; border-radius: 99px; background: #d4d4d8; font: 12px system-ui; white-space: nowrap }
+    @media (max-width: 740px) {
+      #data-toggle { position: static; translate: none; width: max-content; max-width: 100%; margin: 8px auto calc(var(--bar) + 12px); overflow-x: auto }
+    }`
   for (const [key, label] of Object.entries(states)) {
     const link = document.createElement('a')
     link.textContent = label
@@ -782,5 +787,5 @@ export function start() {
     }
     bar.append(link)
   }
-  document.body.append(bar)
+  document.body.append(style, bar)
 }

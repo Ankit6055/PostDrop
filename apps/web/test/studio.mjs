@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { createUser, signIn } from '../../api/test/identity.mjs'
 import { dropdown, pick, posting } from './pick.mjs'
 import { checkHighlight } from './highlight.mjs'
+import { checkPlaces } from './places.mjs'
 const buffer = execFileSync('ffmpeg', [
   '-loglevel',
   'error',
@@ -990,6 +991,7 @@ try {
   const motion = await p.context().newPage()
   motion.on('pageerror', (e) => errors.push(e.message))
   await checkHighlight(motion, 'http://localhost:5173/')
+  await checkPlaces(motion, 'http://localhost:5173/')
   await motion.close()
   // The name of an icon shows beside it, for a mouse and for the keyboard.
   const drafts = p.locator('.sidebar nav a[href="#drafts"]')
