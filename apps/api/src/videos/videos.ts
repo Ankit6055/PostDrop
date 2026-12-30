@@ -17,7 +17,7 @@ import type { Caption, Comment, Playlist, Reply } from './types'
 type Account = typeof connections.$inferSelect
 const base = 'https://www.googleapis.com/youtube/v3/'
 // What a change costs, as Google lists it.
-const cost = { change: 50, readCaptions: 50, addCaptions: 400 }
+const cost = { read: 1, change: 50, readCaptions: 50, addCaptions: 400 }
 // Refusals that the creator can do something about.
 const reasons: Record<string, string> = {
   commentsDisabled: 'Comments are turned off for this video.',
@@ -98,7 +98,8 @@ type Where = {
   video: string
   token: string
 }
-async function snippet({ token, account, video }: Where) {
+async function snippet({ e, token, account, video }: Where) {
+  await spend(e, account.owner, cost.read)
   const list = await ask(token, web('videos', { part: 'snippet', id: video }))
   const found = list?.items?.[0]?.snippet
   // Others' videos can be read too, but there's nothing to do with them here.
@@ -220,8 +221,9 @@ export function videoRoutes(app: Hono<AppEnv>) {
     'GET',
     '/comments',
     (c) => sample.comments(!!c.req.query('held')),
-    async ({ c, token, video }) => {
+    async ({ c, e, account, token, video }) => {
       const page = c.req.query('page')
+      await spend(e, account.owner, cost.read)
       const list = await ask(
         token,
         web('commentThreads', {
@@ -298,7 +300,8 @@ export function videoRoutes(app: Hono<AppEnv>) {
     'GET',
     '/playlists',
     () => ({ playlists: sample.playlists }),
-    async ({ token }) => {
+    async ({ e, account, token }) => {
+      await spend(e, account.owner, cost.read)
       const list = await ask(
         token,
         web('playlists', { part: 'snippet', mine: 'true', maxResults: '50' }),
@@ -322,6 +325,7 @@ export function videoRoutes(app: Hono<AppEnv>) {
       const { playlist } = await input(w.c, place)
       await snippet(w)
       // YouTube would add it a second time without a word.
+      await spend(w.e, w.account.owner, cost.read)
       const there = await ask(
         w.token,
         web('playlistItems', {

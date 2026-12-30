@@ -50,11 +50,21 @@ type Row = Pick<Job, 'id' | 'provider'> & {
 const day = 86400000
 // Posts one creator may start per day, so that one can't use up the others'.
 export const daily = { instagram: 50, youtube: 20 }
+// A retry isn't a new post, but Google counts each upload it refuses. So this is
+// how many a creator can see fail in a day before they have to wait.
+export const failures = 30
+// How many YouTube posts may ask a creator to look in a day, before checking them
+// again has to wait. Each check reads from the quota that everyone shares.
+export const rechecks = 60
 // What Google lets the whole app upload per day, unless it granted more. Meta's
 // pages say 50 or 100 posts per account in any 24 hours.
 export const uploads = 100
 export const perAccount = 50
 const allowance = (e: Env) => Number(e.YT_DAILY_UPLOADS) || uploads
+// Posts of this creator that ended a try this way in a stretch of time.
+const ended = (status: 'failed' | 'attention') =>
+  `(SELECT count(*) FROM publish_attempts t JOIN publish_jobs f ON f.id=t.job
+ WHERE f.owner=? AND f.mode=? AND f.provider='youtube' AND t.status='${status}' AND t.at>=? AND t.at<?)<?`
 type Limit = { sql: string; args: (string | number)[]; message: string }
 // Conditions for the statement that takes the place, so that two requests at
 // once can't both get the last one.
@@ -84,6 +94,12 @@ function limitsOn(
   if (mode(e) === 'demo') return list
   if (p === 'youtube')
     list.push(
+      {
+        sql: ended('failed'),
+        args: [owner, mode(e), from, to, failures],
+        message:
+          'Too many of your YouTube posts failed today. Choose another day, or try again after midnight Pacific time.',
+      },
       {
         sql: `(${taken} AND due>=? AND due<?)<?`,
         args: [...args, from, to, allowance(e)],
@@ -610,6 +626,15 @@ export function jobRoutes(app: Hono<AppEnv>) {
       cancel || continues || (job.status === 'scheduled' && time === job.due)
         ? []
         : limitsOn(e, owner, provider.parse(job.provider), job.external, time, id)
+    if (resume && job.provider === 'youtube' && job.mode === 'live') {
+      const today = dayOf(Date.now())
+      limits.push({
+        sql: ended('attention'),
+        args: [owner, job.mode, midnight(today), midnight(shift(today, 1)), rechecks],
+        message:
+          'You’ve checked YouTube posts too often today. Look at them on YouTube, or check again after midnight Pacific time.',
+      })
+    }
     // Moving keeps the text, cover and video that were confirmed.
     if (!cancel && !resume && !move) {
       const next = await validate(

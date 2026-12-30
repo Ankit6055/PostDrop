@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { day, facts, live, text } from './live.mjs'
-import { claim, daily, perAccount, tick, uploads } from '../src/publishing/jobs.ts'
+import { claim, daily, failures, perAccount, rechecks, tick, uploads } from '../src/publishing/jobs.ts'
 import { retain } from '../src/accounts/retention.ts'
 import { run } from '../src/publishing/run.ts'
 import { midnight } from '../src/insights/statistics.ts'
@@ -326,6 +326,44 @@ test('a refused upload counts, so a retry waits for the next Pacific day', async
   assert.ok(w.read(id).checkpoint.session)
   assert.equal(w.started(), 2)
   assert.deepEqual(w.used(), { '2026-07-10': 1, '2026-07-11': 1 })
+})
+test('a creator who retries what YouTube refuses leaves uploads for the others', async (t) => {
+  const w = await uploading(t, uploads)
+  const post = w.post([['youtube', w.account]])
+  w.on(() => Response.json({ error: { code: 400 } }, { status: 400 }))
+  const { id } = (await w.send(post, 'youtube', 'E1')).body
+  const retry = (due) =>
+    w.call('/jobs/' + id, { action: 'retry', version: w.read(id).version, snapshot: post.draft, due }, 'PATCH')
+  for (let i = 1; i < failures; i++) {
+    await w.step(id)
+    assert.equal((await retry()).status, 200, 'Retry ' + i)
+  }
+  await w.step(id)
+  const over = await retry()
+  assert.equal(over.status, 409)
+  assert.match(over.body.error, /failed today/)
+  assert.equal(w.started(), failures)
+  assert.ok(failures + daily.youtube < uploads)
+  // Tomorrow has failures of its own.
+  assert.equal((await retry(Date.now() + day)).status, 200)
+})
+test('checking a post again can’t use up what everyone may read', async (t) => {
+  const w = await uploading(t, uploads)
+  w.on(() => seen('private'))
+  const id = w.job({ ...past(), checkpoint: { video: 'v' } })
+  const again = () => w.call('/jobs/' + id, { action: 'resume', version: w.read(id).version }, 'PATCH')
+  for (let i = 1; i < rechecks; i++) {
+    await w.step(id)
+    assert.equal((await again()).status, 200, 'Check ' + i)
+  }
+  await w.step(id)
+  const over = await again()
+  assert.equal(over.status, 409)
+  assert.match(over.body.error, /too often today/)
+  assert.equal(w.read(id).status, 'attention')
+  assert.equal(w.calls.length, rechecks)
+  t.mock.timers.tick(day)
+  assert.equal((await again()).status, 200)
 })
 test('two uploads at once can’t both take the project’s last one', async (t) => {
   const w = await uploading(t, 3)

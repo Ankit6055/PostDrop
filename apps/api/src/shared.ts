@@ -39,6 +39,10 @@ export async function input<T>(c: Context<AppEnv>, schema: ZodType<T>) {
   check(parsed.success, 'Check your input and try again')
   return parsed.data
 }
+// Who a request without a session comes from. One IPv6 customer has at least a
+// /64, so its first four groups stand for all of its addresses.
+export const network = (ip = 'unknown') =>
+  ip.includes(':') ? ip.split('::')[0].split(':').slice(0, 4).join(':') : ip
 
 // Error texts can quote addresses and responses, which may carry tokens.
 const redact = (text: string) =>

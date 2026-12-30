@@ -26,7 +26,9 @@ Instagram and YouTube use sample accounts and simulated responses. With
 the private bucket. With signing keys, browsers send parts straight to R2. Either
 way the hosted demo allows 64 MB per file, 256 MB per creator and 1 GB in total,
 including incomplete uploads and saved drafts. Live mode allows 4 GB per file and
-20 GB per creator. The numbers are in `limits` in `apps/api/src/media/media.ts`.
+20 GB per creator. The numbers are in `limits` in `apps/api/src/media/media.ts`. A creator can
+also have 10,000 files and 5,000 drafts and published posts with 10 MB of text (`most`, same file), since everyone
+shares one database.
 Use generated clips for testing. Saved drafts retain their media.
 
 On 2026-12-17 the hosted Chrome check passed signup, session reload, a
@@ -423,6 +425,8 @@ Analytics asks for one where it's needed. What Google granted is in `extras` of 
   unclear is never sent again by itself; the creator is told to look on YouTube.
 - Changes share the 10,000 quota units a day that publishing needs too. `quota.ts` stops at
   5,000 for all creators and 1,500 for each. Most changes take 50 and captions take 400.
+  Reading takes 1, and so do statistics and profile pictures. Units of a deleted account stay
+  in the day's total.
 - Shorts can also carry the paid promotion label and name a brand partner.
 
 Before live use, enable the YouTube Reporting API in the Google Cloud project, and add both
@@ -452,7 +456,12 @@ the next time are in the job's checkpoint, so a restarted Workflow keeps to both
 then fails and says that nothing was posted, and a retry by its creator gets three new tries. Once the day is used up, a due post fails without
 starting an upload, and can be retried after midnight Pacific time. The cron deletes counts
 older than a week. Apply migration 0012 before deploying this code. A creator can
-make 60 changes a minute (`LIMITER` in `wrangler.jsonc`). Problems are logged as JSON with a `where` field; `report` removes addresses and anything token-like.
+make 60 changes a minute (`LIMITER` in `wrangler.jsonc`). The same limit applies to sign-in
+requests from one network, since Better Auth's own is off on Workers. After 30 failed YouTube
+posts in a day (`failures` in `jobs.ts`), a creator has to wait for the next one, because each
+retry takes one of the shared uploads. **Check again** stops after 60 YouTube posts that needed
+attention in a day (`rechecks`). Requests other than images and video parts can have up to
+2 MB, sign-in requests 4 KB, and profile photos 64 KB. Problems are logged as JSON with a `where` field; `report` removes addresses and anything token-like.
 
 A job that needs attention has a `fix`: `reconnect` or `resume`. Both continue from
 its checkpoint. A job becomes `failed`, and so can start over, only while the

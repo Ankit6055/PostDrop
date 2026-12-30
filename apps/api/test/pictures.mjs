@@ -78,3 +78,23 @@ test('a failure keeps the last picture, and an account can have none', async (t)
   w.env.MODE = 'demo'
   assert.deepEqual(await w.get(), {})
 })
+test('a platform that fails is left alone for an hour, and nobody asks without limit', async (t) => {
+  const w = await world(t, () => new Response('', { status: 500 }))
+  assert.deepEqual(await w.get(), {})
+  await w.get()
+  assert.equal(w.calls.length, 2)
+  world.reply = both
+  t.mock.timers.tick(3600001)
+  const keys = []
+  let success = false
+  w.env.LIMITER = { limit: async ({ key }) => (keys.push(key), { success }) }
+  assert.deepEqual(await w.get(), {})
+  assert.equal(w.calls.length, 2)
+  success = true
+  assert.deepEqual(await w.get(), pictures)
+  // What is kept needs no permission.
+  await w.get()
+  assert.deepEqual(keys, ['insights u', 'insights u'])
+  // Only YouTube's answers come out of a budget that everyone shares.
+  assert.equal(w.db.prepare('SELECT sum(used) n FROM youtube_quota').get().n, 2)
+})
