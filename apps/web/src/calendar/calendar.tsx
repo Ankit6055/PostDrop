@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus } from '../shared/icons'
 import { useEffect, useRef, useState } from 'react'
 import type { Account } from '../accounts/accounts'
 import { ChannelFilter, channelKey } from '../studio/dashboard'

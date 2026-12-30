@@ -4,15 +4,15 @@ import {
   CircleCheck,
   Clock,
   LoaderCircle,
-  type LucideIcon,
-} from 'lucide-react'
+  type IconComponent,
+} from '../shared/icons'
 import type { DragEvent } from 'react'
 import { count, status } from '../publishing/delivery'
 import { when } from '../shared/page'
 import type { Slot } from '../shared/dates'
 import { time, clock } from './time'
 
-const icons: Record<string, LucideIcon> = {
+const icons: Record<string, IconComponent> = {
   published: CircleCheck,
   failed: CircleAlert,
   attention: CircleAlert,

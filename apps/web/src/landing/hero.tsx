@@ -1,4 +1,4 @@
-import { Clock3, Play } from 'lucide-react'
+import { Clock, Play } from '../shared/icons'
 import type { ReactNode } from 'react'
 import { PlatformIcon } from '../shared/brand'
 
@@ -76,7 +76,7 @@ export function Posts({
               {text}
             </b>
             <span className="mt-[0.4em] flex items-center gap-[0.35em] text-[length:max(11px,7.2cqw)] font-medium opacity-90">
-              <Clock3 className="size-[1em]" />
+              <Clock className="size-[1em]" />
               {time}
             </span>
           </div>

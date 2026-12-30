@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react'
+import { Plus } from '../shared/icons'
 import { calendar } from '../shared/page'
 import { dayKey, nextFree, sameDay } from '../shared/dates'
 import { Chip, today } from './entry'

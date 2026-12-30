@@ -10,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@ui-sdk/react/select'
-import { Check, ChevronDown, UsersRound } from 'lucide-react'
+import { Check, ChevronDown, UsersRound } from './icons'
 import { Fragment, type ReactNode } from 'react'
 import type { Platform } from '../accounts/accounts'
 import { platformName, platforms } from '../compose/draft'

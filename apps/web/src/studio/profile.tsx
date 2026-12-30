@@ -9,7 +9,7 @@ import {
   SlidersHorizontal,
   Trash2,
   UserRound,
-} from 'lucide-react'
+} from '../shared/icons'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { User } from './account'
 import { authClient } from '../lib/auth-client'

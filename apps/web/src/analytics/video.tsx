@@ -1,4 +1,4 @@
-import { ChevronLeft, ExternalLink } from 'lucide-react'
+import { ChevronLeft, ExternalLink } from '../shared/icons'
 import { useState, type ReactNode } from 'react'
 import {
   daysIn,

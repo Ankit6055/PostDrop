@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight } from '../shared/icons'
 import { useState, type ReactNode } from 'react'
 import type { Total } from '../../../api/src/insights/statistics'
 import { reconnect, type Account } from '../accounts/accounts'

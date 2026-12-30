@@ -287,7 +287,7 @@
     flex: none;
     vertical-align: middle;
   }
-  .lucide {
+  .icon {
     width: 1.2em;
     height: 1.2em;
     stroke-width: 2;
@@ -322,8 +322,8 @@
     strong {
       @apply font-[580];
     }
-    .lucide {
-      @apply size-4 stroke-[1.75];
+    .icon {
+      @apply size-4;
     }
   }
   @media (prefers-reduced-motion: no-preference) {

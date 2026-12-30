@@ -4,7 +4,7 @@ import {
   Image as Picture,
   ImageOff,
   ImageUp,
-} from 'lucide-react'
+} from '../shared/icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Platform } from '../accounts/accounts'
 import { api } from '../shared/api'

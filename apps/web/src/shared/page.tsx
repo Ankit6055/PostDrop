@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react'
+import type { IconComponent } from './icons'
 import {
   useLayoutEffect,
   useRef,
@@ -168,7 +168,7 @@ export function Empty({
   action = { href: '#create', label: 'Create a post' },
   children,
 }: {
-  icon: LucideIcon
+  icon: IconComponent
   title: string
   action?: { label: string } & ({ href: string } | { run: () => void })
   children: ReactNode

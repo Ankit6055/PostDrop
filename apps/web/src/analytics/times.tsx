@@ -1,4 +1,4 @@
-import { CalendarClock } from 'lucide-react'
+import { Scheduled } from '../shared/icons'
 import type { Post } from '../../../api/src/insights/statistics'
 import { bestTimes, firstDay, nextTime } from '../shared/dates'
 import { when } from '../shared/page'
@@ -120,7 +120,7 @@ export function BestTimes({
       </table>
       </div>
       <button type="button" className={'secondary ' + below} onClick={() => plan(next)}>
-        <CalendarClock />
+        <Scheduled />
         Plan a post for {when(next)}
       </button>
     </Panel>

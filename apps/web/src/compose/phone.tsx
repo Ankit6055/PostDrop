@@ -1,4 +1,4 @@
-import { Pause, Play, Volume2, VolumeX } from 'lucide-react'
+import { Pause, Play, Volume2, VolumeX } from '../shared/icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Account, Platform } from '../accounts/accounts'
 import { initial, parts } from '../shared/page'

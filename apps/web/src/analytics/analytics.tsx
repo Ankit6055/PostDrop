@@ -1,4 +1,4 @@
-import { ChartColumn, ChevronRight } from 'lucide-react'
+import { ChartColumn, ChevronRight } from '../shared/icons'
 import { useState, type ReactNode } from 'react'
 import type { Overview } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'

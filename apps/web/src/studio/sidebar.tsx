@@ -1,15 +1,15 @@
 import {
-  CalendarClock,
+  Scheduled,
   CalendarDays,
   ChartColumn,
-  FileVideo,
+  Drafts,
   History,
-  Link2,
+  Accounts,
   PanelLeftClose,
   PanelLeftOpen,
-  PenLine,
-  type LucideIcon,
-} from 'lucide-react'
+  Compose,
+  type IconComponent,
+} from '../shared/icons'
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { usePhone, useSlide, useTablet } from '../shared/page'
 
@@ -24,14 +24,14 @@ export const views = {
   account: 'Your account',
 }
 export type View = keyof typeof views
-const icons: Partial<Record<View, LucideIcon>> = {
-  create: PenLine,
+const icons: Partial<Record<View, IconComponent>> = {
+  create: Compose,
   calendar: CalendarDays,
-  scheduled: CalendarClock,
-  drafts: FileVideo,
+  scheduled: Scheduled,
+  drafts: Drafts,
   analytics: ChartColumn,
   history: History,
-  connections: Link2,
+  connections: Accounts,
 }
 const current = (): View => {
   const key = location.hash.slice(1)
@@ -80,7 +80,7 @@ const name =
 const side = {
   tab: 'relative min-h-10 justify-start gap-3 rounded-control px-3 text-md font-[510] text-muted last:mt-auto hover:bg-soft hover:text-ink in-[.narrow]:size-11 in-[.narrow]:flex-none in-[.narrow]:justify-center in-[.narrow]:rounded-card in-[.narrow]:p-0 in-[.narrow]:first:mt-auto aria-[current=page]:bg-transparent aria-[current=page]:text-ink max-md:m-0 max-md:min-h-12.5 max-md:flex-col max-md:justify-center max-md:gap-0.75 max-md:p-0 max-md:text-[min(0.6875rem,max(11px,3vw))] max-md:whitespace-nowrap max-md:hover:bg-transparent short:in-[.narrow]:h-10',
   pill: 'group-aria-[current=page]:shadow-[var(--lift),inset_0_0_0_1px_var(--line)] max-md:hidden',
-  icon: 'size-5',
+  icon: 'size-5.5',
   name,
   badge:
     'ml-auto max-md:absolute max-md:top-0.5 max-md:left-[calc(50%+9px)] max-md:m-0 max-md:text-[0.625rem]',

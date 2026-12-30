@@ -1,5 +1,5 @@
 import { PlatformIcon } from '../shared/brand'
-import { CalendarClock, Send } from 'lucide-react'
+import { Scheduled, Send } from '../shared/icons'
 import { useEffect, useRef, useState } from 'react'
 import { expired, type Account, type Platform } from '../accounts/accounts'
 import {
@@ -599,7 +599,7 @@ export function Publishing({
               disabled={paused || !chosen.length}
               onClick={() => ask('schedule', chosen, slot)}
             >
-              <CalendarClock />
+              <Scheduled />
               Schedule
             </button>
             <button

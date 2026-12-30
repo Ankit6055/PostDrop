@@ -1,4 +1,4 @@
-import { Table2 } from 'lucide-react'
+import { Table2 } from '../shared/icons'
 import { useState } from 'react'
 import {
   dayOf,

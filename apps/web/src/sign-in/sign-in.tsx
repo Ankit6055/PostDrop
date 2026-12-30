@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft } from '../shared/icons'
 import { Brand } from '../shared/brand'
 import { ThemeButton } from '../shared/theme'
 import { PolicyLinks } from '../shared/page'

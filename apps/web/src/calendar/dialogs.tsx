@@ -1,5 +1,5 @@
 import { PlatformIcon } from '../shared/brand'
-import { FileVideo, Plus } from 'lucide-react'
+import { Drafts, Plus } from '../shared/icons'
 import { useState } from 'react'
 import type { Account } from '../accounts/accounts'
 import { api } from '../shared/api'
@@ -177,7 +177,7 @@ export function Fill({
                   open(p.id, due)
                 }}
               >
-                <FileVideo className="text-muted" />
+                <Drafts className="text-muted" />
                 <span className="truncate" dir="auto">{p.draft.title.trim() || p.name}</span>
               </button>
             ))}
