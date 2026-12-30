@@ -60,7 +60,6 @@ export function Channel({
   days,
   plan,
   focused,
-  first,
   back,
 }: {
   account: Account
@@ -68,8 +67,6 @@ export function Channel({
   days: string
   plan: (time: number) => void
   focused: boolean
-  // A post that was chosen before its account was.
-  first?: Post
   back?: () => void
 }) {
   const ig = a.provider === 'instagram'
@@ -81,7 +78,7 @@ export function Channel({
   const latest = useStats<Latest>(a.id, '', '/latest', lasts.now)
   // A post can be in several places here. The focus returns to where it was
   // opened from.
-  const [video, show] = useState(first && { post: first, from: '' })
+  const [video, show] = useState<{ post: Post; from: string }>()
   const [seen, remember] = useState(video)
   const opened = (from: string) => (seen?.from === from ? seen.post.id : '')
   const open = (from: string) => (post: Post) => show({ post, from })
@@ -237,7 +234,6 @@ export function Channel({
         <Notice>Demo · These numbers are made up.</Notice>
       )}
       {now}
-      {ig && <Stories account={a} known={stuck} />}
       <h2 className="mt-2 -mb-1">
         {`Last ${lasting(period)}`}{' '}
         <small className="font-[420]">
@@ -494,6 +490,8 @@ export function Channel({
         opened={opened('list')}
         open={open('list')}
       />
+      {/* Last, since people come for their newest posts. */}
+      {ig && <Stories account={a} known={stuck} />}
       {!ig && !a.extras?.includes('revenue') && (
         <Allow account={a} extra="revenue" title="See your estimated revenue">
           For channels that earn on YouTube. Google asks you to let PostDrop

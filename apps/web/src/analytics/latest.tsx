@@ -1,12 +1,11 @@
 import type { Latest, Post } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'
-import { PlatformIcon } from '../shared/brand'
 import { when } from '../shared/page'
 import { Bone, Line, Loading } from '../shared/skeleton'
 import { ago, amount, labelOf } from './metrics'
 import { Figures, Fresh, isOld, lostIn, Panel, Problem } from './parts'
 import { kindOf, later, Thumb, titleOf } from './post'
-import { lasts, useAll, type useStats } from './stats'
+import type { useStats } from './stats'
 import { term, value } from './table'
 
 const counts = ['views', 'likes', 'comments']
@@ -15,14 +14,11 @@ const counts = ['views', 'likes', 'comments']
 function Newest({
   account: a,
   post: p,
-  named,
   focused,
   open,
 }: {
   account: Account
   post: Post
-  // Whether to say whose it is.
-  named?: boolean
   // Whether it was looked at last, which the focus returns to.
   focused?: boolean
   open: () => void
@@ -42,12 +38,6 @@ function Newest({
             {titleOf(p)}
           </span>
         </button>
-        {named && (
-          <small className="flex max-w-full min-w-0 items-center gap-1.25 text-xs">
-            <PlatformIcon name={a.provider} className="size-3.5 flex-none" />
-            <bdi className="truncate">{a.label}</bdi>
-          </small>
-        )}
         <small className="text-xs" title={when(p.at)}>
           {[ago(p.at), ...kindOf(p)].join(' · ')}
         </small>
@@ -116,7 +106,7 @@ export function Now({
     <Panel
       title="Right now"
       wide
-      tools={<Fresh at={data?.at} accounts={[a.id]} />}
+      tools={<Fresh at={data?.at} account={a.id} />}
     >
       {!data ? (
         error ? (
@@ -126,6 +116,24 @@ export function Now({
         )
       ) : (
         <>
+          <section className="grid grid-cols-1 gap-2">
+            <h3 className="text-sm font-[580]">Your newest posts</h3>
+            {data.posts.length ? (
+              <ul className={row}>
+                {data.posts.slice(0, 3).map((p) => (
+                  <Newest
+                    key={p.id}
+                    account={a}
+                    post={p}
+                    focused={opened === p.id}
+                    open={() => open(p)}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <p>Nothing was posted on this account yet.</p>
+            )}
+          </section>
           {ig ? (
             !brief && (data.day || lost) && (
               <section className="grid grid-cols-1 gap-2">
@@ -165,24 +173,6 @@ export function Now({
               ]}
             />
           )}
-          <section className="grid grid-cols-1 gap-2">
-            <h3 className="text-sm font-[580]">Your newest posts</h3>
-            {data.posts.length ? (
-              <ul className={row}>
-                {data.posts.slice(0, 3).map((p) => (
-                  <Newest
-                    key={p.id}
-                    account={a}
-                    post={p}
-                    focused={opened === p.id}
-                    open={() => open(p)}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <p>Nothing was posted on this account yet.</p>
-            )}
-          </section>
           <small>
             {(data.problem || error) &&
               `${isOld(data, error) ? 'This couldn’t be updated. ' : ''}${error?.message ?? data.problem} `}
@@ -192,76 +182,6 @@ export function Now({
           </small>
         </>
       )}
-    </Panel>
-  )
-}
-
-// More accounts than this would take too many calls.
-const most = 10
-// The newest posts of all accounts. A video that went to both platforms shows up
-// twice, since they count differently and their numbers can't be added up.
-export function NewestPosts({
-  accounts,
-  open,
-}: {
-  accounts: Account[]
-  open: (account: Account, post: Post) => void
-}) {
-  const some = accounts.slice(0, most)
-  const answers = useAll<Latest>(
-    some.map((a) => a.id),
-    '/latest',
-    lasts.now,
-  )
-  const there = answers.filter((x) => x.data)
-  const waiting = answers.some((x) => !x.data && !x.error)
-  const posts = some
-    .flatMap((a, i) =>
-      (answers[i].data?.posts ?? []).map((post) => ({ a, post })),
-    )
-    .sort((x, y) => y.post.at - x.post.at)
-    .slice(0, 6)
-  // Every account says below what is wrong with it.
-  if (!there.length && !waiting) return null
-  return (
-    <Panel
-      title="Your newest posts"
-      wide
-      tools={
-        <Fresh
-          at={
-            there.length
-              ? Math.min(...there.map((x) => x.data!.at))
-              : undefined
-          }
-          accounts={some.map((a) => a.id)}
-        />
-      }
-    >
-      {waiting && !posts.length ? (
-        <NewestLoading />
-      ) : posts.length ? (
-        // On a phone, the accounts come after three of them.
-        <ul className={row + ' max-md:*:nth-[n+4]:hidden'}>
-          {posts.map(({ a, post }) => (
-            <Newest
-              key={a.id + post.id}
-              account={a}
-              post={post}
-              named
-              open={() => open(a, post)}
-            />
-          ))}
-        </ul>
-      ) : (
-        <p>Nothing was posted on these accounts yet.</p>
-      )}
-      <small>
-        What each post has at this moment. Instagram and YouTube don’t count
-        views the same way.
-        {accounts.length > most &&
-          ` These are from your first ${most} accounts. Choose others in the sidebar to see theirs.`}
-      </small>
     </Panel>
   )
 }

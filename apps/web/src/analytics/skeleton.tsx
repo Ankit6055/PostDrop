@@ -36,6 +36,7 @@ export const OverviewLoading = () => (
         <div className="strip">
           <Bone className="size-5 rounded-md" after={i} />
           <Bone className="h-2.5 w-20" after={i} />
+          <Bone className="ml-auto size-4" after={i} />
         </div>
         <div className={accountRow}>
           <div className="flex min-w-0 items-center gap-3">

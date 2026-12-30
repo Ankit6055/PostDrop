@@ -260,7 +260,7 @@ export function Panel({
 
 // When numbers were last read, which counts on while nothing else changes, and
 // a button for those who can't wait.
-export function Fresh({ at, accounts }: { at?: number; accounts: string[] }) {
+export function Fresh({ at, account }: { at?: number; account: string }) {
   const [busy, set] = useState(false)
   const [, tick] = useState(0)
   useEffect(() => {
@@ -278,7 +278,7 @@ export function Fresh({ at, accounts }: { at?: number; accounts: string[] }) {
         onClick={() => {
           if (busy) return
           set(true)
-          void renew(accounts).finally(() => set(false))
+          void renew(account).finally(() => set(false))
         }}
       >
         <RefreshCw className={busy ? 'animate-turn' : ''} />

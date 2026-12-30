@@ -491,24 +491,44 @@ try {
   await click('Confirm')
   await p.locator('.planned').waitFor({ state: 'detached' })
 
-  // Statistics, side by side and then one account at a time. What is new comes
-  // first, from every account, and opens where it belongs.
+  // Statistics, side by side and then one account at a time. The newest posts are
+  // only on the page of their account.
   await visit('Analytics')
   await p.locator('.channel-row dl').nth(1).waitFor()
   const newest = p.locator('.newest')
-  await newest.nth(5).waitFor()
-  assert.equal(await newest.getByText('@sample.creator').first().isVisible(), true)
-  assert.equal(await newest.getByText('Sample channel').first().isVisible(), true)
-  await newest.first().getByRole('button').click()
-  await p.locator('.video .chart').first().waitFor()
-  await p.getByRole('button', { name: /^Back to the / }).click()
-  await click('Back to accounts')
+  assert.equal(await newest.count(), 0)
   const row = p.getByRole('button', { name: /^@sample.creator/ })
   await row.click()
   await p.getByText('These numbers are made up.').waitFor()
   assert.equal(await focused(), 'Back to accounts')
+  await newest.first().getByRole('button').click()
+  await p.locator('.video .chart').first().waitFor()
+  await click('Back to the account')
   await click('Back to accounts')
   await row.waitFor()
+  // Each platform's accounts fold away under its name, and stay that way.
+  const fold = button('Instagram accounts')
+  const channels = await p.locator('.channel-row').count()
+  assert.equal(await fold.getAttribute('aria-expanded'), 'true')
+  // Anywhere on the heading will do.
+  await p.getByRole('heading', { name: 'Instagram', exact: true }).click({ force: true })
+  await row.waitFor({ state: 'detached' })
+  assert.equal(await fold.getAttribute('aria-expanded'), 'false')
+  await p.getByText('1 account', { exact: true }).waitFor()
+  assert.equal(await p.locator('.channel-row').count(), channels - 1)
+  await fits('Folded accounts')
+  await p.reload()
+  await p.locator('.channel-row dl').first().waitFor()
+  assert.equal(await row.count(), 0)
+  // A folded account has no row to give the focus back to.
+  await dropdown(p, 'Account').click()
+  await p.getByRole('group', { name: 'Instagram' }).getByRole('option').first().click()
+  await click('Back to accounts')
+  await fold.waitFor()
+  assert.equal(await focused(), 'Instagram accounts')
+  await p.keyboard.press('Enter')
+  await row.waitFor()
+  assert.equal(await focused(), 'Instagram accounts')
   // Only Instagram has the last 24 hours, and YouTube says why it doesn't.
   await click('24 hours')
   await p.getByText(/^YouTube takes up to three days/).waitFor()
@@ -535,6 +555,12 @@ try {
   // This moment, the stories that are up, and who follows it.
   await p.getByText('Last 24 hours').waitFor()
   await p.locator('.stories li').nth(2).waitFor()
+  // The newest posts come first, and the stories after all the others.
+  const shows = await p.locator('.view h2:visible, .view h3:visible').allInnerTexts()
+  assert.deepEqual(
+    [...shows.slice(1, 4), shows.at(-1)],
+    ['Right now', 'Your newest posts', 'Last 24 hours', 'Stories that are up now'],
+  )
   await p.getByText('Instagram shows numbers once at least five people').waitFor()
   await click('Show 3 earlier stories')
   assert.equal(await p.locator('.earlier li').count(), 3)
