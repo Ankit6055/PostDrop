@@ -7,6 +7,9 @@ export const line = 'last:*:border-b-0'
 export const term = 'text-xs text-muted '
 export const value = 'font-[560] tabular-nums'
 export const tiles = 'flex flex-wrap gap-3 max-md:gap-2.5'
+// Lists next to each other. Four of them fit on a computer.
+export const side =
+  'grid grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))] gap-x-7 gap-y-5'
 // While another period is on its way.
 export const fading =
   '*:not-[.channel-head]:opacity-55 *:not-[.channel-head]:transition-opacity *:not-[.channel-head]:duration-150'

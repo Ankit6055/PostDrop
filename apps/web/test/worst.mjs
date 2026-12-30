@@ -24,7 +24,7 @@ const views = [
 ]
 // With data, these are screens of their own.
 const dialogs = ['plan', 'post', 'day', 'confirm', 'reconnect', 'disconnect']
-const more = ['channel', 'video', 'table', 'choice', 'moment', 'switcher', 'cover', ...dialogs]
+const more = ['channel', 'video', 'growth', 'last', 'table', 'choice', 'moment', 'switcher', 'cover', ...dialogs]
 // Only the worst data has a connection to confirm, a post on its way, text for
 // one account, and accounts to choose from in the composer.
 const most = [...more, 'connect', 'progress', 'thumbnail', 'reels', 'shorts']
@@ -41,6 +41,9 @@ const on = {
   statistics: 'analytics',
   channel: 'analytics',
   video: 'analytics',
+  // One post on Instagram.
+  growth: 'analytics',
+  last: 'analytics',
   table: 'analytics',
   choice: 'analytics',
   switcher: 'scheduled',
@@ -102,7 +105,9 @@ async function sweep(views, state, { large = false, only } = {}) {
       view === 'analytics' &&
       !['empty', 'one', 'slow', 'numbers'].includes(state)
     )
-      await p.locator('.channel-row dl').first().waitFor()
+      await Promise.all(
+        ['.channel-row dl', '.newest'].map((x) => p.locator(x).first().waitFor()),
+      )
     // Each account has its picture, in the list and once it's opened.
     if (view === 'analytics' && state === 'demo')
       await p.locator('.channel-row .mark img').nth(1).waitFor()
@@ -112,7 +117,7 @@ async function sweep(views, state, { large = false, only } = {}) {
       view + state !== 'analyticsnumbers' &&
       !['empty', 'slow'].includes(state)
     ) {
-      const group = view === 'statistics' ? 'Instagram' : 'YouTube'
+      const group = ['statistics', 'growth', 'last'].includes(view) ? 'Instagram' : 'YouTube'
       if (state !== 'one') {
         await p.getByLabel('Account', { exact: true }).click()
         const names = p.getByRole('group', { name: group })
@@ -120,7 +125,7 @@ async function sweep(views, state, { large = false, only } = {}) {
       }
       if (state === 'numbers') await p.locator('.loading').first().waitFor()
       else await p.locator('.about').first().waitFor()
-      if (state === 'demo' && view !== 'video')
+      if (state === 'demo' && !['video', 'growth'].includes(view))
         await p.locator('.channel-head .mark img').waitFor()
       if (state === 'numbers') {
         // There's no chart to look at yet.
@@ -135,7 +140,20 @@ async function sweep(views, state, { large = false, only } = {}) {
         await p.locator('.comments textarea').waitFor()
         await p.getByText(/made by YouTube/).first().waitFor()
       }
-      else {
+      else if (view === 'last') {
+        await press('24 hours')
+        await p.getByText('Last 24 hours, still updating').waitFor()
+      }
+      else if (view === 'growth') {
+        await p.getByRole('button', { name: /^Details of / }).last().click()
+        await p.locator('.video .chart').press('End')
+        await p.locator('.tip').waitFor()
+      } else {
+        // Everything that is asked for apart is there too.
+        if (group === 'Instagram' && !['one', 'empty'].includes(state))
+          await Promise.all(
+            ['.stories', '.online', '.newest'].map((x) => p.locator(x).first().waitFor()),
+          )
         // With the numbers of its last day.
         await p.locator('.chart svg').waitFor()
         await p.locator('.chart').press('End')

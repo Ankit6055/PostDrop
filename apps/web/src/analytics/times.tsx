@@ -17,10 +17,13 @@ const brief = new Intl.NumberFormat(english ? undefined : 'en', {
 })
 export function BestTimes({
   posts,
+  among,
   failed,
   plan,
 }: {
   posts?: Post[]
+  // Which posts these are, if there are more.
+  among: string
   failed: boolean
   plan: (time: number) => void
 }) {
@@ -45,7 +48,7 @@ export function BestTimes({
         {posts || failed ? (
           <p className="py-2.5">
             {posts
-              ? `Publish at least ${enough} posts in this period to see which times work best.`
+              ? `Publish at least ${enough} posts in this period to see which times work best. New ones count after two days.`
               : 'These come from your posts, which couldn’t be loaded.'}
           </p>
         ) : (
@@ -66,7 +69,8 @@ export function BestTimes({
         {best.average < top && 'Among times with several posts, '}
         {named(best.weekday, 'long')} {parts[best.part].toLowerCase()} did best:{' '}
         <b>{amount(best.average)} views</b> a post, from{' '}
-        {best.posts.length === 1 ? 'one post' : best.posts.length + ' posts'}.
+        {best.posts.length === 1 ? 'one post' : best.posts.length + ' posts'}.{' '}
+        {among}
       </p>
       {/* The narrowest phones scroll it, since its numbers can’t get any smaller. */}
       <div className="overflow-x-auto">

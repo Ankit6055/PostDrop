@@ -1,14 +1,24 @@
-import { ArrowDown, ArrowUpRight, Film } from '../shared/icons'
+import { ArrowDown, ArrowUpRight, Download } from '../shared/icons'
 import { useState } from 'react'
-import type { Post, Posts } from '../../../api/src/insights/statistics'
+import type { Post } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'
 import { Choice } from '../shared/choice'
 import { median } from '../shared/dates'
 import { Segments, useNarrow, when } from '../shared/page'
-import { metrics, labelOf, decimal, amount, lasting, share } from './metrics'
-import { below, Notice, Panel, Problem } from './parts'
+import {
+  metrics,
+  labelOf,
+  decimal,
+  amount,
+  dates,
+  lasting,
+  share,
+} from './metrics'
+import { below, Panel, Problem, Trouble } from './parts'
+import { formats, kindOf, later, settled, Thumb, titleOf } from './post'
 import { Loading } from '../shared/skeleton'
-import { useStats } from './stats'
+import type { usePosts } from './stats'
+import { sheet } from './sheet'
 import { VideosLoading } from './skeleton'
 import { cell, fading, first, grid, line, term, value } from './table'
 import { enough } from './times'
@@ -36,11 +46,6 @@ const columns = {
     'gained',
   ],
 }
-export const formats = {
-  short: { one: 'Short', all: 'Shorts' },
-  video: { one: 'Video', all: 'Videos' },
-  live: { one: 'Live', all: 'Live' },
-}
 const statOf = (p: Post, key: string) =>
   key === 'at'
     ? p.at
@@ -49,14 +54,17 @@ const statOf = (p: Post, key: string) =>
       : (p.stats[key] ?? null)
 export function PostList({
   account: a,
-  posts: { data, error, waiting, retry },
+  posts: { data, error, waiting, retry, beyond, period },
+  list,
   days,
   known,
   opened,
   open,
 }: {
   account: Account
-  posts: ReturnType<typeof useStats<Posts>>
+  posts: ReturnType<typeof usePosts>
+  // The posts, with their newest numbers.
+  list: Post[]
   days: string
   // Whether the page already says that something went wrong.
   known: boolean
@@ -87,20 +95,24 @@ export function PostList({
         )}
       </Panel>
     )
-  const seen = data.posts
+  // Views of somebody else's post include ads, so they can't be compared.
+  const seen = list
+    .filter((p) => settled(p) && !p.by)
     .map((p) => p.stats.views)
     .filter((v): v is number => v !== null)
   // Comparing with a handful says little, and YouTube doesn't allow it.
   const usual = ig && seen.length >= enough ? median(seen) : 0
-  // Posts without the number go last.
   const kinds = Object.keys(formats).filter((key) =>
-    data.posts.some((p) => p.format === key),
+    list.some((p) => p.format === key),
   )
   // Another period may not have the kind that was chosen.
   const only = kinds.length > 1 && kinds.includes(format) ? format : ''
-  const rows = data.posts.filter((p) => !only || p.format === only).sort(
-    (x, y) => (statOf(y, sort) ?? -1) - (statOf(x, sort) ?? -1),
-  )
+  // YouTube takes days to say which kind a new one is.
+  const unsorted = only ? list.filter((p) => p.waiting).length : 0
+  // Posts without the number go last.
+  const rows = list
+    .filter((p) => !only || p.format === only)
+    .sort((x, y) => (statOf(y, sort) ?? -1) - (statOf(x, sort) ?? -1))
   const shown = all ? rows : rows.slice(0, 10)
   const names = { at: 'Newest', ...Object.fromEntries(keys.map((k) => [k, labelOf(k, a)])) }
   const about = (p: Post) => (
@@ -112,29 +124,27 @@ export function PostList({
             className="line-clamp-2 font-[520] hover:underline hover:underline-offset-3"
             href={p.link}
             target="_blank" rel="noreferrer" dir="auto">
-            {p.title.trim() || 'Untitled post'}
+            {titleOf(p)}
           </a>
         ) : (
           <b className="line-clamp-2" dir="auto">
-            {p.title.trim() || 'Untitled post'}</b>
+            {titleOf(p)}</b>
         )}
         <small className="text-xs font-[420]">
-          {when(p.at)}
-          {p.kind === 'post' && ' · Post'}
-          {p.format && p.format !== 'other' && ' · ' + formats[p.format].one}
+          {[when(p.at), ...kindOf(p), p.waiting && later]
+            .filter(Boolean)
+            .join(' · ')}
         </small>
-        {!ig && (
-          <button
-            type="button"
-            className="link tap mt-0.5 text-caption"
-            aria-label={'Details of ' + (p.title.trim() || 'Untitled post')}
-            autoFocus={opened === p.id}
-            onClick={() => open(p)}
-          >
-            Details
-          </button>
-        )}
-        {usual > 0 && (p.stats.views ?? 0) >= 1.5 * usual && (
+        <button
+          type="button"
+          className="link tap mt-0.5 text-caption"
+          aria-label={'Details of ' + titleOf(p)}
+          autoFocus={opened === p.id}
+          onClick={() => open(p)}
+        >
+          Details
+        </button>
+        {usual > 0 && !p.by && (p.stats.views ?? 0) >= 1.5 * usual && (
           <small className="hit inline-flex items-center gap-0.5 text-xs font-[420] text-success">
             <ArrowUpRight className="size-3.25" />
             {decimal.format(p.stats.views! / usual)}× your usual views
@@ -160,6 +170,16 @@ export function PostList({
               choose={setFormat}
             />
           )}
+          {rows.length > 0 && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => sheet(a, rows, keys, statOf)}
+            >
+              <Download />
+              Download
+            </button>
+          )}
           {rows.length > 1 && cards && (
           <Choice
             className="w-auto max-w-full"
@@ -180,14 +200,33 @@ export function PostList({
         </>
       }
     >
-      {(error || data.problem) && !known && (
-        <Notice retry={retry}>{error?.message ?? data.problem}</Notice>
+      {!known && (
+        <Trouble
+          account={a}
+          data={data}
+          error={error}
+          days={days}
+          period={error ? period : days}
+          retry={retry}
+        />
+      )}
+      <small className="-mt-2">
+        {ig
+          ? `Everything ${data.rolling ? 'from the last 24 hours' : `since ${dates(data.from, data.from)}, up to now`}, with what each post has had in all.`
+          : `${dates(data.from, data.to)} from YouTube’s reports. Videos from this period, and any since, have their views, likes and comments up to now.`}
+      </small>
+      {unsorted > 0 && (
+        <p>
+          {unsorted === 1 ? 'One new video isn’t' : `${unsorted} new videos aren’t`}{' '}
+          here, since YouTube hasn’t said which kind {unsorted === 1 ? 'it is' : 'they are'}{' '}
+          yet. Choose All to see {unsorted === 1 ? 'it' : 'them'}.
+        </p>
       )}
       {!rows.length ? (
         <p className="py-2.5">
           {ig
-            ? `Nothing was posted in the last ${lasting(days)}.`
-            : `No video was watched in the last ${lasting(days)}.`}
+            ? `Nothing was posted in the last ${lasting(period)}.`
+            : `No video was watched in the last ${lasting(period)}.`}
         </p>
       ) : cards ? (
         <ul className={'post-cards grid ' + (waiting ? fading : '')}>
@@ -265,33 +304,26 @@ export function PostList({
           {all ? 'Show fewer' : `Show all ${rows.length}`}
         </button>
       )}
-      {data.more && (all || rows.length <= 10) && (
-        <small className="flex items-center gap-1.75">
-          {ig
-            ? `These are the latest ${rows.length}. Older ones from this period aren’t listed.`
-            : `These are the ${rows.length} most watched.`}
-        </small>
-      )}
+      {(all || rows.length <= 10) &&
+        (beyond ? (
+          <button
+            type="button"
+            className={'secondary ' + below}
+            aria-disabled={beyond.busy}
+            onClick={() => beyond.busy || beyond.load()}
+          >
+            {beyond.busy ? 'Loading older posts…' : 'Load older posts'}
+          </button>
+        ) : (
+          data.more &&
+          !ig && (
+            <small>
+              These are the most watched and the newest videos. There are more in
+              this period.
+            </small>
+          )
+        ))}
+      <span role="alert">{beyond?.error?.message}</span>
     </Panel>
-  )
-}
-function Thumb({ src }: { src: string }) {
-  // Addresses from the platforms stop working after a while.
-  const [broken, breaks] = useState('')
-  return (
-    <span className="grid h-12 w-9 flex-none place-items-center overflow-hidden rounded-md bg-soft text-muted">
-      {src && broken !== src ? (
-        <img
-          className="size-full object-cover"
-          src={src}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => breaks(src)}
-        />
-      ) : (
-        <Film />
-      )}
-    </span>
   )
 }

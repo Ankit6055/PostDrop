@@ -1,8 +1,12 @@
-import { ArrowDownRight, ArrowUpRight } from '../shared/icons'
-import { useState, type ReactNode } from 'react'
+import { ArrowDownRight, ArrowUpRight, RefreshCw } from '../shared/icons'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Total } from '../../../api/src/insights/statistics'
 import { reconnect, type Account } from '../accounts/accounts'
+import { when } from '../shared/page'
+import { Bars, type Bar } from './chart'
+import { renew } from './stats'
 import {
+  type Extra,
   type Failure,
   metrics,
   labelOf,
@@ -10,7 +14,42 @@ import {
   full,
   decimal,
   amount,
+  ago,
+  lasting,
 } from './metrics'
+import { term, value } from './table'
+
+// Reconnects where that's what helps, and tries again everywhere else.
+export const renews = (code?: string) =>
+  code === 'statistics' || code === 'reconnect'
+function Again({
+  code,
+  account,
+  retry,
+  className,
+  say,
+}: {
+  code?: string
+  account: Account
+  retry: () => void
+  className: string
+  say: (problem: string) => void
+}) {
+  const renew = renews(code)
+  return (
+    <button
+      type="button"
+      // Asking again won't bring it back.
+      hidden={code === 'gone'}
+      className={className}
+      onClick={() =>
+        renew ? reconnect(account).catch((e) => say(e.message)) : retry()
+      }
+    >
+      {renew ? 'Reconnect' : 'Try again'}
+    </button>
+  )
+}
 
 export function Problem({
   error,
@@ -22,46 +61,90 @@ export function Problem({
   retry: () => void
 }) {
   const [stuck, say] = useState('')
-  const renew = ['statistics', 'reconnect'].includes(error.code ?? '')
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 in-[.channel-row]:pointer-events-none in-[.channel-row]:relative in-[.channel-row]:col-[2/4] in-[.channel-row]:p-0 max-lg:in-[.channel-row]:[grid-area:2/1/auto/-1] max-lg:in-[.channel-row]:pl-12 max-md:in-[.channel-row]:pl-0">
       <p className="flex-[1_1_260px]" role="alert">{stuck || error.message}</p>
-      <button
-        type="button"
+      <Again
+        code={error.code}
+        account={account}
+        retry={retry}
         className={
-          'pointer-events-auto ' + (renew ? 'primary' : 'secondary')
+          'pointer-events-auto ' + (renews(error.code) ? 'primary' : 'secondary')
         }
-        onClick={() =>
-          renew
-            ? reconnect(account).catch((e) => say(e.message))
-            : retry()
-        }
-      >
-        {renew ? 'Reconnect' : 'Try again'}
-      </button>
+        say={say}
+      />
     </div>
   )
 }
 
 export function Notice({
   retry,
+  action = retry && (
+    <button type="button" className="quiet" onClick={retry}>
+      Try again
+    </button>
+  ),
   children,
 }: {
   retry?: () => void
+  // What helps, if it isn't trying again.
+  action?: ReactNode
   children: ReactNode
 }) {
   return (
     <div
       className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-control border border-line bg-soft px-3.5 py-2"
-      role={retry && 'alert'}
+      role={action ? 'alert' : undefined}
     >
       <p className="flex-[1_1_200px]">{children}</p>
-      {retry && (
-        <button type="button" className="quiet" onClick={retry}>
-          Try again
-        </button>
-      )}
+      {action}
     </div>
+  )
+}
+// What is wrong with numbers that are there: they're from an earlier time, or
+// some of them are missing.
+export const isOld = (data: Extra, error?: Failure) => !!error || !!data.old
+export function Trouble({
+  account,
+  data,
+  error,
+  retry,
+  days = '',
+  period = days,
+}: {
+  account: Account
+  data: Extra
+  error?: Failure
+  retry: () => void
+  // The period that was chosen, and the one these numbers are about.
+  days?: string
+  period?: string
+}) {
+  const [stuck, say] = useState('')
+  const problem = error?.message ?? data.problem
+  if (!problem) return null
+  return (
+    <Notice
+      action={
+        <Again
+          code={error?.code ?? data.code}
+          account={account}
+          retry={retry}
+          className="quiet"
+          say={say}
+        />
+      }
+    >
+      {stuck ||
+        [
+          period !== days
+            ? `The last ${lasting(days)} couldn’t be loaded, so these are still the last ${lasting(period)}.`
+            : isOld(data, error) && `These numbers are from ${when(data.at)}.`,
+          problem,
+        ]
+          .filter(Boolean)
+          .join(' ')}
+    </Notice>
   )
 }
 
@@ -172,5 +255,89 @@ export function Panel({
       </div>
       {children}
     </section>
+  )
+}
+
+// When numbers were last read, which counts on while nothing else changes, and
+// a button for those who can't wait.
+export function Fresh({ at, accounts }: { at?: number; accounts: string[] }) {
+  const [busy, set] = useState(false)
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 20000)
+    return () => clearInterval(timer)
+  }, [])
+  return (
+    <span className="flex items-center gap-1 text-caption text-muted">
+      {at && <span>Updated {ago(at)}</span>}
+      <button
+        type="button"
+        className="menu"
+        aria-label="Refresh"
+        aria-disabled={busy}
+        onClick={() => {
+          if (busy) return
+          set(true)
+          void renew(accounts).finally(() => set(false))
+        }}
+      >
+        <RefreshCw className={busy ? 'animate-turn' : ''} />
+      </button>
+    </span>
+  )
+}
+
+// Why some part of an answer is empty, if it isn't because there's nothing. It
+// takes the place of what an empty part says, which would be wrong.
+export const lostIn = (data: Extra) => (name: string) =>
+  !data.missing?.includes(name)
+    ? ''
+    : data.problem
+      ? 'This couldn’t be read just now. PostDrop tries again in a few minutes.'
+      : // Instagram has one error for an outage and for what it doesn't have.
+        'Instagram didn’t send this, and may not have it for this account. PostDrop asks again later.'
+export function Breakdown({
+  rows,
+  whole,
+  none,
+  lost,
+}: {
+  rows: Bar[]
+  whole?: boolean
+  none?: string
+  // Why it's empty, if it couldn't be read.
+  lost?: string
+}) {
+  return rows.some((r) => r.value > 0) ? (
+    <Bars rows={rows} whole={whole} />
+  ) : (
+    <p className="py-2.5">
+      {lost || (none ?? 'No numbers for this period yet.')}
+    </p>
+  )
+}
+// Several numbers next to each other, each with its name above it.
+export function Figures({
+  account,
+  rows,
+}: {
+  account: Account
+  rows: { key: string; total: Total; label?: string; rounded?: boolean }[]
+}) {
+  return (
+    <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(7.25rem,100%),1fr))] gap-x-3 gap-y-3.5">
+      {rows.map(({ key, total, label, rounded }) => (
+        <div key={key}>
+          <dt className={term}>{label ?? labelOf(key, account)}</dt>
+          <dd
+            className={value}
+            title={amount(total.now, metrics[key].kind, !rounded)}
+          >
+            {amount(total.now, metrics[key].kind)}{' '}
+            <Change account={account} total={total} metric={key} />
+          </dd>
+        </div>
+      ))}
+    </dl>
   )
 }

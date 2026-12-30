@@ -23,6 +23,9 @@ export class Refusal extends HTTPException {
       | 'unavailable'
       | 'statistics'
       | 'missing'
+      | 'gone'
+      | 'unknown'
+      | 'few'
       | 'extra'
       | 'busy'
       | 'setup',

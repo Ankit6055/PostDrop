@@ -3,7 +3,8 @@ import { Refusal } from '../shared'
 
 // Google gives PostDrop 10,000 units a day for everything but uploads. All
 // creators share them, and thumbnails and statistics need some too. So what
-// isn't needed for posting, reading included, gets half, and nobody can use up all of that.
+// isn't needed for posting, reading included, gets half, and nobody can use up
+// all of that.
 export const everyone = 5000
 export const each = 1500
 // Google counts a request even if it fails, so nothing is ever given back.
@@ -24,7 +25,7 @@ export async function spend(
   if (!taken.meta.changes)
     throw new Refusal(
       'busy',
-      'You’ve reached today’s limit for YouTube in PostDrop, so this wasn’t sent. Try again after midnight Pacific time, or use YouTube Studio.',
+      'You’ve reached today’s limit for YouTube in PostDrop, so this couldn’t be done. Try again after midnight Pacific time, or use YouTube Studio.',
       429,
     )
 }

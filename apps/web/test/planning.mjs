@@ -2,6 +2,7 @@
 // options that each platform has, in Chrome against the running server.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { createUser, signIn } from '../../api/test/identity.mjs'
 import { dropdown, pick } from './pick.mjs'
@@ -35,7 +36,7 @@ const visit = async (view) => {
   await p.waitForFunction((v) => document.title === v + ' • PostDrop', view)
 }
 const dialog = p.getByRole('dialog')
-const said = (text) => p.getByRole('status').getByText(text).waitFor()
+const said = (text, options) => p.getByRole('status').getByText(text).waitFor(options)
 const jobs = () => p.evaluate(() => fetch('/api/jobs').then((r) => r.json()))
 const fits = async (where) =>
   assert.equal(
@@ -482,16 +483,26 @@ try {
   await click('Simulate now to Sample channel')
   await click('Confirm')
   await click('Continue in background')
-  await said('Published to 1 account.')
+  // It's looked at every few seconds, and other suites use the same server.
+  await said('Published to 1 account.', { timeout: 20000 })
   await planned.waitFor()
   await click('Change time for @sample.creator')
   assert.equal(await start.inputValue(), field(14))
   await click('Confirm')
   await p.locator('.planned').waitFor({ state: 'detached' })
 
-  // Statistics, side by side and then one account at a time.
+  // Statistics, side by side and then one account at a time. What is new comes
+  // first, from every account, and opens where it belongs.
   await visit('Analytics')
   await p.locator('.channel-row dl').nth(1).waitFor()
+  const newest = p.locator('.newest')
+  await newest.nth(5).waitFor()
+  assert.equal(await newest.getByText('@sample.creator').first().isVisible(), true)
+  assert.equal(await newest.getByText('Sample channel').first().isVisible(), true)
+  await newest.first().getByRole('button').click()
+  await p.locator('.video .chart').first().waitFor()
+  await p.getByRole('button', { name: /^Back to the / }).click()
+  await click('Back to accounts')
   const row = p.getByRole('button', { name: /^@sample.creator/ })
   await row.click()
   await p.getByText('These numbers are made up.').waitFor()
@@ -521,13 +532,34 @@ try {
   // After the letter that stands in for its picture.
   assert.match(await focused(), /^S@sample.creator/)
   await row.press('Enter')
+  // This moment, the stories that are up, and who follows it.
+  await p.getByText('Last 24 hours').waitFor()
+  await p.locator('.stories li').nth(2).waitFor()
+  await p.getByText('Instagram shows numbers once at least five people').waitFor()
+  await click('Show 3 earlier stories')
+  assert.equal(await p.locator('.earlier li').count(), 3)
+  await click('Hide earlier stories')
+  await click('Reached')
+  await p.getByText(/^People who saw something of yours/).waitFor()
+  assert.equal(await p.locator('.online li').count(), 24)
+  await click('Refresh')
+  // One post: what it has had so far, and how it got there.
+  const best = p.getByRole('button', { name: /^Most views: / })
+  await best.click()
+  await p.getByText('Since it was posted').waitFor()
+  assert.equal(await focused(), 'Back to the account')
+  await p.locator('.chart').press('End')
+  await p.locator('.tip').getByText(/views$/).waitFor()
+  await fits('One post')
+  await click('Back to the account')
+  assert.match(await focused(), /^Most views: /)
   await click('90 days')
   await p.getByText('Instagram counts people for up to 30 days').waitFor()
   await p.locator('.tip').waitFor({ state: 'hidden' })
   await p.locator('.chart').focus()
   await p.keyboard.press('End')
   const tip = p.locator('.tip')
-  await tip.getByText(/people$/).waitFor()
+  await tip.getByText(/views$/).waitFor()
   const last = await tip.innerText()
   await p.keyboard.press('ArrowLeft')
   assert.notEqual(await tip.innerText(), last)
@@ -538,13 +570,21 @@ try {
     () => document.querySelectorAll('.days tbody tr').length === 30,
   )
   await click('90 days')
-  await p.getByRole('columnheader', { name: 'Likes' }).getByRole('button').click()
+  await p.locator('.posts').getByRole('columnheader', { name: 'Likes' }).getByRole('button').click()
   const likes = await p
     .locator('.posts tbody tr')
     .evaluateAll((rows) => rows.map((r) => r.querySelectorAll('td')[3].title))
   const counts = likes.map((x) => Number(x.replace(/\D/g, '')))
   assert.deepEqual(counts, [...counts].sort((x, y) => y - x))
-  assert.equal(await p.getByText(/Show all \d+/).count(), 1)
+  // All of them, though they come in several parts.
+  const [, every] = /(\d+)/.exec(await p.getByText(/Show all \d+/).innerText())
+  assert.ok(Number(every) > 30, every)
+  // The same posts, to use somewhere else.
+  const [file] = await Promise.all([p.waitForEvent('download'), click('Download')])
+  assert.equal(file.suggestedFilename(), 'instagram-posts.csv')
+  const sheet = readFileSync(await file.path(), 'utf8').split('\r\n')
+  assert.match(sheet[0], /^\ufeffTitle,Posted,Kind,Link,Views,/)
+  assert.ok(sheet.length > 10)
   await fits('Statistics')
   await p.getByRole('button', { name: /^Plan a post for/ }).click()
   await p.getByRole('heading', { name: 'Create', exact: true }).waitFor()
@@ -563,13 +603,14 @@ try {
   assert.equal(await p.locator('.change:is(.up, .down), .hit, .times').count(), 0)
   // One video: what people do with it, and what its creator can change.
   await p.getByText('What people searched for').waitFor()
-  const details = p.getByRole('button', { name: /^Details of / }).first()
+  const details = p.locator('.posts').getByRole('button', { name: /^Details of / }).first()
   const which = await details.getAttribute('aria-label')
   await details.click()
   await p.getByText(/made up, and nothing you change here is kept/).waitFor()
   assert.equal(await focused(), 'Back to the channel')
-  await p.locator('.chart').first().press('End')
-  await p.locator('.tip').getByText(/of views$/).waitFor()
+  const watching = p.locator('.panel', { hasText: 'Who keeps watching' })
+  await watching.locator('.chart').press('End')
+  await watching.locator('.tip').getByText(/of views$/).waitFor()
   await button('Reply').first().click()
   await p.getByLabel(/^Your reply to /).fill('The north ridge')
   await click('Post reply')
@@ -605,6 +646,196 @@ try {
   await click('Back to the channel')
   await details.waitFor()
   assert.equal(await focused(), which)
+  // What was posted a moment ago shows up by itself, on both platforms, however
+  // far behind the reports are.
+  const live = await context.newPage()
+  live.setDefaultTimeout(6000)
+  await live.clock.install()
+  let posted = 0
+  await live.route('**/api/analytics/*/latest*', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    if (posted)
+      json.posts.unshift({
+        ...json.posts[0],
+        id: 'new',
+        title: 'Kites over the river',
+        at: posted,
+        format: undefined,
+        stats: { views: 123456789, likes: 7, comments: 1 },
+      })
+    await route.fulfill({ response, json })
+  })
+  await live.goto(url + '#analytics')
+  for (const account of ['Sample channel', '@sample.creator']) {
+    posted = 0
+    await pick(dropdown(live, 'Account'), account)
+    await live.locator('.newest').first().waitFor()
+    await live.locator('.posts tbody tr').first().waitFor()
+    assert.equal(await live.getByText('Kites over the river').count(), 0, account)
+    posted = Date.now() - 3600000
+    // Two minutes later, with nobody touching anything.
+    await live.clock.fastForward(125000)
+    await live.locator('.newest').getByText('Kites over the river').waitFor()
+    const top = live.locator('.posts tbody tr').first()
+    await top.getByText('Kites over the river').waitFor()
+    assert.equal(await top.locator('td').first().getAttribute('title'), '123,456,789')
+  }
+  // A long list comes in parts, the first ones by themselves.
+  let down = false
+  const week = 7 * 86400000
+  await live.route('**/api/analytics/*/posts?*', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    const older = Number(new URL(route.request().url()).searchParams.get('older'))
+    const n = older ? (posted - older) / week + 1 : 0
+    if (down && older) return route.fulfill({ status: 503, json: { error: 'Try again in a few minutes.' } })
+    const at = posted - n * week
+    const views = 1000 * (n + 1)
+    const made = { ...json.posts[0], at, by: undefined, waiting: undefined, stats: { views, shares: 5, saves: 2 } }
+    await route.fulfill({
+      response,
+      json: {
+        ...json,
+        posts: [1, 2].map((i) => ({ ...made, id: `long-${n}-${i}`, title: `Part ${n}` })),
+        more: n < 5,
+        older: n < 5 ? at : undefined,
+      },
+    })
+  })
+  // The days still to come, though something is wrong with them.
+  let days = 0
+  await live.route('**/api/analytics/*/days?*', async (route) => {
+    days++
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), left: 30, problem: 'Later.' } })
+  })
+  await live.unroute('**/api/analytics/*/latest*')
+  await live.route('**/api/analytics/*/latest*', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), posts: [] } })
+  })
+  await live.reload()
+  await pick(dropdown(live, 'Account'), '@sample.creator')
+  const older = live.getByRole('button', { name: 'Load older posts' })
+  await older.waitFor()
+  const said8 = live.getByText('These are from your ', { exact: false })
+  await said8.first().waitFor()
+  await live.getByRole('button', { name: 'Most views: Part 3' }).waitFor()
+  down = true
+  await older.click()
+  await live.getByText('Try again in a few minutes.').waitFor()
+  down = false
+  await older.click()
+  await live.getByRole('button', { name: 'Most views: Part 4' }).waitFor()
+  await older.click()
+  await live.getByRole('button', { name: 'Most views: Part 5' }).waitFor()
+  await older.waitFor({ state: 'detached' })
+  assert.equal(await said8.count(), 0)
+  // It isn't asked about over and over.
+  const looks = days
+  await live.clock.runFor(60000)
+  assert.equal(days, looks)
+  // What couldn't be read says so where it would be. Older numbers stay, with
+  // what helps next to them.
+  let state = {}
+  await live.unroute('**/api/analytics/*/days?*')
+  await live.route(/\/api\/analytics\/[^/?]+\?days/, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), sample: undefined, ...state } })
+  })
+  const looked = async (next) => {
+    state = next
+    await live.reload()
+    await pick(dropdown(live, 'Account'), '@sample.creator')
+    await live.getByText(/^Numbers from Instagram/).waitFor()
+    return live.getByRole('alert').first()
+  }
+  const partly = await looked({ problem: 'Some of this is missing.', missing: ['places'], places: [] })
+  await partly.getByText('Some of this is missing.', { exact: true }).waitFor()
+  await partly.getByRole('button', { name: 'Try again' }).waitFor()
+  const places = live.locator('.panel', { hasText: 'Where your views come from' })
+  await places.getByText(/couldn’t be read just now/).waitFor()
+  assert.equal(await live.getByText(/couldn’t be read just now/).count(), 1)
+  // Instagram doesn't always say why something isn't there.
+  await looked({ missing: ['places'], places: [] })
+  await places.getByText(/didn’t send this, and may not have it/).waitFor()
+  assert.equal(await live.getByText(/couldn’t be read just now/).count(), 0)
+  // Totals can leave days out, and an audience can be missing from an account that
+  // has many followers.
+  await live.route('**/api/analytics/*/audience*', async (route) => {
+    const response = await route.fetch()
+    const nobody = { ages: [], genders: [], countries: [], cities: [] }
+    const crowds = { followers: nobody, reached: nobody, engaged: nobody }
+    await route.fulfill({ response, json: { ...(await response.json()), crowds, online: [] } })
+  })
+  await looked({ without: [{ from: '2026-10-01', to: '2026-10-30' }], followers: 26000 })
+  await live.getByText(/^Instagram sent no totals for .*30.*, so the ones here leave those days out/).waitFor()
+  assert.equal(await live.getByText('Instagram didn’t send this just now. PostDrop asks again later.').count(), 2)
+  await looked({ followers: 26 })
+  await live.getByText('Instagram shows this once an account has 100 followers.').nth(1).waitFor()
+  await live.unroute('**/api/analytics/*/audience*')
+  const lost = await looked({ problem: 'Reconnect it.', code: 'reconnect', old: true })
+  await lost.getByText(/^These numbers are from .* Reconnect it\.$/).waitFor()
+  await lost.getByRole('button', { name: 'Reconnect' }).waitFor()
+  await live.getByRole('button', { name: 'Back to accounts' }).click()
+  await live.locator('.channel-row').getByText(/needs reconnecting/).first().waitFor()
+  // A stream that ended since it was on the list isn't live anymore.
+  await live.unroute('**/api/analytics/*/posts?*')
+  await live.route('**/api/analytics/*/posts?*', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    const posts = json.posts.map((x) => ({ ...x, state: 'live' }))
+    await route.fulfill({ response, json: { ...json, posts } })
+  })
+  await live.reload()
+  await pick(dropdown(live, 'Account'), 'Sample channel')
+  await live.locator('.posts').getByText(/Live now/).first().waitFor()
+  await live.getByRole('button', { name: /^Details of / }).last().click()
+  await live.getByRole('heading', { name: 'Right now' }).waitFor()
+  assert.equal(await live.getByText(/Live now/).count(), 0)
+  // Where another period can't be loaded, nothing calls the old numbers by its
+  // name, whichever of the two is missing.
+  await live.unrouteAll({ behavior: 'ignoreErrors' })
+  const period = (name) => live.getByRole('button', { name, exact: true }).click()
+  const outage = { status: 503, json: { error: 'It’s out of order.', code: 'unavailable' } }
+  for (const [first, then, days, title] of [
+    ['24 hours', '30 days', '30', /^Last 24 hours Still updating$/],
+    ['30 days', '24 hours', '1', /^Last 30 days .+–/],
+  ]) {
+    // Nothing went out in the last 24 hours.
+    await live.route(/\/(posts\?days=1$|latest)/, async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      const posts = json.posts.filter((x) => x.at < Date.now() - 86400000)
+      await route.fulfill({ response, json: { ...json, posts } })
+    })
+    await live.reload()
+    await period(first)
+    await live.locator('.channel-row').first().getByRole('button').first().click()
+    const heading = live.getByRole('heading', { level: 2, name: /^Last / })
+    await heading.waitFor()
+    const views = live.locator('.tile', { hasText: 'Views' }).locator('b')
+    const before = await views.textContent()
+    const none = live.getByText(/^Nothing was posted in the last/)
+    await (first === '24 hours' ? none : live.locator('.posts tbody tr').first()).waitFor()
+    await live.route(new RegExp('days=' + days + '$'), (route) => route.fulfill(outage))
+    await period(then)
+    await live
+      .getByText(`The last ${then} couldn’t be loaded, so these are still the last ${first}. It’s out of order.`)
+      .waitFor()
+    assert.match((await heading.innerText()).replace(/\s+/g, ' '), title)
+    assert.equal(await views.textContent(), before)
+    if (first === '24 hours') assert.equal(await none.textContent(), 'Nothing was posted in the last 24 hours.')
+    else assert.equal(await none.count(), 0)
+    // The list has no room to explain it, so it has no numbers then.
+    await live.getByRole('button', { name: 'Back to accounts' }).click()
+    const row = live.locator('.channel-row').first()
+    await row.getByText('It’s out of order.').waitFor()
+    assert.equal(await row.locator('dl').count(), 0)
+    await live.unrouteAll({ behavior: 'ignoreErrors' })
+  }
+  await live.close()
   // A failure can be tried again.
   await p.route('**/api/analytics/**', (route) => route.abort())
   await click('7 days')

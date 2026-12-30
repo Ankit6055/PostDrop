@@ -3,7 +3,7 @@ import { access, mode } from '../accounts/accounts'
 import { createDb } from '../db'
 import { reachDays, type connections } from '../db/schema'
 import { report } from '../shared'
-import { dayOf, type VideoStats } from './statistics'
+import { dayOf, type Detail } from './statistics'
 
 // How often a thumbnail was seen, and how many of those led to a view. YouTube
 // only gives this as a file a day, from the day somebody first orders it.
@@ -33,8 +33,18 @@ async function ask(token: string, url: string, body?: object) {
 }
 async function read(token: string, path: string, body?: object) {
   const r = await ask(token, base + path, body)
-  if (!r.ok) throw Error('Reach: HTTP ' + r.status)
+  if (!r.ok) throw await problem(r)
   return r.json<any>()
+}
+// Google says why, such as that this part of its API isn't turned on.
+async function problem(r: Response) {
+  const error = (await r.json<any>().catch(() => null))?.error
+  const reasons = (error?.errors ?? []).map((x: any) => x.reason)
+  return Error(
+    ['Reach: HTTP ' + r.status, ...reasons, error?.message]
+      .filter(Boolean)
+      .join(' '),
+  )
 }
 async function order(token: string): Promise<string> {
   // A channel that comes back still has its order, and can't place a second.
@@ -98,7 +108,7 @@ async function files(token: string, job: string, seen: string | null) {
         }),
     )
     if (r.status === 404) return null
-    if (!r.ok) throw Error('Reach: HTTP ' + r.status)
+    if (!r.ok) throw await problem(r)
     const { reports = [], nextPageToken = '' } = await r.json<any>()
     found.push(...reports)
     page = nextPageToken
@@ -125,7 +135,7 @@ async function update(e: Env, a: Account, order_: Order) {
   }
   for (const f of list.slice(0, filesAtOnce)) {
     const r = await ask(token, f.downloadUrl)
-    if (!r.ok) throw Error('Reach: HTTP ' + r.status)
+    if (!r.ok) throw await problem(r)
     const file = parse(await r.text())
     await e.DB.batch([
       ...(file
@@ -181,12 +191,19 @@ export async function collect(e: Env) {
   }
 }
 
+// Whether YouTube took the order, since it counts nothing before that.
+export const counting = async (e: Env, account: string) =>
+  !!(await e.DB.prepare(
+    'SELECT 1 FROM reach_orders WHERE account=? AND job IS NOT NULL',
+  )
+    .bind(account)
+    .first())
 export async function reachOf(
   e: Env,
   account: string,
   video: string,
   from: string,
-): Promise<VideoStats['reach']> {
+): Promise<NonNullable<Detail['reach']>> {
   return createDb(e.DB)
     .select({
       day: reachDays.day,

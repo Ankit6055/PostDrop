@@ -59,6 +59,9 @@ export function Spark({ values }: { values: (number | null)[] }) {
   )
 }
 
+// About how wide it is on an axis. Chinese, Japanese and Korean take more.
+const textWidth = (text: string) =>
+  text.length * (/[\u2e80-\uffef]/.test(text) ? 11 : 6.5)
 export type Mark = { day: string; title: string }
 // One value a day. Every number is also in the table next to it.
 export function Chart({
@@ -70,7 +73,9 @@ export function Chart({
   show,
   short,
   name,
+  told = name,
   by = 'day',
+  places,
 }: {
   label: string
   days: string[]
@@ -82,8 +87,12 @@ export function Chart({
   show: (n: number) => string
   short: (n: number) => string
   name: (day: string) => string
+  // The same for the one pointed at, where there's room to say more.
+  told?: (day: string) => string
   // What one step is called, if it isn't a day.
   by?: string
+  // How far along each step is, from 0 to 1, when they aren't equally far apart.
+  places?: number[]
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -102,13 +111,35 @@ export function Chart({
   const last = days.length - 1
   const wide = Math.max(1, width - left - pad.right)
   const tall = height - pad.top - pad.bottom
-  const x = (i: number) => left + (wide * i) / Math.max(1, last)
+  const place = (i: number) => places?.[i] ?? i / Math.max(1, last)
+  const x = (i: number) => left + wide * place(i)
   const y = (v: number) => pad.top + tall * (1 - v / top)
   const at = ([i, v]: [number, number]) => [x(i), y(v)]
   // A shorter period may have fewer days than the one pointed at.
   const i = picked === undefined || picked > last ? undefined : picked
   // As many dates as fit, always with the last one.
   const every = Math.max(1, Math.ceil(days.length / Math.floor(wide / 76 || 1)))
+  const named = new Set<number>()
+  let next = -1
+  // Where a date begins and ends. The outer two stay inside.
+  const anchor = (n: number) => (n === last ? 'end' : n ? 'middle' : 'start')
+  const spot = (n: number) => {
+    const size = textWidth(name(days[n]))
+    const from = x(n) - { start: 0, middle: size / 2, end: size }[anchor(n)]
+    return [from, from + size]
+  }
+  for (let n = last; n >= 0; n--) {
+    // Several steps can fall on one date, which is named where it begins.
+    const fits =
+      next < 0 ||
+      (spot(n)[1] + 12 <= spot(next)[0] &&
+        name(days[n]) !== name(days[next]) &&
+        (!n || name(days[n]) !== name(days[n - 1])))
+    if (places ? fits : (last - n) % every === 0) {
+      named.add(n)
+      next = n
+    }
+  }
   const posted = (day: string) => marks.filter((m) => m.day === day)
   function move(e: KeyboardEvent) {
     const next = {
@@ -124,8 +155,11 @@ export function Chart({
   }
   function point(e: PointerEvent) {
     const from = e.currentTarget.getBoundingClientRect().left
-    const near = Math.round(((e.clientX - from - left) / wide) * last)
-    pick(Math.min(last, Math.max(0, near)))
+    const at = e.clientX - from
+    let near = 0
+    for (let n = 1; n <= last; n++)
+      if (Math.abs(x(n) - at) < Math.abs(x(near) - at)) near = n
+    pick(near)
   }
   return (
     // The arrow keys move through its days, which its name explains.
@@ -168,13 +202,12 @@ export function Chart({
           ))}
           {days.map(
             (day, n) =>
-              (last - n) % every === 0 && (
+              named.has(n) && (
                 <text
                   key={day}
                   x={x(n)}
                   y={height - 6}
-                  // The outer two stay inside.
-                  textAnchor={n === last ? 'end' : n ? 'middle' : 'start'}
+                  textAnchor={anchor(n)}
                 >
                   {name(day)}
                 </text>
@@ -244,7 +277,7 @@ export function Chart({
       >
         {i !== undefined && (
           <>
-            <small>{name(days[i])}</small>
+            <small>{told(days[i])}</small>
             <b>{values[i] === null ? 'No data' : show(values[i])}</b>
             {posted(days[i])
               .slice(0, 2)
