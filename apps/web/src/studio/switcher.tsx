@@ -4,7 +4,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@ui-sdk/react/popover'
-import { Check, ChevronsUpDown, UsersRound } from 'lucide-react'
+import { Check, ChevronsUpDown, UsersRound } from '../shared/icons'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Account } from '../accounts/accounts'
 import { platformName, platforms } from '../compose/draft'

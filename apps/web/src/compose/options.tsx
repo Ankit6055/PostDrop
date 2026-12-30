@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { X } from '../shared/icons'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import {
   badPartner,

@@ -10,15 +10,14 @@ import {
   Clapperboard,
   CircleCheck,
   CloudUpload,
-  Clock3,
+  Clock,
   Menu,
   Pause,
   Play,
   Plus,
   RefreshCw,
-  FileVideo,
   X,
-} from 'lucide-react'
+} from '../shared/icons'
 import { Brand, PlatformIcon } from '../shared/brand'
 
 const wrap = 'mx-auto w-[min(88%,1180px)] max-[1081px]:w-[91%] '
@@ -86,7 +85,7 @@ function TimeCard({
           {ig ? 'Instagram Reels' : 'YouTube Shorts'}
         </b>
         <small className={tileNote + (dense ? 'small:text-[10px]' : '')}>
-          <Clock3 className="size-3.25" />
+          <Clock className="size-3.25" />
           Today, {time}
         </small>
       </div>
@@ -200,7 +199,7 @@ function ClipPreview({
           {step === 0 ? (
             <>
               <div className="flex items-center gap-[0.55em]">
-                <FileVideo className="size-[1.35em] text-action" />
+                <Clapperboard className="size-[1.35em] text-action" />
                 <b>{current.place.toLowerCase().replaceAll(' ', '-')}.mp4</b>
                 <CircleCheck
                   className="ml-auto size-[1.4em] text-accent"
@@ -235,7 +234,7 @@ function ClipPreview({
                     </b>
                   </div>
                   {step === 2 && (
-                    <Clock3 className="ml-auto size-[1.4em] text-accent" />
+                    <Clock className="ml-auto size-[1.4em] text-accent" />
                   )}
                 </div>
               ))}
@@ -490,7 +489,7 @@ function Landing({ signedIn }: { signedIn: boolean }) {
         <section className="hero flex flex-1 flex-col items-center justify-center text-center tracking-[-0.03em]">
           <div className="pitch mt-[clamp(24px,1.75vw,52px)] w-[96%] compact:mt-[clamp(18px,4svh,46px)]">
             <div className="mb-[1.05em] flex items-center justify-center gap-2.25 text-[clamp(14px,1vw,20px)] text-muted stacked:mb-3">
-              <Clapperboard className="size-[1.44em] stroke-[2.6] text-action" />
+              <Clapperboard className="size-[1.44em] text-action" />
               For short-form creators
             </div>
             <Headline />

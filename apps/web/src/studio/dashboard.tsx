@@ -1,10 +1,10 @@
 import { FileName } from '../shared/file-name'
 import { PlatformIcon } from '../shared/brand'
 import {
-  CalendarClock,
+  Scheduled,
   ChevronDown,
   History as HistoryIcon,
-} from 'lucide-react'
+} from '../shared/icons'
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { AccountChoice } from '../shared/choice'
 import { Empty, Head, page, Segments, when } from '../shared/page'
@@ -156,7 +156,7 @@ export function Posts({
     if (!rows.length && hidden?.jobs.some(mine))
       return (
         <Empty
-          icon={past ? HistoryIcon : CalendarClock}
+          icon={past ? HistoryIcon : Scheduled}
           title={
             (past ? 'No history for ' : 'Nothing is scheduled for ') +
             hidden.these
@@ -172,7 +172,7 @@ export function Posts({
           Published, failed and canceled posts appear here.
         </Empty>
       ) : (
-        <Empty icon={CalendarClock} title="Nothing is scheduled">
+        <Empty icon={Scheduled} title="Nothing is scheduled">
           Posts you schedule or publish show their progress here.
         </Empty>
       )

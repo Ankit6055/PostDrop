@@ -1,5 +1,5 @@
 import { PlatformIcon } from '../shared/brand'
-import { CircleAlert } from 'lucide-react'
+import { CircleAlert } from '../shared/icons'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../shared/api'
 import { platformName, platforms } from '../compose/draft'

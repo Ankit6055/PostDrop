@@ -1,4 +1,4 @@
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft } from '../shared/icons'
 import { useState } from 'react'
 import type { Overview, Post, Posts } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'

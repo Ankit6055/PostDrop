@@ -11,7 +11,7 @@ import {
 } from '@ui-sdk/react/calendar'
 import { Listbox, ListboxItem } from '@ui-sdk/react/listbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight } from './icons'
 import { useId, useState } from 'react'
 import { local, zone } from '../publishing/delivery'
 import { firstDay, nextFree } from './dates'

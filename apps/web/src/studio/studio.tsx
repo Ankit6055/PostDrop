@@ -1,4 +1,4 @@
-import { CalendarClock, CloudUpload, FileVideo, Plus, X } from 'lucide-react'
+import { Scheduled, Clapperboard, CloudUpload, Drafts, Plus, X } from '../shared/icons'
 import '@fontsource-variable/inter'
 import { Posts } from './dashboard'
 import { AccountPage, type SignOut, type User } from './account'
@@ -793,7 +793,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           </Head>
           {slot && (
             <p className="planned mb-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-control border border-line bg-surface p-1.5 pl-3.5 text-ink">
-              <CalendarClock className="text-accent" />
+              <Scheduled className="text-accent" />
               <span className="flex-[1_1_220px]">
                 Planned for <b>{when(slot)}</b>.{' '}
                 {slot <= Date.now()
@@ -1038,7 +1038,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     return true
                   }}
                 >
-                  <FileVideo className="mb-1.25 size-7.5 stroke-[1.6]" />
+                  <Clapperboard className="mb-1.25 size-7.5" />
                   <h2 className="text-white">
                     {dragging ? 'Drop to upload' : 'Add your video'}
                   </h2>
@@ -1171,14 +1171,14 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 </div>
               ) : saved.length ? (
                 <Empty
-                  icon={FileVideo}
+                  icon={Drafts}
                   title={`No drafts for ${these}`}
                   action={{ label: 'Show all accounts', run: showAll }}
                 >
                   Drafts for your other accounts are hidden.
                 </Empty>
               ) : (
-                <Empty icon={FileVideo} title="No drafts yet">
+                <Empty icon={Drafts} title="No drafts yet">
                   Save a video as a draft to finish it later.
                 </Empty>
               ))}

@@ -13,7 +13,7 @@ import {
   RefreshCw,
   TriangleAlert,
   Unlink,
-} from 'lucide-react'
+} from '../shared/icons'
 import { useRef, type ReactNode } from 'react'
 import { platformName } from '../compose/draft'
 import { isActive, type Job } from '../publishing/delivery'

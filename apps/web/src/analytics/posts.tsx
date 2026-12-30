@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUpRight, Film } from 'lucide-react'
+import { ArrowDown, ArrowUpRight, Film } from '../shared/icons'
 import { useState } from 'react'
 import type { Post, Posts } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'

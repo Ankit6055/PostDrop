@@ -1,4 +1,4 @@
-import { ArrowUpRight, Film } from 'lucide-react'
+import { ArrowUpRight, Film } from '../shared/icons'
 import { useEffect, useState, type ComponentProps } from 'react'
 import { api } from '../shared/api'
 import { PlatformIcon } from '../shared/brand'

@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react'
+import { Plus } from '../shared/icons'
 import { useState } from 'react'
 import { dayKey, nextFree, sameDay, type Slot } from '../shared/dates'
 import { stateOf, today, Chip } from './entry'

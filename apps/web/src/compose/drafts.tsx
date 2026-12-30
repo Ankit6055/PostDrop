@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { FileVideo, Trash2 } from 'lucide-react'
+import { Drafts, Trash2 } from '../shared/icons'
 import { PlatformIcon } from '../shared/brand'
 import { platformName, platforms, type Post } from './draft'
 import { brief } from '../shared/brief'
@@ -49,7 +49,7 @@ export function DraftRow({
   return (
     <div className="draft @container flex items-center pr-2.5 hover:bg-soft">
       <button className="row min-h-12 min-w-0 flex-1 justify-start gap-2.5 py-2 pr-1.5 pl-4 text-left font-[520] @max-[36em]:flex-wrap max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-0.5 max-md:py-3" disabled={busy} onClick={open}>
-        <FileVideo className="text-muted max-md:hidden" />
+        <Drafts className="text-muted max-md:hidden" />
         <span className="grid">
           <span dir="auto" title={title}>{brief(title)}</span>
           {sent && <small className="font-[420]">{sent}</small>}
