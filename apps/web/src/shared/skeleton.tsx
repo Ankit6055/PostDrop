@@ -126,7 +126,7 @@ export const entryRow =
 export const thumb =
   'aspect-9/16 w-14 self-start rounded-lg @min-[42rem]:row-span-2 @min-[42rem]:w-18 '
 export const stopRow =
-  'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 @min-[48rem]:grid-cols-[auto_minmax(0,1fr)_13.5rem_11.5rem]'
+  'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 @min-[48rem]:grid-cols-[auto_minmax(0,1fr)_17rem_5.5rem]'
 
 export const HistoryLoading = () => (
   <Loading what="posts" className="@container">
@@ -158,6 +158,12 @@ export const HistoryLoading = () => (
   </Loading>
 )
 
+// The name, what PostDrop knows about the account, and its menu. The facts move
+// below the name where they don't fit beside it.
+export const accountGrid =
+  'grid min-h-18 grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)_32px] items-center gap-x-5 gap-y-3 px-4 py-3 max-lg:grid-cols-[minmax(0,1fr)_32px] '
+export const factGrid =
+  'grid grid-cols-3 gap-x-4 gap-y-1.5 max-lg:[grid-area:2/1/auto/-1] max-lg:pl-12 max-md:grid-cols-1 max-md:pl-0 '
 export const AccountsLoading = () => (
   <Loading what="accounts" className="grid gap-4">
     {[0, 1].map((i) => (
@@ -171,24 +177,35 @@ export const AccountsLoading = () => (
             after={i}
           />
         </div>
-        <div className="bar min-h-15 gap-x-4 gap-y-2.5 px-4 py-2.5">
-          <div className="grid min-w-0 flex-[1_1_240px]">
-            <Line>
-              <Bone className={'h-2.5 ' + names[i]} after={i + 1} />
-            </Line>
-            <Line className="text-caption">
-              {/* A channel's email comes before its ID. */}
-              <Bone className={i ? 'w-60' : 'w-32'} after={i + 1} />
-            </Line>
+        <div className={accountGrid}>
+          <div className="flex min-w-0 items-center gap-3">
+            <Bone className="size-9 rounded-full" after={i + 1} />
+            <div className="grid min-w-0 flex-1">
+              <Line>
+                <Bone className="h-2.5 w-32" after={i + 1} />
+              </Line>
+              {/* A channel has its handle and email below its name. */}
+              {i > 0 &&
+                ['w-24', 'w-36'].map((width) => (
+                  <Line key={width} className="text-caption">
+                    <Bone className={width} after={i + 1} />
+                  </Line>
+                ))}
+            </div>
           </div>
-          <div className="flex gap-1">
-            {['w-16', 'w-18'].map((width) => (
-              <span
-                key={width}
-                className="flex h-8.5 items-center px-3 max-md:h-9.5"
-              >
-                <Bone className={width} after={i + 1} />
-              </span>
+          <div className={factGrid}>
+            {['w-24', 'w-28', 'w-20'].map((width) => (
+              <div key={width}>
+                <Line className="text-xs max-md:hidden">
+                  <Bone className="w-14" after={i + 1} />
+                </Line>
+                <Line className="text-sm">
+                  <Bone className={'h-2.5 ' + width} after={i + 1} />
+                </Line>
+                <Line className="text-caption">
+                  <Bone className="w-20" after={i + 1} />
+                </Line>
+              </div>
             ))}
           </div>
         </div>

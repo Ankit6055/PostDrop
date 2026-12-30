@@ -1,0 +1,74 @@
+import type { Hono } from 'hono'
+import { and, eq } from 'drizzle-orm'
+import type { AppEnv } from '../index'
+import { createDb } from '../db'
+import { connections, insights } from '../db/schema'
+import { lostAccess, report } from '../shared'
+import { access, graph, mode } from './accounts'
+
+type Env = CloudflareBindings
+type Account = typeof connections.$inferSelect
+// The links Instagram gives stop working after a while.
+const fresh = 86400000
+
+async function read(e: Env, a: Account): Promise<string> {
+  const token = await access(e, a)
+  const r = await fetch(
+    a.provider === 'instagram'
+      ? `${graph(e)}/${encodeURIComponent(a.external)}?fields=profile_picture_url`
+      : 'https://www.googleapis.com/youtube/v3/channels?part=snippet&id=' +
+          encodeURIComponent(a.external),
+    {
+      headers: { Authorization: 'Bearer ' + token },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(8000),
+    },
+  )
+  if (!r.ok) throw Error('HTTP ' + r.status)
+  const answer = await r.json<any>()
+  const sizes = answer.items?.[0]?.snippet?.thumbnails
+  const url =
+    answer.profile_picture_url ?? sizes?.default?.url ?? sizes?.medium?.url
+  return typeof url === 'string' && url.startsWith('https://') ? url : ''
+}
+
+// Kept with the account's statistics, so it goes when they do. Only the link is
+// kept, and an account without a picture is left out.
+export function pictureRoutes(app: Hono<AppEnv>) {
+  app.get('/api/pictures', async (c) => {
+    const e = c.env
+    if (mode(e) === 'demo') return c.json({})
+    const list = await createDb(e.DB)
+      .select({ account: connections, at: insights.at, data: insights.data })
+      .from(connections)
+      .leftJoin(
+        insights,
+        and(eq(insights.account, connections.id), eq(insights.kind, 'picture')),
+      )
+      .where(
+        and(eq(connections.owner, c.var.user.id), eq(connections.mode, mode(e))),
+      )
+    const found = await Promise.all(
+      list.map(async ({ account: a, at, data }) => {
+        const old: string = data ? JSON.parse(data) : ''
+        if (a.problem || (at && Date.now() - at < fresh)) return [a.id, old]
+        try {
+          const url = await read(e, a)
+          // The account may have been disconnected meanwhile.
+          await e.DB.prepare(
+            `INSERT INTO account_insights(account,kind,at,data) SELECT id,'picture',?,? FROM connected_accounts WHERE id=?
+ ON CONFLICT(account,kind) DO UPDATE SET at=excluded.at,data=excluded.data`,
+          )
+            .bind(Date.now(), JSON.stringify(url), a.id)
+            .run()
+          return [a.id, url]
+        } catch (error) {
+          // Nothing depends on a picture, so nobody has to hear about it.
+          if (!lostAccess(error)) report('picture', error, { account: a.id })
+          return [a.id, old]
+        }
+      }),
+    )
+    return c.json(Object.fromEntries(found.filter(([, url]) => url)))
+  })
+}

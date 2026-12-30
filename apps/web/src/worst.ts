@@ -31,6 +31,8 @@ type State = keyof typeof states
 type Data = {
   user: User
   accounts: Accounts
+  // Profile pictures, by the account's ID.
+  pictures?: Record<string, string>
   posts: Post[]
   jobs: Job[]
   // Shapes the statistics of an account, or fails for it.
@@ -105,6 +107,7 @@ const kind = (): Data => {
       createdAt: new Date(now - 90 * day),
     },
     accounts: { mode: 'demo', accounts: [ig, yt], pending: [] },
+    pictures: { [ig.id]: '/daybreak.webp', [yt.id]: '/dusk.webp' },
     posts: [0, 1, 2].map((i) => ({
       ...unsent,
       id: 'post-' + i,
@@ -370,6 +373,8 @@ const worst = (): Data => {
         })),
       }
     },
+    // One that is gone, and one that isn't square.
+    pictures: { [ig[0].id]: '/missing.jpg', [yt[0].id]: '/journeys.webp' },
     user: {
       id: 'u',
       name: 'Aleksandra Wiśniewska-Kowalczyk Montgomery III',
@@ -584,6 +589,7 @@ export function start() {
       return new Promise<Response>(() => {})
     if (method === 'GET') {
       if (path === '/api/accounts') return Response.json(data.accounts)
+      if (path === '/api/pictures') return Response.json(data.pictures ?? {})
       if (path === '/api/posts') return Response.json(data.posts)
       if (path === '/api/jobs') return Response.json(data.jobs)
       if (path.endsWith('/attempts'))

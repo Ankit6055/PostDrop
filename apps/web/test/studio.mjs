@@ -48,6 +48,11 @@ const show = (hidden = false) =>
   }, hidden)
 const click = async (name) =>
   p.getByRole('button', { name, exact: true }).click()
+// Each connected account has a menu.
+const option = async (account, name) => {
+  await click('Options for ' + account)
+  await p.getByRole('menuitem', { name, exact: true }).click()
+}
 // Sidebar links also name their badge, as in "Drafts, 1 saved".
 const visit = async (view) => {
   const follow = (nav, view) =>
@@ -1320,7 +1325,7 @@ try {
   await click('Connect account')
   await dialog.getByRole('alert').getByText(/Can’t reach PostDrop/).waitFor()
   await click('Connect account')
-  await p.getByRole('button', { name: 'Disconnect ' + second }).waitFor()
+  await p.getByRole('button', { name: 'Options for ' + second }).waitFor()
   await dialog.waitFor({ state: 'detached' })
   // Each channel shows its Google account, until emails are hidden anywhere.
   const emails = p.locator('#connections').getByText(/^sample(-2)?@example\.com$/)
@@ -1334,7 +1339,7 @@ try {
   await hideEmail()
   assert.deepEqual([await emails.count(), await covered.count()], [0, 2])
   await shot('hidden-emails')
-  await click('Disconnect Sample channel')
+  await option('Sample channel', 'Disconnect')
   await dialog.getByRole('img', { name: 'Email hidden' }).waitFor()
   await click('Stay connected')
   await dialog.waitFor({ state: 'detached' })
@@ -1346,12 +1351,17 @@ try {
   await tab.close()
   await emails.nth(1).waitFor()
   assert.equal(await covered.count(), 0)
-  await click('Reconnect Sample channel')
+  await option('Sample channel', 'Reconnect')
   await dialog.getByText('Reconnect this account?').waitFor()
   await shot('reconnect')
   await click('Go back')
   await dialog.waitFor({ state: 'detached' })
-  await click('Reconnect Sample channel')
+  // The menu that led there has the focus again.
+  assert.equal(
+    await p.evaluate(() => document.activeElement.ariaLabel),
+    'Options for Sample channel',
+  )
+  await option('Sample channel', 'Reconnect')
   await click('Continue')
   await dialog.getByText(/already connected/).waitFor()
   await click('Renew access')
@@ -1417,14 +1427,14 @@ try {
   await visit('Scheduled')
   await p.locator('.record').getByText('Better title').waitFor()
   await visit('Accounts')
-  await click('Disconnect ' + second)
+  await option(second, 'Disconnect')
   await dialog.getByText(/1 scheduled post won’t publish/).waitFor()
   await shot('disconnect')
   await click('Stay connected')
-  await click('Disconnect ' + second)
+  await option(second, 'Disconnect')
   await click('Disconnect')
   await p
-    .getByRole('button', { name: 'Disconnect ' + second })
+    .getByRole('button', { name: 'Options for ' + second })
     .waitFor({ state: 'detached' })
   await visit('Scheduled')
   await p.getByText(/Account disconnected/).waitFor()

@@ -47,7 +47,7 @@ export function policies(o: Operator) {
   <li><b>Your PostDrop account.</b> When you sign in with Google, we receive your name, email address, profile picture and Google account ID. We also store the sign-in tokens Google issues, encrypted.</li>
   <li><b>Sessions.</b> When you sign in, we store a session record with your IP address and browser type.</li>
   <li><b>Your videos, images and drafts.</b> The files you upload, cover images made from them, their technical details such as length and size, and your captions, titles, descriptions and settings.</li>
-  <li><b>Connected accounts.</b> If you connect Instagram or YouTube, we store that account’s ID, its name, and the access tokens needed to work for you. For YouTube, we also store the email address of the Google account you connected it with. The tokens are encrypted.</li>
+  <li><b>Connected accounts.</b> If you connect Instagram or YouTube, we store that account’s ID, its name, and the access tokens needed to work for you. For YouTube, we also store the email address of the Google account you connected it with. The tokens are encrypted. We keep a link to the account’s profile picture for up to 7 days at a time, to show it next to the name.</li>
   <li><b>Statistics,</b> only if you allow them. When you open Analytics, we keep a copy of the answer from Instagram or YouTube: totals such as views, reach, watch time, likes and followers, summaries of your audience by age group, gender and country, and the titles, links and numbers of your posts. For YouTube this also includes what people searched for to find you, how long they keep watching, how often each thumbnail was seen, and, if you allow it, your estimated revenue.</li>
   <li><b>Publishing history.</b> For each post: the destination, the text you submitted, times, status, any error, and its link or ID.</li>
 </ul>
@@ -78,7 +78,7 @@ export function policies(o: Operator) {
 <h2>Who receives it</h2>
 <ul>
   <li><b>Instagram (Meta) and YouTube (Google)</b> receive the video, image and text of posts you send to them. For Instagram, we create private links to your video and cover that expire after one hour.</li>
-  <li><b>Google and Meta</b> also deliver your profile picture and the pictures of your posts in Analytics straight to your browser, so they can see your IP address.</li>
+  <li><b>Google and Meta</b> also deliver your profile picture, those of your connected accounts and the pictures of your posts in Analytics straight to your browser, so they can see your IP address.</li>
   <li><b>Cloudflare</b> hosts PostDrop, its database and your videos.</li>
   <li><b>Authorities</b>, if the law requires it.</li>
 </ul>
