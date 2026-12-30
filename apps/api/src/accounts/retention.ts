@@ -1,4 +1,4 @@
-import { access, channel, detach, extend, mode } from './accounts'
+import { access, channel, detach, mode } from './accounts'
 import { eq } from 'drizzle-orm'
 import { createDb } from '../db'
 import { connections } from '../db/schema'
@@ -39,7 +39,6 @@ export async function retain(e: Env) {
   const now = Date.now()
   // First, while old checkpoints can still name the videos it looks for.
   await refresh(e, now)
-  await renew(e, now)
   await e.DB.batch([
     // Unconfirmed for three weeks: access was revoked or can't be verified.
     e.DB.prepare(
@@ -71,22 +70,6 @@ const attempt = (e: Env, id: string, now: number) =>
     .update(connections)
     .set({ attempted: now })
     .where(eq(connections.id, id))
-// Instagram access can only be extended before it runs out.
-async function renew(e: Env, now: number) {
-  const due = await e.DB.prepare(
-    "SELECT * FROM connected_accounts WHERE provider='instagram' AND mode='live' AND problem IS NULL AND expires>? AND expires<? AND coalesce(attempted,0)<? ORDER BY attempted LIMIT 5",
-  )
-    .bind(now, now + 30 * day, now - hour)
-    .all<typeof connections.$inferSelect>()
-  for (const a of due.results) {
-    await attempt(e, a.id, now)
-    // Current access still works after a refusal, so nothing is flagged. The
-    // accounts page warns when it's about to end.
-    await extend(e, a).catch((error) =>
-      report('renew', error, { account: a.id }),
-    )
-  }
-}
 async function refresh(e: Env, now: number) {
   const due = await e.DB.prepare(
     "SELECT * FROM connected_accounts WHERE provider='youtube' AND mode='live' AND problem IS NULL AND (expires=0 OR coalesce(checked,updated)<?) AND coalesce(attempted,0)<? ORDER BY attempted LIMIT 5",

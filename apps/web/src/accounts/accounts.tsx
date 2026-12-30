@@ -44,7 +44,7 @@ export type Accounts = {
 export const expired = (a: Account) =>
   !!a.problem || (a.provider === 'instagram' && a.expires < Date.now())
 
-// Instagram access is extended weeks ahead, so this means it isn't working.
+// Instagram access normally has no end. Meta's settings can give it one.
 export const ending = (a: Account) =>
   a.provider === 'instagram' &&
   !expired(a) &&
@@ -70,6 +70,8 @@ const problems: Record<string, string> = {
   permissions: 'Connect again and allow all requested permissions.',
   personal:
     'That’s a personal Instagram account. Switch it to a Creator or Business account in Instagram, then connect again.',
+  account:
+    'No Instagram account was shared. Connect again and choose your Creator or Business account.',
   channel:
     'That Google account doesn’t have exactly one YouTube channel. Choose another one.',
   setup:
@@ -378,7 +380,8 @@ export function Connections({
       })}
       <p className="mt-4 mb-3.5">
         By connecting an account, you agree to PostDrop’s <PolicyLinks />.
-        PostDrop asks to post for you. Reading statistics is optional.
+        PostDrop asks to post for you and to read your statistics, which is
+        optional on YouTube.
       </p>
       {!asking && problem}
       {access && (
@@ -488,8 +491,8 @@ export function Connections({
                 </p>
               ) : (
                 <p>
-                  Instagram may still list PostDrop under Website permissions in
-                  its settings. You can remove it there.
+                  Meta may still list PostDrop under Connected apps in your
+                  business settings. You can remove it there.
                 </p>
               )}
               {waiting > 0 && (

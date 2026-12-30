@@ -160,22 +160,31 @@ function live(t) {
     MODE: 'live',
     IG_CLIENT_ID: 'fixture',
     IG_CLIENT_SECRET: 'dummy',
-    IG_VERSION: 'v25.0',
+    IG_CONFIG_ID: 'config',
+    IG_VERSION: 'v27.0',
     TOKEN_KEY: btoa('t'.repeat(32)),
     BETTER_AUTH_URL: 'https://example.org',
   }
   let who = 'a'
   t.mock.method(globalThis, 'fetch', async (url) =>
     Response.json(
-      url.includes('api.instagram.com')
-        ? {
-            access_token: 'short',
-            permissions:
-              'instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights',
-          }
-        : url.includes('/me?')
-          ? { account_type: 'BUSINESS', user_id: 'id-' + who, username: who }
-          : { access_token: 'long', expires_in: 5000 },
+      url.includes('/oauth/access_token')
+        ? { access_token: 'long' }
+        : url.includes('/debug_token?')
+          ? {
+              data: {
+                is_valid: true,
+                expires_at: 0,
+                scopes: [
+                  'instagram_basic',
+                  'instagram_content_publish',
+                  'instagram_manage_insights',
+                ],
+              },
+            }
+          : {
+              data: [who].flat().map((x) => ({ id: 'id-' + x, username: x })),
+            },
     ),
   )
   const app = new Hono()
@@ -205,9 +214,11 @@ function live(t) {
       who = name
       const { url } = await call('/api/connect/instagram', { account })
       const consent = new URL(url)
-      // Otherwise Instagram silently reuses the account signed in there.
-      assert.equal(consent.searchParams.get('force_reauth'), 'true')
-      assert.match(consent.searchParams.get('scope'), /manage_insights/)
+      // Otherwise Meta silently reuses the account signed in there.
+      assert.equal(consent.searchParams.get('prompt'), 'login')
+      assert.equal(consent.searchParams.get('config_id'), 'config')
+      // The configuration names the permissions, and Meta wants no others.
+      assert.equal(consent.searchParams.has('scope'), false)
       const state = consent.searchParams.get('state')
       const r = await app.request(
         '/api/connect/instagram/callback?code=c&state=' + state,
@@ -243,11 +254,31 @@ test('renewing with the wrong account adds it and never replaces the other', asy
   assert.equal(accounts[0].problem, null)
   assert.equal(accounts[0].insights, true)
 })
+test('one consent for several accounts asks about each, the meant one first', async (t) => {
+  const w = live(t)
+  await w.confirm((await w.consent('b')).id)
+  const [b] = (await w.accounts()).accounts
+  const first = await w.consent(['a', 'b', 'c'], b.id)
+  assert.deepEqual([first.label, first.account], ['@b', b.id])
+  const { pending } = await w.accounts()
+  assert.deepEqual(
+    pending.map((x) => [x.label, x.account]).sort(),
+    [['@a', null], ['@b', b.id], ['@c', null]],
+  )
+  // Declining one leaves the others.
+  await w.call('/api/confirm/' + pending.find((x) => x.label === '@c').id, {}, 'DELETE')
+  await w.confirm(first.id)
+  await w.confirm(pending.find((x) => x.label === '@a').id)
+  const after = await w.accounts()
+  assert.deepEqual(after.accounts.map((x) => x.label), ['@a', '@b'])
+  assert.equal(after.accounts[1].id, b.id)
+  assert.deepEqual(after.pending, [])
+})
 test('a platform without keys is coming soon, and can’t be connected', async (t) => {
   const w = live(t)
   const { soon } = await w.call('/api/accounts', null, 'GET')
   assert.deepEqual(soon, ['youtube'])
   const refused = await w.call('/api/connect/youtube', {})
   assert.deepEqual(refused, { error: 'YouTube is coming soon.' })
-  assert.match((await w.call('/api/connect/instagram', {})).url, /^https:\/\/www\.instagram\.com\//)
+  assert.match((await w.call('/api/connect/instagram', {})).url, /^https:\/\/www\.facebook\.com\/dialog\/oauth\?/)
 })

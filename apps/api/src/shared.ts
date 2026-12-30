@@ -18,6 +18,7 @@ export class Refusal extends HTTPException {
     readonly code:
       | 'reconnect'
       | 'personal'
+      | 'account'
       | 'channel'
       | 'unavailable'
       | 'statistics'

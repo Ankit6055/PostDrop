@@ -426,7 +426,8 @@ test('account deletion clears images, even unfinished ones', async () => {
   assert.equal(w.objects.size, 0)
 })
 const live = {
-  IG_VERSION: 'v25.0',
+  IG_CONFIG_ID: 'config',
+  IG_VERSION: 'v27.0',
   TOKEN_KEY: btoa('a'.repeat(32)),
   R2_ACCOUNT_ID: 'x',
   R2_ACCESS_KEY_ID: 'x',

@@ -31,7 +31,11 @@
     "MODE": "live",
     "ALLOW_PUBLISH": "true",
     "BETTER_AUTH_URL": "https://postdrop.stream",
-    "TRUSTED_ORIGINS": "https://postdrop.stream"
+    "TRUSTED_ORIGINS": "https://postdrop.stream",
+    // The Meta app and its Unified login configuration. Neither is secret.
+    "IG_CLIENT_ID": "3652028358309556",
+    "IG_CONFIG_ID": "2271436620386598",
+    "IG_VERSION": "v27.0"
   },
   "observability": {
     "enabled": true
