@@ -392,3 +392,52 @@ test('one failing task of the cron doesn’t hold back the others', async (t) =>
     assert.deepEqual(w.logs.map((line) => JSON.parse(line).where), [failing])
   }
 })
+test('signing in is limited by network, before anything is stored', async (t) => {
+  const keys = []
+  let success = true
+  const { call, db } = world(t, {
+    GOOGLE_CLIENT_ID: 'id',
+    GOOGLE_CLIENT_SECRET: 'secret',
+    LIMITER: { limit: async ({ key }) => (keys.push(key), { success }) },
+  })
+  const begin = (ip) =>
+    call(null, 'POST /api/auth/sign-in/social', { provider: 'google', callbackURL: '/' }, { 'content-type': 'application/json', 'cf-connecting-ip': ip })
+  const stored = () => db.prepare('SELECT count(*) n FROM verification').get().n
+  assert.equal((await begin('192.0.2.1')).status, 200)
+  assert.equal(stored(), 1)
+  success = false
+  const refused = await begin('2001:db8:1:2:3:4:5:6')
+  assert.equal(refused.status, 429)
+  assert.match(refused.json.message, /Wait a minute/)
+  await begin('2001:db8::1')
+  assert.equal(stored(), 1)
+  // The addresses one customer has count as one.
+  assert.deepEqual(keys, ['auth 192.0.2.1', 'auth 2001:db8:1:2', 'auth 2001:db8'])
+  assert.equal((await call('owner', 'GET /api/auth/get-session')).status, 200)
+  assert.equal(keys.length, 3)
+})
+test('a failed sign-in ends on PostDrop’s own page', async (t) => {
+  const { env } = world(t)
+  for (const path of ['error?error=x&error_description=Call+us', 'callback/google?state=wrong&code=c']) {
+    const r = await worker.fetch(new Request(origin + '/api/auth/' + path), env, {})
+    assert.equal(r.status, 302, path)
+    assert.ok(r.headers.get('location').startsWith(origin + '/sign-in?'), path)
+  }
+})
+test('nothing reads a request that is too long', async (t) => {
+  const { call } = world(t)
+  const long = { x: 'x'.repeat(2 * 1024 ** 2) }
+  for (const [user, route] of [
+    [null, 'POST /api/auth/sign-in/social'],
+    ['owner', 'PUT /api/posts/' + id.post],
+  ])
+    assert.equal((await call(user, route, long)).status, 413, route)
+  // What a creator can really write fits.
+  const own = { title: 't', description: 'd'.repeat(5000), privacy: 'public', audience: 'general', thumbnail: null }
+  const channels = Array.from({ length: 50 }, (_, i) => ({
+    provider: 'youtube',
+    id: '00000000-0000-4000-8000-' + String(i).padStart(12, '0'),
+    custom: own,
+  }))
+  assert.equal((await call('owner', 'PUT /api/posts/' + id.post, { ...draft, channels })).status, 200)
+})

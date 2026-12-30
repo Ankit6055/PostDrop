@@ -50,6 +50,9 @@ type Row = Pick<Job, 'id' | 'provider'> & {
 const day = 86400000
 // Posts one creator may start per day, so that one can't use up the others'.
 export const daily = { instagram: 50, youtube: 20 }
+// A retry isn't a new post, but Google counts each upload it refuses. So this is
+// how many a creator can see fail in a day before they have to wait.
+export const failures = 30
 // What Google lets the whole app upload per day, unless it granted more. Meta's
 // pages say 50 or 100 posts per account in any 24 hours.
 export const uploads = 100
@@ -84,6 +87,13 @@ function limitsOn(
   if (mode(e) === 'demo') return list
   if (p === 'youtube')
     list.push(
+      {
+        sql: `(SELECT count(*) FROM publish_attempts t JOIN publish_jobs f ON f.id=t.job
+ WHERE f.owner=? AND f.mode=? AND f.provider=? AND t.status='failed' AND t.at>=? AND t.at<?)<?`,
+        args: [owner, mode(e), p, from, to, failures],
+        message:
+          'Too many of your YouTube posts failed today. Choose another day, or try again after midnight Pacific time.',
+      },
       {
         sql: `(${taken} AND due>=? AND due<?)<?`,
         args: [...args, from, to, allowance(e)],

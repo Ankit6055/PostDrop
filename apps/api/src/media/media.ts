@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { mode } from '../accounts/accounts'
 import type { Hono } from 'hono'
 import type { AppEnv } from '../index'
+import { byteLength } from '../publishing/text'
 import { check, input, report } from '../shared'
 import { indexFirst, judge, maxReel, measured, picture, type Facts } from './video'
 import { and, eq, isNull } from 'drizzle-orm'
@@ -312,6 +313,9 @@ const limits = (env: CloudflareBindings) =>
   mode(env) === 'demo' && env.BETTER_AUTH_URL.startsWith('https://')
     ? { file: 64 * mib, owner: 256 * mib, total: 1024 * mib }
     : { file: 4096 * mib, owner: 20480 * mib, total: 0 }
+// Files and drafts live in one database for everyone, so each creator only gets
+// a part of it, far above what anyone needs.
+export const most = { files: 3000, drafts: 1000, text: 10 * mib }
 // Reserves the declared bytes atomically across concurrent uploads.
 export async function hold(
   env: CloudflareBindings,
@@ -326,7 +330,8 @@ export async function hold(
     `INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status)
  SELECT ?1,?2,?3,?4,?5,?6,?7,'uploading'
  WHERE (SELECT coalesce(sum(size),0) FROM media_assets WHERE owner=?2 AND status!='removed')+?5<=?8
- AND (?9=0 OR (SELECT coalesce(sum(size),0) FROM media_assets WHERE status!='removed')+?5<=?9)`,
+ AND (?9=0 OR (SELECT coalesce(sum(size),0) FROM media_assets WHERE status!='removed')+?5<=?9)
+ AND (SELECT count(*) FROM media_assets WHERE owner=?2 AND status!='removed')<?10`,
   )
     .bind(
       a.id,
@@ -338,22 +343,30 @@ export async function hold(
       a.fingerprint,
       max.owner,
       max.total,
+      most.files,
     )
     .run()
   if (inserted.meta.changes) return
   await refused?.()
-  const used = await env.DB.prepare(
-    "SELECT coalesce(sum(size),0) AS used FROM media_assets WHERE owner=? AND status!='removed'",
+  const { used, files } = (await env.DB.prepare(
+    "SELECT coalesce(sum(size),0) AS used,count(*) AS files FROM media_assets WHERE owner=? AND status!='removed'",
   )
     .bind(a.owner)
-    .first<number>('used')
+    .first<{ used: number; files: number }>())!
   check(
-    used! + a.size <= max.owner,
+    files < most.files,
+    'You have too many files. Delete drafts you no longer need, then try again. Files not saved in a draft are removed after a day.',
+    409,
+  )
+  check(
+    used + a.size <= max.owner,
     `This ${isImage(a) ? 'image' : 'video'} doesn’t fit in your ${size(max.owner)} of storage. Delete drafts you no longer need, or published ones from History, then try again. Files not saved in a draft are removed after a day.`,
     409,
   )
   check(false, 'Demo storage is full. Try again later.', 503)
 }
+// Whether a creator's other drafts leave room for this one.
+const room = `(SELECT count(*)<? AND coalesce(sum(length(CAST(draft AS BLOB))),0)+?<=? FROM posts WHERE owner=? AND deleted IS NULL AND id!=?)`
 // The draft with this ID, unless it's someone else's or was deleted.
 export const openDraft = (env: CloudflareBindings, owner: string, id: string) =>
   createDb(env.DB)
@@ -552,7 +565,8 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       .safeParse(c.req.query('base'))
     check(base.success, 'Invalid draft version')
     const now = Date.now(),
-      raw = JSON.stringify(d)
+      raw = JSON.stringify(d),
+      fits = [most.drafts, byteLength(raw), most.text, owner, id]
     for (const key of [d.original, d.alternate])
       if (key) {
         const a = await asset(c.env, owner, key)
@@ -567,7 +581,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
       `INSERT INTO posts(id,updated,owner,draft,original,alternate)
  SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM media_assets WHERE id=? AND owner=? AND status='ready')
  AND (? IS NULL OR EXISTS(SELECT 1 FROM media_assets WHERE id=? AND owner=? AND status='ready'))
- AND ${usable}=?
+ AND ${usable}=? AND ${room}
  ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,draft=excluded.draft,original=excluded.original,alternate=excluded.alternate WHERE owner=excluded.owner AND deleted IS NULL
  AND (? IS NULL OR posts.updated=? OR posts.draft=excluded.draft)`,
     )
@@ -586,11 +600,19 @@ export function mediaRoutes(app: Hono<AppEnv>) {
         owner,
         JSON.stringify(images),
         images.length,
+        ...fits,
         base.data ?? null,
         base.data ?? null,
       )
       .run()
     if (!result.meta.changes) {
+      check(
+        await c.env.DB.prepare(`SELECT ${room} AS ok`)
+          .bind(...fits)
+          .first<number>('ok'),
+        // Not a 409, which the studio takes for a change made elsewhere.
+        'You’ve reached the limit for saved drafts. Delete some you no longer need, then try again.',
+      )
       const live = await openDraft(c.env, owner, id)
       check(!live, 'This draft was changed in another tab or device.', 409)
       check(false, 'Draft not found', 404)

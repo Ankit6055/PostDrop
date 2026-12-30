@@ -40,9 +40,13 @@ export function createAuth(
         : {},
     account: { encryptOAuthTokens: true },
     trustedOrigins: parseOrigins(env.TRUSTED_ORIGINS),
+    // Better Auth's own page would show any text that a link gives it.
+    onAPIError: { errorURL: env.BETTER_AUTH_URL + '/sign-in' },
+    // It only limits requests when NODE_ENV says production, which nothing on
+    // Workers does, and it counts in each isolate. index.ts does it instead.
+    rateLimit: { enabled: false },
     advanced: {
-      // Workers don't set X-Forwarded-For; without this, rate limiting would
-      // put every client in the same bucket.
+      // Workers don't set X-Forwarded-For. Sessions remember this address.
       ipAddress: {
         ipAddressHeaders: ['cf-connecting-ip'],
       },

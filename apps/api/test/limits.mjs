@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { database } from './d1.mjs'
-import { mediaRoutes } from '../src/media/media.ts'
+import { mediaRoutes, most } from '../src/media/media.ts'
 import { cleanup } from '../src/media/cleanup.ts'
+import { live, text } from './live.mjs'
 import { video } from './video.mjs'
 
 const mb = 1024 ** 2
@@ -165,4 +166,41 @@ test('a storage failure keeps the upload open, a bad file is removed soon', asyn
   await cleanup(w.env)
   assert.equal(w.row(bad).status, 'removed')
   assert.equal(w.row(id).status, 'ready')
+})
+test('a creator can’t fill the database with files', async () => {
+  const w = world({ MODE: 'live' })
+  const add = w.db.prepare(
+    "INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status) VALUES(?,'u',0,'v',1,'x','f','ready')",
+  )
+  for (let i = 1; i < most.files; i++) add.run('a' + i)
+  const last = await Promise.all([w.start(1), w.start(1)])
+  assert.deepEqual(last.map((r) => r.status).sort(), [200, 409])
+  assert.match(last.find((r) => r.status === 409).error, /too many files/)
+  assert.equal(w.bucket.aborted.length, 1)
+  assert.equal((await w.start(1, 'v')).status, 200)
+  w.db.exec("UPDATE media_assets SET status='removed' WHERE id='a1'")
+  assert.equal((await w.start(1)).status, 200)
+})
+test('a creator can’t fill the database with drafts', async (t) => {
+  const w = live(t)
+  const save = (id, extra) => w.call('/posts/' + id, { ...text, ...extra }, 'PUT')
+  const uuid = () => crypto.randomUUID()
+  const [first, second] = [uuid(), uuid()]
+  assert.equal((await save(first)).status, 200)
+  const fill = (n, draft) => {
+    for (let i = 0; i < n; i++)
+      w.db.prepare("INSERT INTO posts(id,owner,updated,draft,original) VALUES(?,'u',1,?,?)").run(uuid(), draft, text.original)
+  }
+  fill(most.drafts - 2, '{}')
+  const two = await Promise.all([save(second), save(uuid())])
+  assert.deepEqual(two.map((r) => r.status).sort(), [200, 400])
+  assert.match(two.find((r) => r.status === 400).body.error, /limit for saved drafts/)
+  // One that exists can still be changed, and a deleted one makes room.
+  assert.equal((await save(first, { title: 'New' })).status, 200)
+  w.db.exec("UPDATE posts SET deleted=1,draft='{}' WHERE draft='{}'")
+  assert.equal((await save(uuid())).status, 200)
+  // Bytes are counted, and not letters.
+  fill(1, 'é'.repeat(most.text / 2 - 1000))
+  assert.equal((await save(uuid(), { description: 'é'.repeat(1000) })).status, 400)
+  assert.equal((await save(first, { description: 'é'.repeat(1000) })).status, 400)
 })

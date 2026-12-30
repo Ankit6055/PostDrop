@@ -1,6 +1,7 @@
 import { cleanup } from './media/cleanup'
 import { Hono } from 'hono'
 import { ZodError } from 'zod'
+import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { getAuth, parseOrigins, type AuthSession } from './lib/auth'
 import { HTTPException } from 'hono/http-exception'
@@ -17,7 +18,7 @@ import { recover } from './publishing/dispatch'
 import { retain } from './accounts/retention'
 import { revoke } from './accounts/revoke'
 import { removeUser } from './accounts/remove'
-import { Refusal, report } from './shared'
+import { network, Refusal, report } from './shared'
 
 export type AppEnv = {
   Bindings: CloudflareBindings
@@ -50,6 +51,36 @@ app.use('/api/*', (c, next) =>
     credentials: true,
   })(c, next),
 )
+
+// Longer than any draft or captions. Images and parts of a video are larger, and
+// their routes check the size themselves.
+const tooLong = bodyLimit({
+  maxSize: 2 * 1024 ** 2,
+  onError: (c) => c.json({ error: 'This is too long. Shorten it, then try again.' }, 413),
+})
+app.use('/api/*', (c, next) =>
+  /^\/api\/(images$|uploads\/[^/]+\/local\/)/.test(c.req.path)
+    ? next()
+    : tooLong(c, next),
+)
+
+// Nobody is signed in here yet, and starting to sign in stores something.
+app.use('/api/auth/*', async (c, next) => {
+  if (
+    c.env.LIMITER &&
+    c.req.method !== 'GET' &&
+    !(
+      await c.env.LIMITER.limit({
+        key: 'auth ' + network(c.req.header('cf-connecting-ip')),
+      })
+    ).success
+  )
+    return c.json(
+      { message: 'Too many attempts. Wait a minute, then try again.' },
+      429,
+    )
+  await next()
+})
 
 // Better Auth handles everything under /api/auth/* (Google sign-in and callback, sign-out, get-session, ...).
 // Registered before the session middleware so auth requests skip the extra lookup.
