@@ -1,11 +1,16 @@
-import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+} from '@ui-sdk/react/popover'
 import { Check, ChevronsUpDown, UsersRound } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Account } from '../accounts/accounts'
 import { platformName, platforms } from '../compose/draft'
 import { PlatformIcon } from '../shared/brand'
 import { Email } from '../shared/email'
-import { toHeading } from '../shared/page'
+import { toHeading, useTouch } from '../shared/page'
 import { Bone } from '../shared/skeleton'
 import { has, keyOf, parseScope, tidy, toggle, type Scope } from './scope'
 
@@ -114,6 +119,7 @@ export function Switcher({
   tag: string
 }) {
   const [open, show] = useState(false)
+  const touch = useTouch()
   if (!accounts)
     return (
       <div className={frame} role="img" aria-label="Loading accounts">
@@ -124,10 +130,6 @@ export function Switcher({
   const { icons, name, more } = describe(scope, accounts)
   const shown = accounts.filter((a) => has(scope, a))
   const used = platforms.filter((p) => accounts.some((a) => a.provider === p))
-  const only = (next: Scope) => {
-    choose(next)
-    show(false)
-  }
   const whole = (
     next: Scope,
     icon: ReactNode,
@@ -141,7 +143,7 @@ export function Switcher({
           type="button"
           className={press + 'pr-2.25'}
           aria-current={current}
-          onClick={() => only(next)}
+          onClick={() => choose(next)}
         >
           {icon}
           <span className="grid min-w-0">
@@ -158,7 +160,9 @@ export function Switcher({
     )
   }
   return (
-    <Popover open={open} onOpenChange={show}>
+    // It stays open while choosing. A tap beside it to close it would otherwise
+    // also press what's there.
+    <Popover open={open} onOpenChange={show} modal={touch}>
       <PopoverTrigger
         className={'group ' + frame}
         title={
@@ -225,6 +229,8 @@ export function Switcher({
               )}
               {mine.map((a) => {
                 const on = has(scope, a)
+                // Something has to be shown.
+                const last = on && shown.length === 1
                 const label = a.label.trim()
                 const twin = mine.some(
                   (x) => x.id !== a.id && x.label.trim() === label,
@@ -235,7 +241,7 @@ export function Switcher({
                       type="button"
                       className={press}
                       aria-current={scope.length === 1 && scope[0] === keyOf(a)}
-                      onClick={() => only(tidy([keyOf(a)], accounts))}
+                      onClick={() => choose(tidy([keyOf(a)], accounts))}
                     >
                       <PlatformIcon name={p} />
                       <span className="grid min-w-0 wrap-anywhere">
@@ -252,15 +258,17 @@ export function Switcher({
                         )}
                       </span>
                     </button>
-                    <label className={end + 'cursor-pointer has-disabled:cursor-default'}>
+                    <label className={end + 'cursor-pointer has-aria-disabled:cursor-default'}>
                       <input
                         type="checkbox"
                         className="m-0 size-3.75 accent-action pointer-coarse:size-4.5"
                         aria-label={'Include ' + label}
                         checked={on}
-                        // Something has to be shown.
-                        disabled={on && shown.length === 1}
-                        onChange={() => choose(toggle(scope, a, accounts))}
+                        // Not disabled, which would gray out the only tick.
+                        aria-disabled={last}
+                        onChange={() => {
+                          if (!last) choose(toggle(scope, a, accounts))
+                        }}
                       />
                     </label>
                   </div>
@@ -269,10 +277,13 @@ export function Switcher({
             </div>
           )
         })}
-        <small className="mt-1.25 block border-t border-line px-2.25 pt-2 pb-1 text-xs">
-          Choose a name to see only that account, or tick several to see them
-          together.
-        </small>
+        <div className="sticky -bottom-1.25 -mb-1.25 mt-1.25 grid gap-2 border-t border-line bg-surface px-2.25 pt-2 pb-2.25">
+          <small className="text-xs">
+            Choose a name to see only that account, or tick several to see them
+            together.
+          </small>
+          {touch && <PopoverClose className="secondary">Done</PopoverClose>}
+        </div>
       </PopoverContent>
     </Popover>
   )
