@@ -19,7 +19,7 @@ import { platformName } from '../compose/draft'
 import { isActive, type Job } from '../publishing/delivery'
 import { addDays, sameDay } from '../shared/dates'
 import { Email } from '../shared/email'
-import { calendar, when } from '../shared/page'
+import { calendar, parts, when } from '../shared/page'
 import { accountGrid, Bone, factGrid } from '../shared/skeleton'
 import { stopped } from '../studio/attention'
 import { ending, expired, type Account } from './accounts'
@@ -29,11 +29,6 @@ import { Mark } from './picture'
 const fact =
   'grid min-w-0 content-start max-md:grid-cols-[minmax(108px,2fr)_4fr] max-md:gap-x-3 wrap-anywhere '
 
-// A channel's label is its title and then its handle.
-function parts(label: string) {
-  const [, title, handle] = /^(.+?)\s+(\u200e?@\S+)$/.exec(label.trim()) ?? []
-  return handle ? { title, handle } : { title: label.trim(), handle: '' }
-}
 type Named = Pick<Account, 'provider' | 'label' | 'external' | 'email'>
 export function Identity({
   account: a,

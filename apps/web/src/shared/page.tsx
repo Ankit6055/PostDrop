@@ -122,6 +122,11 @@ export function initial(name: string) {
   const [first] = new Intl.Segmenter().segment(name.trim().replace(/^@/, ''))
   return first?.segment.toUpperCase() ?? '?'
 }
+// A channel's label is its title and then its handle.
+export function parts(label: string) {
+  const [, title, handle] = /^(.+?)\s+(\u200e?@\S+)$/.exec(label.trim()) ?? []
+  return handle ? { title, handle } : { title: label.trim(), handle: '' }
+}
 // Keeps the focus in the view when what had it is gone.
 export const toHeading = (el: Element) =>
   el.closest('section')!.querySelector('h1')!.focus({ preventScroll: true })
