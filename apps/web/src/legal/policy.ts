@@ -4,7 +4,7 @@
 // Set these where the site is built, as in README.md. What is missing is said
 // to be missing. Nothing may be made up here.
 export type Operator = { name?: string; contact?: string; country?: string }
-export const updated = '29 December 2026'
+export const updated = '30 December 2026'
 
 const escape = (s: string) =>
   s.replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
@@ -73,7 +73,7 @@ export function policies(o: Operator) {
 <p>When you disconnect a YouTube channel in PostDrop, we ask Google right away to end the access. Google ends it for the whole Google account at once, so other channels you connected with the same Google account have to be connected again, and signing in to PostDrop with it may ask for permission again. Videos on YouTube aren’t affected. You can also remove PostDrop’s access yourself at any time in your ${googleAccess}.</p>
 
 <h2>Instagram data</h2>
-<p>When you connect Instagram, we read your account ID, username and account type, and publish the Reels you confirm. If you also allow the optional statistics permission, we read your account’s and posts’ statistics when you open Analytics. Disconnecting deletes our access tokens. To remove PostDrop from Instagram’s own list too, open <b>Settings → Website permissions → Apps and websites</b> there.</p>
+<p>When you connect Instagram, we read the ID and username of each account you share, and publish the Reels you confirm. We read your account’s and posts’ statistics when you open Analytics. Meta also makes this kind of login ask for access to your messages. PostDrop doesn’t read or send any. Disconnecting deletes our access tokens. To remove PostDrop from Meta’s own list too, open <b>Integrations → Connected apps</b> in your Meta business settings.</p>
 
 <h2>Who receives it</h2>
 <ul>

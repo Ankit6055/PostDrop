@@ -185,16 +185,26 @@ Local typecheck, build and tests cover two demo identities, confirmation
 ownership, replay, replacement, disconnect and secret omission. Start with
 MODE=demo. In an isolated live environment, set the values in .dev.vars.example
 and register `{BETTER_AUTH_URL}/api/connect/{instagram|youtube}/callback`
-for each provider. Use Instagram Login with basic and content publish access
-and Google offline upload plus read-only access for channel and processing
+for each provider. Use Google offline upload plus read-only access for channel and processing
 checks. Tokens are encrypted with a separate AES-GCM key. Keep that key stable.
 Disconnecting YouTube also ends the access at Google (see below). Instagram has to be
-removed in its own settings.
-Instagram access is extended before it expires. Google refreshes on use. Only
+removed in the Meta business settings, under Connected apps.
+Google refreshes on use. Only
 `invalid_grant`, a 401 or missing permissions count as lost access there. A wrong
 client secret, a disabled API or a used-up quota is PostDrop's own problem, so it is
 logged as `google` and no channel has to reconnect. `youtube.mjs` tests this with
 answers in the form Google really gave to invalid tokens on 2026-12-29.
+
+Instagram uses the Instagram API with
+[Unified login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started),
+the only kind Meta offers new apps. The permissions aren't in the code. They belong to
+the configuration that `IG_CONFIG_ID` names in the Meta dashboard, and need
+`instagram_basic`, `instagram_content_publish` and `instagram_manage_insights`. Meta adds
+`instagram_manage_messages` by itself, and PostDrop doesn't use it. The configuration's
+token never expires, so nothing renews it. If one is set to expire, its account asks to
+be reconnected. `IG_CLIENT_SECRET` is the Meta app's secret, not an Instagram one, and
+Instagram stays "coming soon" until it is set. One sign-in can share several accounts,
+and each is confirmed by itself. All of this has only run against mocks.
 
 Unverified gates — confirm exact professional handle and owned channel with
 app testers, reject personal Instagram accounts and denied scopes, revoke and
@@ -377,8 +387,8 @@ shown with the reason. The demo makes its numbers up (`sample.ts`) and says so.
   YouTube's two days earlier, since it takes up to three days to count one.
 - A call that fails is tried once more. An outage is never kept as missing numbers.
 
-Before live use, add `instagram_business_manage_insights` to the Meta app (App Review
-for other people's accounts), and enable the YouTube Analytics API and add
+Before live use, add `instagram_manage_insights` to the Meta app's configuration (App
+Review for other people's accounts), and enable the YouTube Analytics API and add
 `yt-analytics.readonly` to the Google consent screen. Apply migration 0010 before
 deploying this code. Statistics have only run against mocked providers.
 

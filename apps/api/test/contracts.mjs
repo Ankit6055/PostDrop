@@ -23,7 +23,8 @@ const env = {
   IG_CLIENT_SECRET: 'dummy',
   YT_CLIENT_ID: 'fixture',
   YT_CLIENT_SECRET: 'dummy',
-  IG_VERSION: 'v25.0',
+  IG_CONFIG_ID: 'config',
+  IG_VERSION: 'v27.0',
   TOKEN_KEY: btoa('t'.repeat(32)),
   BETTER_AUTH_URL: 'https://example.org',
 }
@@ -44,29 +45,46 @@ test('offline signing binds upload session and part, separate expiring fetch URL
 })
 test('mock consent checks granted scopes, stores encrypted credentials and exact identities', async (t) => {
   let denied = false,
-    statistics = false
+    statistics = false,
+    ends = 0
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     // The Workers runtime throws for any other redirect mode.
     assert.ok(['follow', 'manual'].includes(init.redirect))
-    if (url.includes('api.instagram.com'))
-      return Response.json({
-        access_token: 'short',
-        permissions: denied
-          ? ['instagram_business_basic']
-          : [
-              'instagram_business_basic',
-              'instagram_business_content_publish',
-              ...(statistics ? ['instagram_business_manage_insights'] : []),
-            ],
+    if (url.includes('graph.facebook.com/v27.0/oauth/access_token')) {
+      assert.deepEqual(Object.fromEntries(init.body), {
+        client_id: 'fixture',
+        client_secret: 'dummy',
+        redirect_uri: 'https://example.org/api/connect/instagram/callback',
+        code: 'code',
       })
-    if (url.includes('graph.instagram.com/access_token'))
-      return Response.json({ access_token: 'long', expires_in: 100 })
-    if (url.includes('/me?'))
+      return Response.json({ access_token: 'long' })
+    }
+    if (url.includes('/debug_token?')) {
+      assert.equal(new URL(url).searchParams.get('input_token'), 'long')
+      assert.equal(init.headers.Authorization, 'Bearer fixture|dummy')
       return Response.json({
-        account_type: 'BUSINESS',
-        user_id: '123',
-        username: 'studio',
+        data: {
+          is_valid: true,
+          expires_at: ends,
+          scopes: denied
+            ? ['instagram_basic']
+            : [
+                'instagram_basic',
+                'instagram_content_publish',
+                ...(statistics ? ['instagram_manage_insights'] : []),
+              ],
+        },
       })
+    }
+    if (url.includes('/me/assigned_instagram_accounts?')) {
+      assert.equal(init.headers.Authorization, 'Bearer long')
+      return Response.json({
+        data: [
+          { id: '123', username: 'studio' },
+          { id: '456', username: 'second' },
+        ],
+      })
+    }
     if (url.includes('/channels?'))
       return Response.json({
         items: [
@@ -84,12 +102,20 @@ test('mock consent checks granted scopes, stores encrypted credentials and exact
       expires_in: 100,
     })
   })
-  const ig = await exchange(env, 'instagram', 'code')
+  const [ig, second] = await exchange(env, 'instagram', 'code')
   // Statistics are optional. Publishing works without them.
   assert.equal(ig.insights, 0)
   assert.equal(ig.label, '@studio')
   assert.equal((await unseal(env, 'instagram123', ig.secret)).access, 'long')
-  const yt = await exchange(env, 'youtube', 'code')
+  // One consent covers every account that was shared, each stored by itself.
+  assert.deepEqual([second.external, second.label], ['456', '@second'])
+  assert.equal((await unseal(env, 'instagram456', second.secret)).access, 'long')
+  await assert.rejects(unseal(env, 'instagram123', second.secret))
+  // Meta gives access without an end as zero, which must not look expired.
+  assert.ok(ig.expires > Date.now() + 3000 * 86400000)
+  ends = 2000000000
+  assert.equal((await exchange(env, 'instagram', 'code'))[0].expires, ends * 1000)
+  const [yt] = await exchange(env, 'youtube', 'code')
   assert.equal(yt.external, 'channel')
   // With a mark that keeps the @ in front, whatever way the name is written.
   assert.equal(yt.label, 'My Channel \u200e@youtube')
@@ -100,7 +126,7 @@ test('mock consent checks granted scopes, stores encrypted credentials and exact
   assert.equal(yt.insights, 0)
   assert.equal(yt.extras, '')
   statistics = true
-  assert.equal((await exchange(env, 'instagram', 'code')).insights, 1)
+  assert.equal((await exchange(env, 'instagram', 'code'))[0].insights, 1)
   denied = true
   await assert.rejects(exchange(env, 'instagram', 'code'), /Reconnect/)
 })
@@ -115,7 +141,7 @@ test('mock provider initiation preserves requested destination fields and checkp
   const responses = []
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     responses.push(init.body)
-    return url.includes('instagram')
+    return url.includes('graph.facebook.com')
       ? Response.json({ id: 'container' })
       : new Response(null, {
           headers: { location: 'https://www.googleapis.com/upload/session' },

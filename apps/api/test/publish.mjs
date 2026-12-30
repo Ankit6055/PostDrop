@@ -4,7 +4,7 @@ import { creator, request } from './session.mjs'
 import { api, draft, video, upload } from './media.mjs'
 import { connect } from './accounts.mjs'
 import { advance } from '../src/publishing/providers.ts'
-import { seal, professional, unseal } from '../src/accounts/accounts.ts'
+import { seal, unseal } from '../src/accounts/accounts.ts'
 export async function setup(seconds = 4) {
   const { cookie } = await creator()
   const post = crypto.randomUUID()
@@ -43,11 +43,11 @@ test('atomic duplicate protection and independent destination validation', async
 })
 const e = {
   TOKEN_KEY: btoa('a'.repeat(32)),
-  IG_VERSION: 'v25.0',
+  IG_CONFIG_ID: 'config',
+  IG_VERSION: 'v27.0',
   MEDIA: { get: async () => ({ arrayBuffer: async () => new ArrayBuffer(4) }) },
 }
-test('reject personal accounts and tampered token context', async () => {
-  assert.throws(() => professional('PERSONAL'))
+test('reject tampered token context', async () => {
   const cipher = await seal(e, 'a', 'secret')
   await assert.rejects(unseal(e, 'b', cipher))
 })

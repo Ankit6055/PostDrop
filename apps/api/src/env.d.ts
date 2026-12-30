@@ -8,6 +8,7 @@ interface CloudflareBindings {
   TOKEN_KEY?: string
   IG_CLIENT_ID?: string
   IG_CLIENT_SECRET?: string
+  IG_CONFIG_ID?: string
   IG_VERSION?: string
   YT_CLIENT_ID?: string
   YT_CLIENT_SECRET?: string

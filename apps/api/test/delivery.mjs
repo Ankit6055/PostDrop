@@ -44,7 +44,8 @@ async function world(t, provider, { mode = 'live', size = 4 } = {}) {
     MODE: mode,
     ALLOW_PUBLISH: 'true',
     TOKEN_KEY: btoa('k'.repeat(32)),
-    IG_VERSION: 'v25.0',
+    IG_CONFIG_ID: 'config',
+    IG_VERSION: 'v27.0',
     IG_CLIENT_ID: 'id',
     IG_CLIENT_SECRET: 'dummy',
     YT_CLIENT_ID: 'id',
@@ -565,27 +566,40 @@ test('failed connections come back with their reason, never as raw errors', asyn
   assert.equal(await back('code=c'), to('unavailable'))
   w.on(() => refuse(400))
   assert.equal(await back('code=c'), to('permissions'))
-  let type = 'PERSONAL'
-  w.on((u) =>
-    Response.json(
-      u.pathname.endsWith('/me')
-        ? { account_type: type, user_id: '1', username: 'a' }
-        : {
-            access_token: 't',
-            expires_in: 5,
-            permissions:
-              'instagram_business_basic,instagram_business_content_publish',
-          },
-    ),
+  // Meta's own trouble comes as a 400 too, and isn't about permissions.
+  w.on(() => refuse(400, { code: 4 }))
+  assert.equal(await back('code=c'), to('unavailable'))
+  w.on(() =>
+    refuse(400, {
+      code: 10,
+      message: 'the instagram account type is not business or creator.',
+    }),
   )
   assert.equal(await back('code=c'), to('personal'))
+  let data = []
+  w.on((u) =>
+    Response.json(
+      u.pathname.endsWith('/assigned_instagram_accounts')
+        ? { data }
+        : u.pathname.endsWith('/debug_token')
+          ? {
+              data: {
+                is_valid: true,
+                expires_at: 0,
+                scopes: ['instagram_basic', 'instagram_content_publish'],
+              },
+            }
+          : { access_token: 't' },
+    ),
+  )
+  assert.equal(await back('code=c'), to('account'))
   assert.equal(
     w.db
       .prepare("SELECT count(*) n FROM oauth_grants WHERE stage='preview'")
       .get().n,
     0,
   )
-  type = 'BUSINESS'
+  data = [{ id: '1', username: 'a' }]
   await exchange(w.env, 'instagram', 'c')
 })
 test('a Google sign-in must have exactly one channel', async (t) => {
@@ -606,27 +620,6 @@ test('YouTube access is renewed before it runs out', async (t) => {
   }
   assert.equal(await get(180000), 'secret-token')
   assert.equal(await get(60000), 'new')
-})
-test('Instagram access is extended before it ends, a refusal changes nothing', async (t) => {
-  const w = await world(t, 'instagram')
-  const read = () => w.db.prepare('SELECT * FROM connected_accounts').get()
-  await retain(w.env)
-  assert.equal(w.calls.length, 0)
-  const soon = Date.now() + 20 * day
-  w.db.prepare('UPDATE connected_accounts SET expires=?').run(soon)
-  w.on(() => refuse(400, { code: 190 }))
-  await retain(w.env)
-  assert.equal(w.calls[0][0], '/refresh_access_token')
-  assert.deepEqual([read().expires, read().problem], [soon, null])
-  // Not again within the hour.
-  await retain(w.env)
-  assert.equal(w.calls.length, 1)
-  w.db.exec('UPDATE connected_accounts SET attempted=NULL')
-  w.on(() => Response.json({ access_token: 'long', expires_in: 60 * 86400 }))
-  await retain(w.env)
-  assert.ok(read().expires > Date.now() + 59 * day)
-  assert.equal(await access(w.env, read()), 'long')
-  assert.doesNotMatch(w.logs.join(), /secret-token|refresh_access_token/)
 })
 test('channels that keep failing don’t block the others', async (t) => {
   const w = await world(t, 'youtube')

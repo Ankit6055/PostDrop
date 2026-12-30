@@ -21,14 +21,14 @@ function granted(value: unknown): asserts value {
 }
 const google = 'https://oauth2.googleapis.com/token'
 const scopes = {
-  instagram: ['instagram_business_basic', 'instagram_business_content_publish'],
+  instagram: ['instagram_basic', 'instagram_content_publish'],
   youtube: ['youtube.upload', 'youtube.readonly'].map(
     (s) => 'https://www.googleapis.com/auth/' + s,
   ),
 }
 // Asked for along with the others, but posting works without it.
 const statistics = {
-  instagram: 'instagram_business_manage_insights',
+  instagram: 'instagram_manage_insights',
   youtube: 'https://www.googleapis.com/auth/yt-analytics.readonly',
 }
 // Tells channels of different Google accounts apart. Posting works without it.
@@ -52,7 +52,7 @@ const ending = () =>
     'Google hasn’t confirmed yet that PostDrop’s earlier access has ended. Try again in a few minutes.',
     503,
   )
-export const graph = (e: Env) => 'https://graph.instagram.com/' + e.IG_VERSION
+export const graph = (e: Env) => 'https://graph.facebook.com/' + e.IG_VERSION
 const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 async function key(e: Env) {
   check(
@@ -95,14 +95,14 @@ export async function unseal(e: Env, context: string, value: string) {
 const opened = (e: Env, p: string) =>
   mode(e) === 'demo' ||
   !!(p === 'instagram'
-    ? e.IG_CLIENT_ID && e.IG_CLIENT_SECRET && e.IG_VERSION
+    ? e.IG_CLIENT_ID && e.IG_CLIENT_SECRET && e.IG_CONFIG_ID && e.IG_VERSION
     : e.YT_CLIENT_ID && e.YT_CLIENT_SECRET)
 function config(e: Env, p: string) {
   const ig = p === 'instagram'
   const client_id = ig ? e.IG_CLIENT_ID : e.YT_CLIENT_ID,
     client_secret = ig ? e.IG_CLIENT_SECRET : e.YT_CLIENT_SECRET
   check(
-    client_id && client_secret && e.TOKEN_KEY && (!ig || e.IG_VERSION),
+    client_id && client_secret && e.TOKEN_KEY && (!ig || (e.IG_CONFIG_ID && e.IG_VERSION)),
     'Configure publishing OAuth for ' + p,
     503,
   )
@@ -122,7 +122,10 @@ async function json(url: string, init: RequestInit) {
   // An outage must not look like a revoked grant.
   if (r.status === 429 || r.status >= 500)
     throw new Refusal('unavailable', 'Provider unavailable. Try again.', 503)
-  if (!r.ok && new URL(url).hostname.endsWith('googleapis.com')) await refused(r)
+  if (!r.ok)
+    await (new URL(url).hostname.endsWith('googleapis.com')
+      ? refused(r)
+      : refusedByMeta(r))
   granted(r.ok)
   return await r.json<any>()
 }
@@ -146,6 +149,21 @@ async function refused(r: Response): Promise<never> {
     'Google isn’t accepting PostDrop’s requests right now. Your account is fine. Try again later.',
     503,
   )
+}
+// Meta answers outages and its own limits with a 400 too.
+async function refusedByMeta(r: Response) {
+  const error = (await r.json<any>().catch(() => null))?.error
+  report('meta', 'HTTP ' + r.status, {
+    code: error?.code,
+    subcode: error?.error_subcode,
+  })
+  if (error?.code === 10 && /business or creator/i.test(error.message))
+    throw new Refusal(
+      'personal',
+      'Choose an Instagram Creator or Business account.',
+    )
+  if (error?.is_transient || [1, 2, 4, 17, 32, 613].includes(error?.code))
+    throw new Refusal('unavailable', 'Provider unavailable. Try again.', 503)
 }
 const noChannel = () =>
   new Refusal('channel', 'Choose a Google identity with one YouTube channel.')
@@ -181,76 +199,89 @@ function emailOf(token?: string) {
     return ''
   }
 }
-export function professional(type: string) {
-  if (!['BUSINESS', 'MEDIA_CREATOR', 'CREATOR'].includes(type))
-    throw new Refusal(
-      'personal',
-      'Choose an Instagram Creator or Business account.',
-    )
+// Access that Meta says never ends still needs a date here.
+const never = () => Date.now() + 3650 * 86400000
+// One consent covers every Instagram account that was shared in it.
+async function exchangeInstagram(e: Env, code: string) {
+  const { client_id, client_secret, redirect_uri } = config(e, 'instagram')
+  const { access_token: token } = await json(
+    graph(e) + '/oauth/access_token',
+    {
+      method: 'POST',
+      body: new URLSearchParams({
+        client_id,
+        client_secret,
+        redirect_uri,
+        code,
+      }),
+    },
+  )
+  granted(token)
+  const { data: grant } = await json(
+    graph(e) + '/debug_token?' + new URLSearchParams({ input_token: token }),
+    { headers: { Authorization: `Bearer ${client_id}|${client_secret}` } },
+  )
+  const allowed: string[] = grant?.scopes ?? []
+  granted(grant?.is_valid && scopes.instagram.every((s) => allowed.includes(s)))
+  const shared = await json(
+    graph(e) + '/me/assigned_instagram_accounts?fields=id,username&limit=100',
+    { headers: { Authorization: 'Bearer ' + token } },
+  )
+  const accounts: { id?: string; username?: string }[] = (
+    shared.data ?? []
+  ).filter((a: any) => a.id && a.username)
+  if (!accounts.length)
+    throw new Refusal('account', 'No Instagram account was shared.')
+  return Promise.all(
+    accounts.map(async ({ id, username }) => ({
+      external: String(id),
+      label: '@' + username,
+      email: null,
+      secret: await seal(e, 'instagram' + id, { access: token }),
+      // Zero stands for access without an end.
+      expires: grant.expires_at ? grant.expires_at * 1000 : never(),
+      insights: allowed.includes(statistics.instagram) ? 1 : 0,
+      extras: '',
+    })),
+  )
 }
-export async function exchange(
-  e: Env,
-  p: 'instagram' | 'youtube',
-  code: string,
-) {
-  const cfg = config(e, p)
-  const ig = p === 'instagram'
-  const params = new URLSearchParams({
-    ...cfg,
-    code,
-    grant_type: 'authorization_code',
+async function exchangeYouTube(e: Env, code: string) {
+  const token = await json(google, {
+    method: 'POST',
+    body: new URLSearchParams({
+      ...config(e, 'youtube'),
+      code,
+      grant_type: 'authorization_code',
+    }),
   })
-  const response = await json(
-    ig ? 'https://api.instagram.com/oauth/access_token' : google,
-    { method: 'POST', body: params },
-  )
-  // Instagram documents this response wrapped in a data array.
-  const result = response.data?.[0] ?? response
-  const allowed = String(result.permissions || result.scope || '').split(
-    /[ ,]+/,
-  )
-  granted(scopes[p].every((s) => allowed.includes(s)))
-  const token = ig
-    ? await json(
-        'https://graph.instagram.com/access_token?' +
-          new URLSearchParams({
-            grant_type: 'ig_exchange_token',
-            client_secret: cfg.client_secret,
-            access_token: result.access_token,
-          }),
-        {},
-      )
-    : result
-  granted(token.access_token && token.expires_in && (ig || token.refresh_token))
-  const headers = { Authorization: 'Bearer ' + token.access_token }
-  let external: string, label: string
-  if (ig) {
-    const profile = await json(
-      graph(e) + '/me?fields=id,user_id,username,account_type',
-      { headers },
-    )
-    professional(profile.account_type)
-    external = profile.user_id || profile.id
-    granted(profile.username && external)
-    label = '@' + profile.username
-  } else {
-    ;({ external, label } = await channel(token.access_token))
-  }
+  const allowed = String(token.scope || '').split(' ')
+  granted(scopes.youtube.every((s) => allowed.includes(s)))
+  granted(token.access_token && token.expires_in && token.refresh_token)
+  const { external, label } = await channel(token.access_token)
   return {
-    external: String(external),
+    external,
     label,
-    email: ig ? null : emailOf(result.id_token),
-    secret: await seal(e, p + external, {
+    email: emailOf(token.id_token),
+    secret: await seal(e, 'youtube' + external, {
       access: token.access_token,
       refresh: token.refresh_token,
     }),
     expires: Date.now() + token.expires_in * 1000,
-    insights: allowed.includes(statistics[p]) ? 1 : 0,
+    insights: allowed.includes(statistics.youtube) ? 1 : 0,
     extras: extra.options
       .filter((x) => allowed.includes(extraScopes[x]))
       .join(' '),
   }
 }
+// The accounts a consent gives access to.
+export const exchange = async (
+  e: Env,
+  p: 'instagram' | 'youtube',
+  code: string,
+) =>
+  p === 'instagram'
+    ? exchangeInstagram(e, code)
+    : [await exchangeYouTube(e, code)]
 export async function connection(
   e: Env,
   owner: string,
@@ -301,28 +332,6 @@ export async function access(e: Env, a: Account): Promise<string> {
     })
     .where(and(eq(connections.id, a.id), eq(connections.secret, a.secret)))
   return token.access
-}
-// Instagram access lasts 60 days and can be extended while it's still valid.
-export async function extend(e: Env, a: Account) {
-  const ctx = a.provider + a.external
-  const token = await unseal(e, ctx, a.secret)
-  const next = await json(
-    'https://graph.instagram.com/refresh_access_token?' +
-      new URLSearchParams({
-        grant_type: 'ig_refresh_token',
-        access_token: token.access,
-      }),
-    {},
-  )
-  granted(next.access_token && next.expires_in)
-  // As above, a newer connection stays.
-  await createDb(e.DB)
-    .update(connections)
-    .set({
-      secret: await seal(e, ctx, { ...token, access: next.access_token }),
-      expires: Date.now() + next.expires_in * 1000,
-    })
-    .where(and(eq(connections.id, a.id), eq(connections.secret, a.secret)))
 }
 type Sample = { external: string; label: string }
 const sampleEmail = (external: string) =>
@@ -437,26 +446,30 @@ export function accountRoutes(app: Hono<AppEnv>) {
       const ig = p === 'instagram'
       // A new consent replaces the old one, so it has to name everything again.
       const wanted = new Set([...(renewed ? extrasOf(renewed) : []), ...extras])
-      const more = ig ? [] : [...wanted].map((x) => extraScopes[x])
-      url =
-        (ig
-          ? 'https://www.instagram.com/oauth/authorize?'
-          : 'https://accounts.google.com/o/oauth2/v2/auth?') +
-        new URLSearchParams({
-          client_id,
-          redirect_uri,
-          state: id,
-          response_type: 'code',
-          scope: [
-            ...scopes[p],
-            statistics[p],
-            ...(ig ? [] : identity),
-            ...more,
-          ].join(ig ? ',' : ' '),
-          ...(ig
-            ? { force_reauth: 'true', enable_fb_login: 'false' }
-            : { access_type: 'offline', prompt: 'consent select_account' }),
-        })
+      const more = [...wanted].map((x) => extraScopes[x])
+      url = ig
+        ? 'https://www.facebook.com/dialog/oauth?' +
+          new URLSearchParams({
+            client_id,
+            redirect_uri,
+            state: id,
+            response_type: 'code',
+            override_default_response_type: 'true',
+            // Names the permissions, which are set in Meta's dashboard.
+            config_id: e.IG_CONFIG_ID!,
+            // Offers Instagram as well as Facebook, and other accounts.
+            prompt: 'login',
+          })
+        : 'https://accounts.google.com/o/oauth2/v2/auth?' +
+          new URLSearchParams({
+            client_id,
+            redirect_uri,
+            state: id,
+            response_type: 'code',
+            scope: [...scopes[p], statistics[p], ...identity, ...more].join(' '),
+            access_type: 'offline',
+            prompt: 'consent select_account',
+          })
     }
     await createDb(e.DB)
       .insert(grants)
@@ -473,7 +486,7 @@ export function accountRoutes(app: Hono<AppEnv>) {
         email: sample && p === 'youtube' ? sampleEmail(sample.external) : null,
         secret: '',
         // Demo accounts don't expire.
-        expires: Date.now() + 3650 * 86400000,
+        expires: never(),
         account,
       })
     return c.json({ url })
@@ -498,16 +511,48 @@ export function accountRoutes(app: Hono<AppEnv>) {
         c.req.query('error') === 'access_denied' ? 'denied' : 'failed',
       )
     try {
-      const a = await exchange(e, p, code)
+      const found = await exchange(e, p, code)
       if (
         p === 'youtube' &&
-        (await stillEnding(e, c.var.user.id, a.external))
+        (await stillEnding(e, c.var.user.id, found[0].external))
       )
         throw ending()
-      await createDb(e.DB)
-        .update(grants)
-        .set({ ...a, stage: 'preview' })
+      const db = createDb(e.DB)
+      const grant = await db
+        .select()
+        .from(grants)
         .where(eq(grants.id, id))
+        .get()
+      check(grant, 'This took too long. Connect the account again.', 409)
+      const meant =
+        grant.account &&
+        (await db
+          .select({ external: connections.external })
+          .from(connections)
+          .where(eq(connections.id, grant.account))
+          .get())
+      const wanted = found.find((a) => meant && a.external === meant.external)
+      const first = wanted ?? found[0]
+      // Each account is confirmed by itself. The others weren't meant to renew
+      // anything, so nothing is said about the one that was.
+      const others = found
+        .filter((a) => a !== first)
+        .map((a) => ({
+          ...grant,
+          ...a,
+          id: crypto.randomUUID(),
+          stage: 'preview',
+          account: null,
+          // The one that was meant is asked about first.
+          updated: grant.updated - 1,
+        }))
+      await db.batch([
+        db
+          .update(grants)
+          .set({ ...first, stage: 'preview' })
+          .where(eq(grants.id, id)),
+        ...others.map((a) => db.insert(grants).values(a)),
+      ])
       return back()
     } catch (error) {
       report('connect', error, { provider: p })
