@@ -362,6 +362,8 @@ and connections leave the others out. The rules are in `studio/scope.ts`.
   only sends there when it's ticked.
 - The menu's button gets a dot when a hidden account needs attention. Posts whose account
   was disconnected appear under All accounts and under the whole platform.
+- Choosing a name shows only that account, and a tick adds or takes one out. The menu stays
+  open for both, until a press beside it, Escape or, on touch screens, Done.
 - Each tab keeps its own choice, and a new tab starts with the last one. A newly connected
   account joins what's shown.
 - With more than 500 posts, `GET /api/jobs?in=` asks for those of the platforms and

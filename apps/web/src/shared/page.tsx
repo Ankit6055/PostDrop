@@ -22,6 +22,8 @@ export const useTablet = media('(max-width: 960px)')
 // Where a wide table no longer fits next to the sidebar. Larger text, as set in
 // the browser, needs more room.
 export const useNarrow = media('(max-width: 68.75em)')
+// Where a finger does the pressing.
+export const useTouch = media('(pointer: coarse)')
 // Where people asked for less motion.
 const useStill = media('(prefers-reduced-motion: reduce)')
 

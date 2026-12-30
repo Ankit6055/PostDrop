@@ -17,10 +17,11 @@ const tomorrow =
 const url = 'http://localhost:5173/'
 const b = await chromium.launch({ channel: 'chrome' })
 const errors = []
-async function visitor(cookie, locale = 'en-GB') {
+async function visitor(cookie, locale = 'en-GB', device = {}) {
   const context = await b.newContext({
     viewport: { width: 1300, height: 900 },
     locale,
+    ...device,
   })
   context.setDefaultTimeout(8000)
   context.on('weberror', (e) => errors.push(e.error().message))
@@ -43,7 +44,11 @@ function studio(p) {
   // Shows only this account, or whatever else has a name of its own.
   const only = async (name) => {
     await trigger.click()
-    await panel.getByRole('button', { name }).first().click()
+    const choice = panel.getByRole('button', { name }).first()
+    await choice.click()
+    // It stays open until it's closed.
+    await choice.and(p.locator('[aria-current=true]')).waitFor()
+    await p.keyboard.press('Escape')
     await panel.waitFor({ state: 'hidden' })
   }
   // Adds accounts to those shown, or takes them out.
@@ -370,12 +375,28 @@ async function choices() {
   const reel = p.getByRole('checkbox', { name: 'Instagram Reel' })
   const to = (name) => p.locator('.picks').getByLabel(name, { exact: true })
 
-  // The rest of a double click isn't meant for what's behind the menu.
+  // Going from one account to another, and adding one, takes a single visit.
   await visit('Accounts')
   await s.trigger.click()
-  const { x, y } = await s.panel.getByText('All accounts').boundingBox()
-  await p.mouse.move(x + 5, y + 5)
-  await p.mouse.dblclick(x + 5, y + 5, { delay: 20 })
+  const ticks = () =>
+    s.panel.getByRole('checkbox').evaluateAll((all) => all.map((x) => x.checked))
+  const name = (label) => s.panel.getByRole('button', { name: label, exact: true })
+  await name(yt).click()
+  await shows(yt)
+  assert.deepEqual(await ticks(), [false, true, false])
+  // The only tick can't be taken out, and doesn't look switched off.
+  await s.panel.getByLabel('Include ' + yt, { exact: true }).click({ force: true })
+  assert.deepEqual(await ticks(), [false, true, false])
+  await name(second).dblclick({ delay: 20 })
+  await shows(second)
+  assert.deepEqual(await ticks(), [false, false, true])
+  await s.panel.getByLabel('Include ' + ig, { exact: true }).click()
+  await shows('@sample.creator +1 (Sample channel 2)')
+  await name('All accounts').click()
+  await shows('All accounts')
+  assert.deepEqual(await ticks(), [true, true, true])
+  // A press beside it closes it.
+  await p.getByRole('heading', { name: 'Connected accounts', exact: true }).click()
   await s.panel.waitFor({ state: 'hidden' })
   assert.equal(await p.title(), 'Accounts • PostDrop')
 
@@ -459,6 +480,39 @@ async function choices() {
   assert.equal(await box.isChecked(), true)
   await only(yt)
   assert.equal(await box.isChecked(), false)
+  await context.close()
+}
+
+// On a touch screen, a tap beside the menu only closes it.
+async function touch() {
+  const cookie = signIn(createUser())
+  const desk = await visitor(cookie)
+  await three(studio(await desk.newPage()))
+  await desk.close()
+  const context = await visitor(cookie, 'en-GB', {
+    viewport: { width: 390, height: 760 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  const s = studio(await context.newPage())
+  const { p, trigger, panel, shows } = s
+  await p.goto(url + '#connections')
+  await trigger.tap()
+  await panel.getByRole('button', { name: second, exact: true }).tap()
+  await shows(second)
+  await panel.getByRole('button', { name: yt, exact: true }).tap()
+  await shows(yt)
+  const link = await p
+    .getByRole('navigation', { name: 'Studio', includeHidden: true })
+    .getByRole('link', { name: 'Create', includeHidden: true })
+    .boundingBox()
+  await p.touchscreen.tap(link.x + link.width / 2, link.y + link.height / 2)
+  await panel.waitFor({ state: 'hidden' })
+  assert.equal(await p.title(), 'Accounts • PostDrop')
+  await trigger.tap()
+  await panel.getByRole('button', { name: 'Done' }).tap()
+  await panel.waitFor({ state: 'hidden' })
+  await shows(yt)
   await context.close()
 }
 
@@ -616,7 +670,7 @@ async function crowded() {
 }
 
 try {
-  await Promise.all([pages(), together(), choices(), drafts(), crowded()])
+  await Promise.all([pages(), together(), choices(), touch(), drafts(), crowded()])
   assert.deepEqual(errors, [])
   console.log('One account, several or all of them, on every page')
 } finally {
