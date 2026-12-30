@@ -68,10 +68,12 @@ export function BestTimes({
         <b>{amount(best.average)} views</b> a post, from{' '}
         {best.posts.length === 1 ? 'one post' : best.posts.length + ' posts'}.
       </p>
-      <table className="times w-full table-fixed border-separate border-spacing-0.5 text-2xs tabular-nums max-[341px]:border-spacing-px max-[341px]:text-[0.625rem] max-[341px]:tracking-[-0.03em]">
+      {/* The narrowest phones scroll it, since its numbers can’t get any smaller. */}
+      <div className="overflow-x-auto">
+      <table className="times w-full min-w-63 table-fixed border-separate border-spacing-0.5 text-2xs tabular-nums max-[361px]:border-spacing-px max-[361px]:text-[0.625rem] max-[361px]:tracking-[-0.03em]">
         <thead>
           <tr>
-            <td className="w-14.5 p-px max-[341px]:w-12.5" />
+            <td className="w-14.5 p-px max-[361px]:w-12.5" />
             {week.map((d) => (
               <th
                 key={d}
@@ -87,7 +89,7 @@ export function BestTimes({
           {parts.map((name, part) => (
             <tr key={name}>
               <th
-                className="w-14.5 p-px text-left font-[480] text-muted max-[341px]:w-12.5"
+                className="w-14.5 p-px text-left font-[480] text-muted max-[361px]:w-12.5"
                 scope="row"
               >
                 {name}
@@ -116,6 +118,7 @@ export function BestTimes({
           ))}
         </tbody>
       </table>
+      </div>
       <button type="button" className={'secondary ' + below} onClick={() => plan(next)}>
         <CalendarClock />
         Plan a post for {when(next)}

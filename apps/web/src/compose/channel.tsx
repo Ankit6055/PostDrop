@@ -271,7 +271,7 @@ export function ChannelCard({
                         </label>
                       )}
                       {expired(a) && (
-                        <small className="error last:pr-1.75">Reconnect needed</small>
+                        <small className="error pr-1.75">Reconnect needed</small>
                       )}
                       {c && (
                         <button
@@ -320,7 +320,7 @@ export function ChannelCard({
               {lost.length > 0 && (
                 <div className="border-t border-line">
                   <div className={pickRow}>
-                    <small className="error last:pr-1.75">
+                    <small className="error pr-1.75">
                       {lost.length === 1
                         ? 'An account chosen for this draft is no longer connected.'
                         : lost.length +

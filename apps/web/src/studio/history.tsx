@@ -190,7 +190,7 @@ function Stop({ job: j, day }: { job: Job; day: number }) {
       {/* What happened opens right below the status it explains. */}
       <button
         type="button"
-        className="group/toggle col-start-2 min-h-6 flex-wrap justify-start justify-self-start gap-x-2.5 gap-y-1 rounded-sm text-left text-muted hover:text-ink @min-[48rem]:col-start-3"
+        className="group/toggle tap col-start-2 min-h-6 flex-wrap justify-start justify-self-start gap-x-2.5 gap-y-1 rounded-sm text-left text-muted hover:text-ink @min-[48rem]:col-start-3"
         aria-expanded={opened}
         onClick={() => open(!opened)}
       >
@@ -218,7 +218,7 @@ function Stop({ job: j, day }: { job: Job; day: number }) {
       )}
       {j.link && (
         <a
-          className="col-start-2 min-h-6 gap-0.5 justify-self-start rounded-sm text-caption font-[520] underline-offset-3 hover:underline @min-[48rem]:col-start-4 @min-[48rem]:row-start-1 @min-[48rem]:justify-self-end"
+          className="tap col-start-2 min-h-6 gap-0.5 justify-self-start rounded-sm text-caption font-[520] underline-offset-3 hover:underline @min-[48rem]:col-start-4 @min-[48rem]:row-start-1 @min-[48rem]:justify-self-end"
           href={j.link}
           target="_blank"
           rel="noreferrer"

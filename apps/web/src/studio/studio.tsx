@@ -743,7 +743,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             title={posts.some((p) => p.id === id) ? 'Edit draft' : 'Create'}
           >
             <button
-              className="quiet"
+              className="quiet max-[361px]:px-1.5"
               disabled={busy}
               onClick={() => replace(() => open())}
             >
@@ -1232,7 +1232,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           <>
             {message.text}
             <button
-              className="size-7 flex-none rounded-md text-muted hover:bg-soft hover:text-ink"
+              className="size-7 flex-none rounded-md text-muted hover:bg-soft hover:text-ink pointer-coarse:size-9"
               aria-label="Dismiss message"
               onClick={() => say('')}
             >

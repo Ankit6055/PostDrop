@@ -222,8 +222,23 @@
 @custom-variant slim (@media (max-width: 360px));
 @custom-variant sideways (@media (max-height: 560px) and (orientation: landscape));
 
-/* A window too low for the whole sidebar. */
+/* A window too low for the whole sidebar, such as a phone on its side. */
 @custom-variant short (@media (max-height: 560px));
+
+/* Room for a finger around a control that looks smaller. */
+@utility tap {
+  @media (pointer: coarse) {
+    position: relative;
+    &::after {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      top: 50%;
+      height: max(100%, 36px);
+      translate: 0 -50%;
+    }
+  }
+}
 
 @layer base {
   h1,
@@ -274,7 +289,7 @@
   /* Text fields. Smaller text would make iOS zoom into a focused one. */
   input:not([type='checkbox'], [type='file']),
   textarea {
-    @apply block min-h-9 w-full min-w-0 rounded-control border border-line bg-control px-2.75 py-1.75 text-sm leading-[1.45] font-[420] max-md:min-h-10.5 max-md:text-base;
+    @apply block min-h-9 w-full min-w-0 rounded-control border border-line bg-control px-2.75 py-1.75 text-sm leading-[1.45] font-[420] max-md:min-h-10.5 max-md:text-base pointer-coarse:text-base;
   }
   ::placeholder {
     color: var(--muted);
@@ -574,7 +589,7 @@
   }
   /* Dialogs. The last bar in one has its buttons. */
   .review {
-    @apply m-auto w-[min(440px,calc(100%-32px))] rounded-card bg-surface p-5 wrap-anywhere text-ink shadow-float;
+    @apply m-auto w-[min(440px,calc(100%-32px))] scroll-pb-[6rem] rounded-card bg-surface p-5 wrap-anywhere text-ink shadow-float;
     &::backdrop {
       background: #00000059;
     }
@@ -602,8 +617,9 @@
     .check {
       @apply mt-2;
     }
+    /* Stays in view while a dialog that's too tall scrolls behind it. */
     .bar:last-child {
-      @apply mt-5 justify-end gap-2;
+      @apply sticky -bottom-5 mt-1 -mb-5 justify-end gap-2 bg-surface py-4 pb-5;
       button {
         @apply min-w-0 max-md:flex-1 max-md:whitespace-normal;
       }
@@ -627,6 +643,7 @@
   /* Opens beside its row in the profile menu, or over the menu where there's no
      room. Browsers without anchors get a fixed spot beside the menu. */
   .theme-menu {
+    position: absolute;
     inset: auto auto 66px 271px;
     @variant max-md {
       inset: 200px 17px auto auto;
@@ -635,6 +652,24 @@
       position-anchor: --theme;
       inset: calc(anchor(top) - 5px) auto auto anchor(right);
       position-try-fallbacks: --theme-below, --theme-above;
+    }
+    /* A low phone has no room below its row. It goes beside the menu, or above
+       the row where the phone is narrow too. It always touches the row, since it
+       closes when a mouse leaves both. */
+    @media (max-width: 740px) and (max-height: 640px) {
+      position: fixed;
+      position-try-fallbacks: none;
+      inset: auto 12px 12px auto;
+      @supports (left: anchor(right)) {
+        position-anchor: --theme;
+        bottom: max(12px, anchor(top));
+      }
+    }
+    @media (min-width: 481px) and (max-width: 740px) and (max-height: 640px) {
+      right: 276px;
+      @supports (left: anchor(right)) {
+        bottom: max(12px, calc(anchor(bottom) - 5px));
+      }
     }
   }
 }
