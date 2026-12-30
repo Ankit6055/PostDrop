@@ -20,8 +20,8 @@ const warning = (
   />
 )
 
-// At the end of a card's heading, or below it where the card is too narrow. In
-// ems, so that large text gets the room it needs.
+// Beside the name in a card's heading, or below it where the card is too narrow.
+// In ems, so that large text gets the room it needs.
 const place =
   'min-w-0 @max-[26em]:order-2 @max-[26em]:basis-full @max-[26em]:justify-start '
 
@@ -120,13 +120,13 @@ export function Destinations({
         {chosen.length ? (
           <Several of={chosen} mine={mine} />
         ) : (
-          <span className="truncate text-accent">Choose accounts</span>
+          <span className="truncate text-muted">Choose accounts</span>
         )}
         <ChevronDown className="ml-auto text-muted transition-transform group-data-open:rotate-180" />
       </PopoverTrigger>
       <PopoverContent
         aria-label={platformName[p] + ' accounts'}
-        align="end"
+        align="start"
         sideOffset={6}
         collisionPadding={12}
         className="picks block max-h-[min(var(--available-height),480px)] w-[min(380px,calc(100vw-24px))] max-w-none origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-card border-0 bg-surface p-1.25 text-sm font-[450] text-ink shadow-float [&_small]:whitespace-normal transition-[opacity,scale] duration-120 ease-out data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0"
@@ -157,7 +157,7 @@ export function Destinations({
               <label className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-1.5 pl-2.25 leading-[1.4] pointer-coarse:min-h-11">
                 <input
                   type="checkbox"
-                  className="m-0 size-3.75 flex-none accent-action pointer-coarse:size-4.5"
+                  className="m-0 size-3.75 flex-none accent-ink pointer-coarse:size-4.5"
                   aria-label={label}
                   checked={!!c}
                   onChange={(e) => toggle(a.id, e.target.checked)}

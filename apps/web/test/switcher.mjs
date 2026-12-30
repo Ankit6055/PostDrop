@@ -89,7 +89,7 @@ function studio(p) {
     ask,
     // The first line of each is its platform.
     cards: async () =>
-      (await p.locator('.channel > .strip > label').allInnerTexts()).map(
+      (await p.locator('.channel > .strip > span:first-child').allInnerTexts()).map(
         (x) => x.trim().split('\n')[0],
       ),
     rows: () => p.locator('.publishing .list b').allInnerTexts(),
@@ -163,6 +163,14 @@ async function pages() {
   const [post] = await ask('/posts')
   assert.deepEqual([post.draft.instagram, post.draft.youtube], [false, true])
   assert.deepEqual((await ask('/jobs')).map((j) => j.label), [yt])
+  // No cover was chosen. Both lists should show a frame of the blue upload.
+  for (const [view, selector] of [['Drafts', '.draft'], ['Scheduled', '.record']]) {
+    await visit(view)
+    await p.waitForFunction((selector) => {
+      const canvas = document.querySelector(selector + ' canvas')
+      return canvas?.getContext('2d').getImageData(1, 1, 1, 1).data[2] > 220
+    }, selector)
+  }
   await visit('Analytics')
   await p.getByText('These numbers are made up.').waitFor()
   assert.equal(await p.getByLabel('Account', { exact: true }).count(), 0)
@@ -416,6 +424,36 @@ async function choices() {
   await only(ig)
   await include(yt)
   await visit('Create')
+  // Only the switch changes the destination, even on the empty part of the strip.
+  for (const title of ['Instagram Reel', 'YouTube Short']) {
+    const strip = p.locator('.channel > .strip').filter({ hasText: title })
+    const toggle = strip.getByRole('checkbox', { name: title })
+    const heading = strip.getByText(title, { exact: true })
+    await heading.click()
+    assert.equal(await toggle.isChecked(), true)
+    await strip.locator('.platform').click()
+    assert.equal(await toggle.isChecked(), true)
+    await toggle.click()
+    assert.equal(await toggle.isChecked(), false)
+    await heading.click()
+    assert.equal(await toggle.isChecked(), false)
+    await toggle.press('Space')
+    assert.equal(await toggle.isChecked(), true)
+  }
+  await p.locator('.channel > .strip').getByText(ig, { exact: true }).click()
+  assert.equal(await reel.isChecked(), true)
+  // The accounts are right beside the platform's name, in line on both cards.
+  const places = await p.locator('.channel > .strip').evaluateAll((strips) =>
+    strips.map((strip) => {
+      const [name, accounts] = [...strip.children].map((el) => el.getBoundingClientRect())
+      return { gap: accounts.left - name.right, left: accounts.left }
+    }),
+  )
+  assert.equal(places.length, 2)
+  for (const { gap, left } of places) {
+    assert.ok(gap >= 0 && gap <= 16, `accounts are ${gap}px from the name`)
+    assert.equal(left, places[0].left)
+  }
   let arrive
   const held = new Promise((resolve) => (arrive = resolve))
   await p.route('**/api/accounts', async (route) => {
@@ -439,6 +477,11 @@ async function choices() {
 
   // So do the accounts that were picked, when another is worked on.
   await reel.check()
+  await posting(p, 'YouTube', async (list) => {
+    await list.getByText('Post to').click()
+    assert.equal(await list.isVisible(), true)
+    assert.equal(await p.getByRole('checkbox', { name: 'YouTube Short' }).isChecked(), true)
+  })
   await to(yt, true)
   await to(second, true)
   await only(yt)

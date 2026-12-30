@@ -441,6 +441,8 @@ export function jobRoutes(app: Hono<AppEnv>) {
  CASE WHEN j.status='uploading' THEN json_extract(j.checkpoint,'$.again') END AS again,
  CASE WHEN j.provider='youtube' THEN json_extract(j.metadata,'$.title') ELSE a.name END AS title,
  json_extract(j.metadata,CASE WHEN j.provider='youtube' THEN '$.thumbnail.id' ELSE '$.cover.id' END) AS cover,
+ CASE WHEN j.status IN ('scheduled','uploading','processing') THEN j.asset END AS video,
+ CASE WHEN j.status IN ('scheduled','uploading','processing') THEN substr(json_extract(j.metadata,CASE WHEN j.provider='youtube' THEN '$.description' ELSE '$.caption' END),1,180) END AS excerpt,
  CASE WHEN j.status='scheduled' THEN j.metadata END AS metadata,CASE WHEN j.status='scheduled' THEN p.draft END AS draft,c.id AS account
  FROM publish_jobs j JOIN media_assets a ON a.id=j.asset JOIN posts p ON p.id=j.post
  LEFT JOIN connected_accounts c ON c.owner=j.owner AND c.provider=j.provider AND c.mode=j.mode AND c.external=j.external

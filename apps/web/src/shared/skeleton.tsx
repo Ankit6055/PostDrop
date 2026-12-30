@@ -57,63 +57,45 @@ export const Loading = ({
 
 const names = ['w-44', 'w-60', 'w-36', 'w-52']
 
+export const draftGrid =
+  'grid grid-cols-[repeat(auto-fill,minmax(min(100%,20.75rem),1fr))] gap-4 max-md:gap-3'
+export const draftArt = 'aspect-[3/4] w-28 self-start @max-[23rem]:aspect-[2/3] @max-[23rem]:w-22 @max-[18rem]:w-16'
+export const postRow =
+  'grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 p-3.5 @min-[42rem]:grid-cols-[7rem_auto_minmax(0,1fr)_auto] @min-[42rem]:items-center @min-[42rem]:gap-x-5 @min-[42rem]:p-4'
+export const postArt = 'aspect-[3/4] w-18 @min-[42rem]:w-21'
+
 export const DraftsLoading = () => (
-  <Loading what="drafts" className="card list">
+  <Loading what="drafts" className={draftGrid}>
     {names.map((name, i) => (
-      <div key={i} className="flex items-center pr-2.5">
-        <div className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 py-2 pr-1.5 pl-4 max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-0.5 max-md:py-3">
-          <Bone className="size-4 max-md:hidden" after={i} />
-          <Line className="max-md:max-w-3/5">
-            <Bone className={'h-2.5 ' + name} after={i} />
-          </Line>
-          <span className="flex flex-none gap-2">
-            <Bone className="size-4" after={i} />
-            <Bone className="size-4" after={i} />
-          </span>
-          <Line className="ml-auto text-caption max-md:m-0 max-md:w-full">
-            <Bone className="w-40" after={i} />
-          </Line>
+      <div key={i} className="card @container flex gap-3.5 p-3">
+        <Bone className={draftArt + ' h-auto rounded-lg'} after={i} />
+        <div className="flex min-w-0 flex-1 flex-col gap-3 py-2">
+          <Bone className={'h-3 ' + name} after={i} />
+          <Bone className="w-24" after={i} />
+          <Bone className="mt-auto w-32" after={i} />
         </div>
-        <span className="grid size-8 flex-none place-items-center max-md:size-10">
-          <Bone className="size-4" after={i} />
-        </span>
       </div>
     ))}
   </Loading>
 )
 
-// A row of posts, for the real ones too. Every row is its own grid, so a fixed
-// last column keeps them aligned.
-export const postRow =
-  'grid grid-cols-[auto_minmax(0,1.5fr)_minmax(0,1fr)_140px] items-center gap-x-3.5 gap-y-1 px-4 py-3 max-md:grid-cols-[auto_minmax(0,1fr)] max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:py-3.5 max-md:*:nth-[n+3]:col-start-2 max-md:*:nth-[n+3]:col-end-auto max-md:*:nth-[n+3]:justify-self-start'
-
 export const PostsLoading = () => (
-  <Loading what="posts" className="card list">
-    {names.map((name, i) => (
-      <div key={i} className={postRow}>
-        <Bone className="size-5 rounded-md" after={i} />
-        <div>
-          <Line>
-            <Bone className={'h-2.5 ' + name} after={i} />
-          </Line>
-          <div className="flex flex-wrap gap-x-3 text-caption">
-            {['w-14', 'w-24', 'w-40'].map((width) => (
-              <Line key={width}>
-                <Bone className={width} after={i} />
-              </Line>
-            ))}
+  <Loading what="posts" className="@container">
+    <Bone className="mb-3 h-5 w-44" />
+    <div className="card list">
+      {names.map((name, i) => (
+        <div key={i} className={postRow}>
+          <Bone className="hidden h-4 w-20 @min-[42rem]:block" after={i} />
+          <Bone className={postArt + ' h-auto rounded-lg'} after={i} />
+          <div className="grid min-w-0 grid-cols-1 gap-3">
+            <Bone className={'h-3 ' + name} after={i} />
+            <Bone className="w-32" after={i} />
+            <Bone className="w-20" after={i} />
           </div>
+          <Bone className="h-9 w-28 rounded-control @max-[42rem]:col-start-2" after={i} />
         </div>
-        <Bone className="h-5.5 w-18 rounded-md" after={i} />
-        <Bone
-          className="h-8.5 w-28 justify-self-end rounded-control max-md:h-9.5"
-          after={i}
-        />
-        <Line className="col-[2/-1] text-caption">
-          <Bone className="w-16" after={i} />
-        </Line>
-      </div>
-    ))}
+      ))}
+    </div>
   </Loading>
 )
 

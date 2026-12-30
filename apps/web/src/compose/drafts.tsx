@@ -1,11 +1,16 @@
 import { useRef } from 'react'
-import { Drafts, Trash2 } from '../shared/icons'
+import { Trash2 } from '../shared/icons'
 import { PlatformIcon } from '../shared/brand'
 import { platformName, platforms, type Post } from './draft'
+import { PostPicture } from '../shared/post-picture'
+import { draftArt } from '../shared/skeleton'
+import { coverOf } from './cover'
 import { brief } from '../shared/brief'
 import { openDialog } from '../shared/dialog'
 import { isActive, type Job } from '../publishing/delivery'
-import { when } from '../shared/page'
+import { calendar, when } from '../shared/page'
+import { sameDay } from '../shared/dates'
+import { covers, has, type Scope } from '../studio/scope'
 
 // What is still going on, or went wrong.
 function progress(jobs: Job[]) {
@@ -36,43 +41,72 @@ type Deletion = {
 
 export function DraftRow({
   post,
+  scope,
   others,
   jobs,
   shows,
   busy,
   open,
   remove,
-}: Deletion & { open: () => void }) {
+}: Deletion & { scope: Scope; open: () => void }) {
   const title = post.draft.title.trim() || post.name
   const state = progress(jobs.filter(shows))
   const sent = reach(post)
+  const d = post.draft
+  const destinations = platforms.filter((p) => d[p])
+  const versions = destinations.filter((p) => covers(scope, p)).flatMap((p) => {
+    const channels = (d.channels ?? []).filter((c) => c.provider === p)
+    const visible = channels.filter((c) => has(scope, c))
+    const texts = channels.length ? visible.map((c) => c.custom ?? d) : [d]
+    return texts.map((t) => ({
+      cover: coverOf(p, t)?.id,
+      excerpt: (p === 'instagram' ? t.caption : t.description)?.trim(),
+      video: (p === 'instagram' && d.alternate) || d.original,
+    }))
+  })
+  const picture = versions.find((v) => v.cover) ?? versions[0]
+  const excerpt = picture?.excerpt || versions.find((v) => v.excerpt)?.excerpt
+  const updated = new Date(post.updated)
+  const edited = sameDay(post.updated, new Date())
+    ? updated.toLocaleTimeString(undefined, { timeStyle: 'short' })
+    : updated.toLocaleDateString(undefined, { calendar, dateStyle: 'medium' })
   return (
-    <div className="draft @container flex items-center pr-2.5 hover:bg-soft">
-      <button className="row min-h-12 min-w-0 flex-1 justify-start gap-2.5 py-2 pr-1.5 pl-4 text-left font-[520] @max-[36em]:flex-wrap max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-0.5 max-md:py-3" disabled={busy} onClick={open}>
-        <Drafts className="text-muted max-md:hidden" />
-        <span className="grid">
-          <span dir="auto" title={title}>{brief(title)}</span>
-          {sent && <small className="font-[420]">{sent}</small>}
-        </span>
-        <span className="flex flex-none gap-2">
-          {platforms
-            .filter((p) => post.draft[p])
-            .map((p) => {
-              const n = (post.draft.channels ?? []).filter(
-                (c) => c.provider === p,
-              ).length
+    <div className="draft card @container relative transition-shadow hover:shadow-lift">
+      <button
+        className="row flex size-full items-start justify-start gap-3.5 p-3 text-left font-[420] hover:bg-soft focus-visible:-outline-offset-3 @max-[20rem]:gap-2.5"
+        disabled={busy}
+        onClick={open}
+      >
+        <PostPicture className={draftArt} cover={picture?.cover} video={picture?.video ?? d.original} />
+        <span className="flex min-w-0 flex-1 flex-col items-start gap-2 self-stretch py-1">
+          <span className="line-clamp-2 text-md leading-snug font-[600] tracking-[-0.01em]" dir="auto" title={title}>
+            {brief(title)}
+          </span>
+          {excerpt && excerpt !== title && (
+            <span className="line-clamp-2 text-sm text-muted" dir="auto">{excerpt.slice(0, 240)}</span>
+          )}
+          <span className="flex flex-wrap items-center gap-2">
+            {destinations.map((p) => {
+              const n = (d.channels ?? []).filter((c) => c.provider === p).length
               return (
                 <span key={p} className="flex items-center gap-0.75">
-                  <PlatformIcon name={p} className="size-4" />
+                  <PlatformIcon name={p} />
+                  <span className="sr-only">{platformName[p]}</span>
                   {n > 1 && <small>{n}</small>}
                 </span>
               )
             })}
+            {state && <strong className={'status ' + state[0]}>{state[1]}</strong>}
+          </span>
+          {sent && <small>{sent}</small>}
+          <small className="mt-auto pr-9 pt-1">
+            Edited <time dateTime={updated.toISOString()} title={when(post.updated)}>{edited}</time>
+          </small>
         </span>
-        {state && <strong className={'status ' + state[0]}>{state[1]}</strong>}
-        <small className="ml-auto flex-none font-[420] @max-[36em]:m-0 @max-[36em]:w-full @max-[36em]:flex-auto max-md:m-0 max-md:w-full max-md:flex-auto">Edited {when(post.updated)}</small>
       </button>
-      <DeleteDraft {...{ post, others, jobs, shows, busy, remove }} />
+      <div className="absolute right-1.5 bottom-1.5">
+        <DeleteDraft {...{ post, others, jobs, shows, busy, remove }} />
+      </div>
     </div>
   )
 }

@@ -128,7 +128,7 @@ const step = 1 / 30
 const stepper =
   'size-8 flex-none rounded-control text-muted hover:enabled:bg-soft hover:enabled:text-ink max-md:size-10.5'
 const overStills =
-  'absolute inset-0 h-full min-h-0 cursor-pointer appearance-none rounded-lg border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-accent max-md:min-h-0 [&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:h-16 [&::-moz-range-thumb]:w-9 [&::-moz-range-thumb]:rounded-lg [&::-moz-range-thumb]:border-3 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent [&::-moz-range-thumb]:shadow-[0_0_0_1px_#000000b3,inset_0_0_0_1px_#000000b3] [&::-webkit-slider-runnable-track]:h-16 [&::-webkit-slider-thumb]:h-16 [&::-webkit-slider-thumb]:w-9 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-lg [&::-webkit-slider-thumb]:border-3 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_0_0_1px_#000000b3,inset_0_0_0_1px_#000000b3]'
+  'absolute inset-0 h-full min-h-0 cursor-pointer appearance-none rounded-lg border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-muted max-md:min-h-0 [&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:h-16 [&::-moz-range-thumb]:w-9 [&::-moz-range-thumb]:rounded-lg [&::-moz-range-thumb]:border-3 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent [&::-moz-range-thumb]:shadow-[0_0_0_1px_#000000b3,inset_0_0_0_1px_#000000b3] [&::-webkit-slider-runnable-track]:h-16 [&::-webkit-slider-thumb]:h-16 [&::-webkit-slider-thumb]:w-9 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-lg [&::-webkit-slider-thumb]:border-3 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_0_0_1px_#000000b3,inset_0_0_0_1px_#000000b3]'
 
 // What is about to become the image. It's only stored once it's confirmed.
 type Still = { save: () => Promise<Cover> }
@@ -702,7 +702,7 @@ export function CoverRow({ busy, ...choice }: CoverChoice & { busy: boolean }) {
 }
 
 export const slider =
-  'h-5 min-h-0 min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 accent-ink focus-visible:outline-2 focus-visible:outline-accent max-md:min-h-0'
+  'h-5 min-h-0 min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 accent-ink focus-visible:outline-2 focus-visible:outline-muted max-md:min-h-0'
 
 // Looks like a switch, at the end of the line.
 export const toggleLook =

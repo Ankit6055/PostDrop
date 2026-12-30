@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Account, Platform } from '../accounts/accounts'
 import { initial, parts } from '../shared/page'
 import { Photo } from '../shared/photo'
-import { instagram, youtube } from './app-icons'
+import { Audio, instagram, youtube } from './app-icons'
 import { origin, slider } from './cover'
 import {
   channelsFor,
@@ -73,7 +73,7 @@ const follow =
   'flex-none border px-[0.8em] text-[0.9em] font-semibold '
 const words = 'm-0 overflow-hidden text-left text-[0.95em] font-[450] text-white '
 const sound =
-  'size-[2em] rounded-[0.45em] border-[0.13em] border-white bg-[linear-gradient(135deg,#7a7b82,#35363a)]'
+  'grid size-[2em] place-items-center rounded-[0.45em] border-[0.13em] border-white bg-[linear-gradient(135deg,#7a7b82,#35363a)]'
 const top =
   app +
   'pointer-events-none absolute inset-x-[0.8em] top-[3.8em] flex items-center '
@@ -82,10 +82,55 @@ const rail =
   'rail pointer-events-none absolute grid justify-items-center '
 const byline =
   app + 'absolute right-[4.2em] left-[1em] isolate grid gap-[0.7em] '
+// Proportions and corners are measured from Apple's drawing of the iPhone 18
+// Pro Max. Every layer shares the screen's curve, so its radius is the screen's
+// plus the distance between them. The frame is 9px: 4 of metal, 5 of glass.
+const curve = '[corner-shape:superellipse(1.3)] '
+const key =
+  'absolute w-1 rounded-l-[1.5px] bg-[linear-gradient(90deg,#2a2b2e_12%,#8d8e94_30%,#5a5b60_50%)] shadow-[inset_0_0.5px_0_#1c1c1f,inset_0_-0.5px_0_#1c1c1f] '
+const antenna = 'absolute inset-x-0 h-1 bg-[#5f6066] '
+const housing = (
+  <div
+    aria-hidden="true"
+    className="pointer-events-none absolute inset-0 max-md:in-[.vacant]:hidden"
+  >
+    <i className={key + '-left-0.5 top-[18.9%] h-[4.2%]'} />
+    <i className={key + '-left-0.5 top-[26.2%] h-[6.9%]'} />
+    <i className={key + '-left-0.5 top-[34.9%] h-[6.9%]'} />
+    <i className={key + '-right-0.5 top-[28.6%] h-[10.9%] -scale-x-100'} />
+    {/* The metal is dark where it curves away and bright along its ridge. */}
+    <div
+      className={
+        curve +
+        'absolute inset-0 overflow-hidden rounded-[calc(var(--corner)+9px)] bg-[linear-gradient(#a9aab0,#85868c_30%,#7b7c82_70%,#96979d)] shadow-[0_0_0_0.5px_#ffffff26,0_2px_4px_-1px_#0003,0_18px_32px_-14px_#0006]'
+      }
+    >
+      <i className={antenna + 'top-[10.6%]'} />
+      <i className={antenna + 'bottom-[10.6%]'} />
+      <div
+        className={
+          curve +
+          'absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_#2f3034]'
+        }
+      />
+      <div
+        className={
+          curve +
+          'absolute inset-[2.5px] rounded-[calc(var(--corner)+6.5px)] bg-black shadow-[inset_0_0_0_1px_#56575d,inset_0_0_1px_1.5px_#0b0b0c,inset_0_0_1px_2.5px_#27282b]'
+        }
+      />
+      {/* The earpiece, a slot along the edge of the glass. */}
+      <i className="absolute top-[4.5px] left-1/2 h-[1.5px] w-[37%] -translate-x-1/2 rounded-b-[1px] bg-black shadow-[0_0.5px_0_#3a3b3f]" />
+    </div>
+  </div>
+)
+
 const status = (
-  <div className="pointer-events-none absolute top-[1em] right-[1.7em] left-[2em] flex items-center justify-between font-semibold max-md:in-[.vacant]:hidden">
-    <span>9:41</span>
-    <i className="absolute left-1/2 h-[1.95em] w-[6.6em] translate-x-[calc(-50%-0.15em)] rounded-[1em] bg-black" />
+  <div className="pointer-events-none absolute inset-x-0 top-[0.76em] grid grid-cols-[1fr_5.25em_1fr] items-center justify-items-center font-semibold max-md:in-[.vacant]:hidden">
+    <span className="translate-y-[0.13em]">9:41</span>
+    <i className="relative h-[2.06em] w-full rounded-full bg-black">
+      <i className="absolute top-1/2 right-[1.03em] size-[0.95em] translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle_at_42%_38%,#32374d_0%,#161a29_16%,#060710_33%,#0f1119_48%,#050507_65%)]" />
+    </i>
     <svg className="w-[4.6em]" viewBox="0 0 69 12.5" fill="currentColor">
       <path d="M.8 7.6h1.6q.8 0 .8.8v2.4q0 .8-.8.8H.8q-.8 0-.8-.8V8.4q0-.8.8-.8zM5.4 5.3H7q.8 0 .8.8v4.7q0 .8-.8.8H5.4q-.8 0-.8-.8V6.1q0-.8.8-.8zM10 2.9h1.6q.8 0 .8.8v7.1q0 .8-.8.8H10q-.8 0-.8-.8V3.7q0-.8.8-.8zM14.6.5h1.6q.8 0 .8.8v9.5q0 .8-.8.8h-1.6q-.8 0-.8-.8V1.3q0-.8.8-.8z" />
       <path
@@ -134,7 +179,7 @@ function Overlay({ target, photo }: { target: Target; photo?: string | null }) {
             <youtube.Remix className="size-[2.25em]" />
             Remix
           </span>
-          <i className={sound} />
+          <i className={sound}><Audio className="size-[1.25em]" /></i>
         </div>
         <div className={byline + 'bottom-[5.9em]'}>
           <div className="flex min-w-0 items-center gap-[0.6em]">
@@ -175,7 +220,7 @@ function Overlay({ target, photo }: { target: Target; photo?: string | null }) {
         <instagram.Comment className={icon} />
         <instagram.Repost className={icon} />
         <instagram.Share className={icon} />
-        <i className={sound} />
+        <i className={sound}><Audio className="size-[1.25em]" /></i>
       </div>
       <div
         className={
@@ -352,18 +397,17 @@ export function Phone({
   return (
     <>
       <div
-        // The buttons on its sides are drawn behind it. Before there's a video,
-        // a whole phone would only push the form away on a small screen.
         className={
-          'phone @container relative w-full rounded-[46px] bg-[#050506] p-2.25 text-left text-white shadow-[inset_0_0_0_1px_#000,inset_0_0_0_3px_#55565b,inset_0_0_0_4px_#1d1d20,0_0_0_1px_#ffffff1f,0_14px_30px_-12px_#00000059] before:absolute before:top-[19%] before:-left-0.75 before:-z-1 before:h-[7%] before:w-1 before:rounded-xs before:bg-[#55565b] before:shadow-[0_54px_#55565b] after:absolute after:top-[23%] after:-right-0.75 after:-z-1 after:h-[12%] after:w-1 after:rounded-xs after:bg-[#55565b] ' +
+          'phone @container relative w-full p-2.25 text-left text-white [--corner:14.8cqw] supports-[corner-shape:round]:[--corner:17.4cqw] ' +
           (src
             ? 'max-md:max-w-68'
-            : 'vacant max-md:rounded-[14px] max-md:p-0 max-md:before:hidden max-md:after:hidden')
+            : 'vacant max-md:rounded-[14px] max-md:p-0')
         }
         role="group"
         aria-label={'Preview as ' + target.label}
       >
-        <div className="screen relative flex aspect-[9/19.3] flex-col overflow-hidden rounded-[37px] bg-black text-[4.25cqw] leading-[1.35] in-[.dragging]:shadow-[0_0_0_2px_var(--accent)] max-md:in-[.vacant]:aspect-auto max-md:in-[.vacant]:h-57.5 max-md:in-[.vacant]:rounded-[inherit]">
+        {housing}
+        <div className={curve + 'screen relative flex aspect-[1320/2868] flex-col overflow-hidden rounded-(--corner) bg-black text-[4.25cqw] leading-[1.35] in-[.dragging]:shadow-[0_0_0_2px_var(--accent)] max-md:in-[.vacant]:aspect-auto max-md:in-[.vacant]:h-57.5 max-md:in-[.vacant]:rounded-[inherit] max-md:in-[.vacant]:[corner-shape:round]'}>
           {/* The buttons on top of it do the same from the keyboard. */}
           {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
           <div

@@ -121,7 +121,34 @@ export async function checkHighlight(p, url) {
   // Each click but the first comes while the highlight is on its way.
   for (const name of ['Expand sidebar', 'Collapse sidebar']) {
     const toggle = p.getByRole('button', { name, exact: true })
-    if (await toggle.count()) await toggle.click()
+    if (await toggle.count()) {
+      const [start, middle, end] = await toggle.evaluate(async (button) => {
+        const sidebar = button.closest('.sidebar')
+        const measure = () => [
+          sidebar.offsetWidth,
+          document.querySelector('.view').offsetLeft,
+          sidebar.querySelector('nav a svg').getBoundingClientRect().x,
+          sidebar.querySelector('nav a').getBoundingClientRect().y,
+        ]
+        const start = measure()
+        button.click()
+        await Promise.resolve()
+        const transitions = sidebar.getAnimations({ subtree: true })
+          .filter((run) => run instanceof CSSTransition)
+        for (const run of transitions) {
+          run.pause()
+          run.currentTime = 80
+        }
+        const middle = measure()
+        for (const run of transitions) run.finish()
+        return [start, middle, measure()]
+      })
+      for (const i of [0, 3])
+        assert.ok((middle[i] - start[i]) * (end[i] - middle[i]) > 0, name)
+      assert.equal(middle[0], middle[1], 'Workspace follows the sidebar')
+      assert.equal(start[2], middle[2], 'Icon stays in its column')
+      assert.equal(middle[2], end[2])
+    }
     for (const tab of ['history', 'calendar', 'create'])
       await slides(tab, side, down)
   }
@@ -173,6 +200,10 @@ export async function checkHighlight(p, url) {
   before = await count()
   await p.emulateMedia({ reducedMotion: 'reduce' })
   await until('the slide to stop', () => window.runs.at(-1).playState === 'idle')
+  for (const name of ['Expand sidebar', 'Collapse sidebar']) {
+    await p.getByRole('button', { name }).click()
+    assert.equal(await p.locator('.sidebar').evaluate((el) => el.getAnimations().length), 0)
+  }
   await settled(side, 'The highlight without motion')
   await jumps('drafts', side, 'Less motion')
   await settled(side, 'The highlight without motion')

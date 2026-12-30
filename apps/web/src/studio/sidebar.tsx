@@ -75,13 +75,17 @@ type Badges = Partial<Record<View, Badge | false | 0>>
 // can't cut them off.
 const name =
   'in-[.narrow]:pointer-events-none in-[.narrow]:fixed in-[.narrow]:left-18 in-[.narrow]:z-5 in-[.narrow]:hidden in-[.narrow]:rounded-lg in-[.narrow]:bg-control in-[.narrow]:px-2.5 in-[.narrow]:py-1.25 in-[.narrow]:text-caption in-[.narrow]:font-[510] in-[.narrow]:whitespace-nowrap in-[.narrow]:text-ink in-[.narrow]:shadow-float in-[.narrow]:data-note:after:ml-2 in-[.narrow]:data-note:after:text-muted in-[.narrow]:data-note:after:content-[attr(data-note)] in-[.narrow]:group-focus-visible:block mouse:in-[.narrow]:group-hover:block'
+// Keep text on one line while the workspace takes its space. Hide it early
+// when closing and wait for room before bringing it back.
+export const sidebarCaption =
+  'whitespace-nowrap md:overflow-hidden folding:transition-[opacity,visibility] folding:in-[.sidebar:not(.narrow)]:delay-75 folding:duration-100 in-[.narrow]:invisible in-[.narrow]:opacity-0'
 // A link in the sidebar, in its rail of icons, and in the tab bar of phones.
 // Five labels have to fit there, however large the text is set.
 const side = {
-  tab: 'relative min-h-10 justify-start gap-3 rounded-control px-3 text-md font-[510] text-muted last:mt-auto hover:bg-soft hover:text-ink in-[.narrow]:size-11 in-[.narrow]:flex-none in-[.narrow]:justify-center in-[.narrow]:rounded-card in-[.narrow]:p-0 in-[.narrow]:first:mt-auto aria-[current=page]:bg-transparent aria-[current=page]:text-ink max-md:m-0 max-md:min-h-12.5 max-md:flex-col max-md:justify-center max-md:gap-0.75 max-md:p-0 max-md:text-[min(0.6875rem,max(11px,3vw))] max-md:whitespace-nowrap max-md:hover:bg-transparent short:in-[.narrow]:h-10',
+  tab: 'relative min-h-10 min-w-0 justify-start gap-2.75 rounded-control px-2.75 text-md font-[510] text-muted hover:bg-soft hover:text-ink folding:transition-[min-height,border-radius,background-color,color] in-[.narrow]:min-h-11 in-[.narrow]:pr-0 in-[.narrow]:rounded-card aria-[current=page]:bg-transparent aria-[current=page]:text-ink max-md:m-0 max-md:min-h-12.5 max-md:flex-col max-md:justify-center max-md:gap-0.75 max-md:p-0 max-md:text-[min(0.6875rem,max(11px,3vw))] max-md:whitespace-nowrap max-md:hover:bg-transparent short:in-[.narrow]:min-h-10',
   pill: 'group-aria-[current=page]:shadow-[var(--lift),inset_0_0_0_1px_var(--line)] max-md:hidden',
-  icon: 'size-5.5',
-  name,
+  icon: 'size-5.5 shrink-0',
+  name: sidebarCaption,
   badge:
     'ml-auto max-md:absolute max-md:top-0.5 max-md:left-[calc(50%+9px)] max-md:m-0 max-md:text-[0.625rem]',
   // A count would cover its icon, so it's with the name instead.
@@ -104,8 +108,10 @@ function Tab({
   current,
   look,
   badge,
+  rail,
 }: {
   to: View
+  rail?: boolean
   current: boolean
   look: typeof side
   badge?: Badge | false | 0
@@ -125,12 +131,12 @@ function Tab({
         }
       />
       <Icon className={look.icon} />
-      <span
-        className={look.name}
-        data-note={badge ? badge.label : undefined}
-      >
-        {views[to]}
-      </span>
+      <span className={look.name}>{views[to]}</span>
+      {rail && (
+        <span className={name} data-note={badge ? badge.label : undefined}>
+          {views[to]}
+        </span>
+      )}
       {!!badge && (
         <i
           className={
@@ -191,7 +197,14 @@ export function Sidebar({
   })
   // Only icons, spread over the whole height.
   const rail = !phone && (narrow || tablet)
+  // Only a deliberate toggle should move the workspace. A resize can
+  // replace this whole layout with the phone's two bars.
+  const [folding, setFolding] = useState(false)
+  useLayoutEffect(() => {
+    if (tablet) setFolding(false)
+  }, [tablet])
   function toggle() {
+    setFolding(!matchMedia('(prefers-reduced-motion: reduce)').matches)
     setNarrow(!narrow)
     try {
       localStorage.setItem('postdrop-sidebar', narrow ? 'wide' : 'narrow')
@@ -202,6 +215,7 @@ export function Sidebar({
   const link = (key: View) => (
     <Tab
       key={key}
+      rail={rail}
       to={key}
       look={side}
       current={view === key}
@@ -212,8 +226,9 @@ export function Sidebar({
   const collapse = !phone && !tablet && (
     <button
       type="button"
-      className="group menu size-9 in-[.narrow]:size-11 in-[.narrow]:flex-none in-[.narrow]:rounded-card short:in-[.narrow]:h-10"
+      className="group menu absolute top-2 right-1 size-9 folding:transition-[top,right,width,height,background-color] in-[.narrow]:top-13 in-[.narrow]:right-0 in-[.narrow]:size-11 in-[.narrow]:flex-none in-[.narrow]:rounded-card short:in-[.narrow]:top-10 short:in-[.narrow]:h-10"
       aria-label={label}
+      aria-expanded={!rail}
       title={rail ? undefined : label}
       onClick={toggle}
     >
@@ -231,20 +246,25 @@ export function Sidebar({
     // On phones it's a bar at the top, and its links are another at the bottom.
     <div
       className={
-        'sidebar flex flex-none flex-col overflow-y-auto pt-2 ' +
+        'sidebar flex flex-none flex-col overflow-x-hidden overflow-y-auto px-3 pt-2 folding:transition-[width,gap,padding-bottom] ' +
+        (folding ? 'folding ' : '') +
         (rail
-          ? 'narrow w-17 items-center gap-1.5 pb-3.5 short:gap-0.5 short:pb-2'
-          : 'w-59 gap-1 px-3 pb-2.5 max-md:w-auto max-md:flex-row max-md:items-center max-md:overflow-visible max-md:pb-0 max-md:pl-1')
+          ? 'narrow w-17 gap-1.5 pb-3.5 short:gap-0.5 short:pb-2'
+          : 'w-59 gap-1 pb-2.5 max-md:w-auto max-md:flex-row max-md:items-center max-md:overflow-visible max-md:pb-0 max-md:pl-1')
       }
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && event.propertyName === 'width')
+          setFolding(false)
+      }}
     >
       {/* As high as the header beside it. */}
-      <div className="side-top flex h-13 flex-none items-center justify-between pr-1 pl-2.75 in-[.narrow]:h-auto in-[.narrow]:flex-col in-[.narrow]:p-0 max-md:mr-auto max-md:h-auto max-md:pr-0 max-md:pl-1">
-        <a className="brand in-[.narrow]:h-13 max-md:min-h-9 max-md:min-w-9" href="#create" aria-label="PostDrop">
+      <div className="side-top relative flex h-13 flex-none items-start folding:transition-[height] lg:in-[.narrow]:h-24 lg:short:in-[.narrow]:h-20 max-md:mr-auto max-md:h-auto max-md:pr-0 max-md:pl-1">
+        <a className="brand md:pl-[max(0px,22px-0.56em)] md:h-13 folding:transition-[height] lg:short:in-[.narrow]:h-10 md:min-w-0 md:justify-start md:overflow-hidden [&>img]:shrink-0 max-md:min-h-9 max-md:min-w-9" href="#create" aria-label="PostDrop">
           <img width="36" height="36" src="/favicon.svg" alt="" />
           <span
             // Gives its room to the accounts on a phone.
             className={
-              'in-[.narrow]:hidden ' + (switcher ? 'max-md:hidden' : '')
+              sidebarCaption + ' ' + (switcher ? 'max-md:hidden' : '')
             }
           >
             PostDrop
@@ -256,7 +276,7 @@ export function Sidebar({
       <nav
         ref={nav}
         // Above the view, for the names that appear beside the icons.
-        className="relative z-5 flex flex-[1_0_auto] flex-col gap-1 pt-2 in-[.narrow]:gap-1.5 in-[.narrow]:p-0 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:z-4 max-md:grid max-md:grid-cols-5 max-md:gap-0 max-md:border-t max-md:border-line max-md:bg-paper max-md:px-1.5 max-md:pt-1 max-md:pb-[calc(4px+env(safe-area-inset-bottom))] short:in-[.narrow]:gap-0.5"
+        className="relative z-5 flex flex-[1_0_auto] flex-col gap-1 pt-1 folding:transition-[gap,padding-top] in-[.narrow]:gap-1.5 in-[.narrow]:p-0 max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:z-4 max-md:grid max-md:grid-cols-5 max-md:gap-0 max-md:border-t max-md:border-line max-md:bg-paper max-md:px-1.5 max-md:pt-1 max-md:pb-[calc(4px+env(safe-area-inset-bottom))] short:in-[.narrow]:gap-0.5"
         aria-label="Studio"
       >
         {phone ? (
@@ -272,6 +292,9 @@ export function Sidebar({
           </>
         ) : (
           <>
+            {/* Share the free space evenly in the rail. Keeping the total
+                flex-grow constant lets the links move together. */}
+            <div className="grow-0 folding:transition-[flex-grow] in-[.narrow]:grow" />
             {(
               [
                 'create',
@@ -282,6 +305,7 @@ export function Sidebar({
                 'history',
               ] as const
             ).map(link)}
+            <div className="grow-2 folding:transition-[flex-grow] in-[.narrow]:grow" />
             {link('connections')}
           </>
         )}
