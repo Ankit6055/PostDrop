@@ -141,7 +141,7 @@ export function Progress({
                   {text && <small>{text}</small>}
                   {job?.link && settled(item) && (
                     <a
-                      className="link justify-self-start text-caption"
+                      className="link tap justify-self-start text-caption"
                       href={job.link}
                       target="_blank"
                       rel="noreferrer"

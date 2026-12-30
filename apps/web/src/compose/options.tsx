@@ -139,7 +139,7 @@ function Words({
             <bdi className="min-w-0">{word}</bdi>
             <button
               type="button"
-              className="size-6.5 flex-none rounded-[7px] text-muted hover:enabled:text-ink max-md:size-8.5"
+              className="size-6.5 flex-none rounded-[7px] text-muted hover:enabled:text-ink max-md:size-8.5 pointer-coarse:size-8.5"
               aria-label={'Remove ' + word}
               disabled={disabled}
               onClick={(e) => {

@@ -189,8 +189,11 @@ async function sweep(views, state, { large = false, only } = {}) {
     if (large)
       await p.evaluate(() => (document.documentElement.style.fontSize = '32px'))
     // Doubled text on the narrowest phones isn't a real combination.
-    for (const width of [2560, 1280, 961, 800, 741, 740, 375, ...(large ? [] : [320])]) {
-      await p.setViewportSize({ width, height: 900 })
+    // The last ones are small phones, a folded one, and phones on their side.
+    const sizes = [[2560], [1280], [961], [800], [741], [740], [375]]
+    if (!large) sizes.push([320, 568], [344, 882], [430, 932], [667, 375], [844, 390])
+    for (const [width, height = 900] of sizes) {
+      await p.setViewportSize({ width, height })
       const found = await p.evaluate(async (large) => {
         // Some screens change shape once the page knows its new width.
         for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
@@ -201,6 +204,10 @@ async function sweep(views, state, { large = false, only } = {}) {
           panel.scrollWidth > panel.clientWidth
         )
           found.add('the page scrolls sideways')
+        // What a dialog asks can be answered without scrolling first.
+        for (const el of document.querySelectorAll('dialog[open] .bar:last-child button'))
+          if (!large && el.getBoundingClientRect().bottom > innerHeight)
+            found.add('below the screen: ' + el.textContent)
         for (const el of document.querySelectorAll('.studio *')) {
           if (!el.checkVisibility()) continue
           // The light over a line that's loading passes beyond its ends.
@@ -325,8 +332,8 @@ async function outside(path) {
   await p.locator('h1').waitFor()
   for (const size of ['16px', '32px']) {
     await p.evaluate((x) => (document.documentElement.style.fontSize = x), size)
-    for (const width of [2560, 1280, 800, 375, 320]) {
-      await p.setViewportSize({ width, height: 800 })
+    for (const [width, height = 800] of [[2560], [1280], [800], [375], [320], [667, 375], [844, 390]]) {
+      await p.setViewportSize({ width, height })
       const over = await p.evaluate(
         () => document.documentElement.scrollWidth - innerWidth,
       )

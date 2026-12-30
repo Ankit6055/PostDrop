@@ -98,7 +98,7 @@ export function Week({
     if (free(t)) return t
   }
   return (
-    <div className="week card max-h-[max(420px,var(--room))] overflow-y-auto" ref={scroller}>
+    <div className="week card max-h-[max(min(420px,100svh-24px),var(--room))] overflow-y-auto" ref={scroller}>
       <div className={columns + 'sticky top-0 z-2 border-b border-line bg-surface'}>
         <i />
         {shown.map((d) => (
@@ -119,7 +119,7 @@ export function Week({
               <button
                 type="button"
                 // Narrow days leave it no more than its icon.
-                className="menu ml-auto h-6.5 w-6.5 max-w-6.5 flex-[1_1_16px] rounded-[7px]"
+                className="menu tap ml-auto h-6.5 w-6.5 max-w-6.5 flex-[1_1_16px] rounded-[7px]"
                 aria-label={'Add a post on ' + longDay(d)}
                 disabled={busy}
                 onClick={() => pick(nextFree(d, now))}

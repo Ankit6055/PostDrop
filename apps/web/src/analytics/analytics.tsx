@@ -184,7 +184,7 @@ function Row({
       </button>
       {data ? (
         <>
-          <dl className="grid grid-cols-3 gap-x-3.5 gap-y-2 max-lg:[grid-area:2/1]">
+          <dl className="grid grid-cols-3 gap-x-3.5 gap-y-2 max-lg:[grid-area:2/1] max-sm:col-span-2 max-[361px]:gap-x-2">
             {firstMetrics[a.provider].map((key) => (
               <div key={key}>
                 <dt className={term}>{labelOf(key, a)}</dt>

@@ -82,7 +82,7 @@ export function AccountPage({
           Delete account
         </button>
       </div>
-      <small>
+      <small className="block px-4 pb-3.5 [&_a]:inline">
         Read PostDrop’s <PolicyLinks />.
       </small>
       <dialog className="review" ref={dialog} aria-label="Delete account">
