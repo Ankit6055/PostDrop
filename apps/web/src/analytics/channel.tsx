@@ -2,6 +2,7 @@ import { ChevronLeft } from 'lucide-react'
 import { useState } from 'react'
 import type { Overview, Post, Posts } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'
+import { Mark } from '../accounts/picture'
 import { PlatformIcon } from '../shared/brand'
 import { Bars, type Bar } from './chart'
 import { calendar, when } from '../shared/page'
@@ -19,12 +20,14 @@ import { BestTimes } from './times'
 
 export function Channel({
   account: a,
+  picture,
   days,
   plan,
   focused,
   back,
 }: {
   account: Account
+  picture?: string
   days: string
   plan: (time: number) => void
   focused: boolean
@@ -60,7 +63,13 @@ export function Channel({
           <ChevronLeft />
         </button>
       )}
-      <PlatformIcon name={a.provider} />
+      <span className="relative flex-none">
+        <Mark label={a.label} picture={picture} />
+        <PlatformIcon
+          name={a.provider}
+          className="absolute -right-1 -bottom-1 size-4"
+        />
+      </span>
       <div className="grid min-w-0">
         <h2>
           <bdi>{a.label}</bdi>

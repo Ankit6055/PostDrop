@@ -2,12 +2,12 @@ import type { ReactNode } from 'react'
 import { useNarrow } from '../shared/page'
 import { Bone, Line, Loading } from '../shared/skeleton'
 import { figure, panel, tile } from './parts'
-import { accountRow, tiles } from './table'
+import { accountRow, below, tiles } from './table'
 
 // The numbers of an account's row, and the line beside them.
 export const NumbersLoading = () => (
   <>
-    <div className="grid grid-cols-3 gap-x-3.5 gap-y-2 max-lg:[grid-area:2/1] max-sm:col-span-2 max-[361px]:gap-x-2">
+    <div className={'grid grid-cols-3 gap-x-3.5 gap-y-2 max-[361px]:gap-x-2 ' + below}>
       {['w-12', 'w-14', 'w-18'].map((width, i) => (
         <div key={i}>
           <Line className="text-xs">
@@ -38,13 +38,16 @@ export const OverviewLoading = () => (
           <Bone className="h-2.5 w-20" after={i} />
         </div>
         <div className={accountRow}>
-          <div className="grid min-w-0 grid-cols-1">
-            <Line>
-              <Bone className="h-2.5 w-36" after={i} />
-            </Line>
-            <Line className="text-caption">
-              <Bone className="w-24" after={i} />
-            </Line>
+          <div className="flex min-w-0 items-center gap-3">
+            <Bone className="size-9 rounded-full" after={i} />
+            <div className="grid min-w-0 flex-1 grid-cols-1">
+              <Line>
+                <Bone className="h-2.5 w-36" after={i} />
+              </Line>
+              <Line className="text-caption">
+                <Bone className="w-24" after={i} />
+              </Line>
+            </div>
           </div>
           <NumbersLoading />
           <Bone className="size-4" after={i} />

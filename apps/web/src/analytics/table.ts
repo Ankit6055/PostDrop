@@ -10,6 +10,9 @@ export const tiles = 'flex flex-wrap gap-3 max-md:gap-2.5'
 // While another period is on its way.
 export const fading =
   '*:not-[.channel-head]:opacity-55 *:not-[.channel-head]:transition-opacity *:not-[.channel-head]:duration-150'
+// What an account's row has beside its name, or below it where there's no room.
+// There it lines up with the name, except on phones, which need the width.
+export const below = 'max-lg:[grid-area:2/1/auto/-1] max-lg:pl-12 max-md:pl-0 '
 // An account in the list of all of them.
 export const accountRow =
   'grid min-h-16.5 grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)_120px_16px] items-center gap-x-5 gap-y-2.5 px-4 py-2.5 max-lg:grid-cols-[minmax(0,1fr)_16px] '

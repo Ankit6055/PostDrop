@@ -101,6 +101,9 @@ async function sweep(views, state, { large = false, only } = {}) {
       !['empty', 'one', 'slow', 'numbers'].includes(state)
     )
       await p.locator('.channel-row dl').first().waitFor()
+    // Each account has its picture, in the list and once it's opened.
+    if (view === 'analytics' && state === 'demo')
+      await p.locator('.channel-row .mark img').nth(1).waitFor()
     if (
       on[view] === 'analytics' &&
       view !== 'choice' &&
@@ -115,6 +118,8 @@ async function sweep(views, state, { large = false, only } = {}) {
       }
       if (state === 'numbers') await p.locator('.loading').first().waitFor()
       else await p.locator('.about').first().waitFor()
+      if (state === 'demo' && view !== 'video')
+        await p.locator('.channel-head .mark img').waitFor()
       if (state === 'numbers') {
         // There's no chart to look at yet.
       } else if (view === 'table') await press('Table')
@@ -225,7 +230,7 @@ async function sweep(views, state, { large = false, only } = {}) {
           const box = el.getBoundingClientRect()
           if (!scrolls && (box.right > innerWidth + 1 || box.left < -1))
             found.add('off screen: ' + name)
-          if (el.matches('.avatar') && Math.abs(box.width - box.height) > 1)
+          if (el.matches('.avatar, .mark') && Math.abs(box.width - box.height) > 1)
             found.add('squashed: ' + name)
           if (el.matches('.status') && box.width > 200)
             found.add('stretched: ' + name)
