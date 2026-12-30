@@ -395,11 +395,26 @@ test('YouTube: its own numbers, as it reports them', async (t) => {
   const { posts } = (await w.get('yt/posts?days=90')).body
   // A deleted video has views but nothing to show.
   assert.deepEqual(posts.map((p) => p.id), ['a'])
-  assert.equal(posts[0].link, 'https://www.youtube.com/watch?v=a')
+  assert.equal(posts[0].link, 'https://www.youtube.com/shorts/a')
   // It was live first, but most people saw it as a Short.
   assert.equal(posts[0].format, 'short')
   assert.equal('revenue' in posts[0].stats, false)
   assert.ok(!w.calls.some((u) => /[Rr]evenue/.test(u.search)))
+})
+test('only a Short is linked as one', async (t) => {
+  let kind = 'VIDEO_ON_DEMAND'
+  const w = await world(t, (u) =>
+    u.searchParams.get('dimensions') !== 'video,creatorContentType'
+      ? youtube(u)
+      : kind
+        ? reports(['video', 'creatorContentType', 'views'], [['a', kind, 9]])
+        : reports([], []),
+  )
+  for (kind of ['VIDEO_ON_DEMAND', 'LIVE_STREAM', '']) {
+    w.db.exec('DELETE FROM account_insights')
+    const { posts } = (await w.get('yt/posts')).body
+    assert.equal(posts[0].link, 'https://www.youtube.com/watch?v=a', kind)
+  }
 })
 test('revenue is only asked for when it was allowed, and may be refused', async (t) => {
   let earning = true

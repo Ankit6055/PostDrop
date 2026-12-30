@@ -657,13 +657,17 @@ async function youtubePosts(
       .filter((r) => known.has(r.video))
       .map((r) => {
         const s = known.get(r.video)
+        const format = formats.get(r.video)
         return {
           id: r.video,
           title: String(s.title ?? ''),
           kind: 'video',
-          format: formats.get(r.video),
+          format,
           at: Date.parse(s.publishedAt),
-          link: 'https://www.youtube.com/watch?v=' + encodeURIComponent(r.video),
+          link:
+            'https://www.youtube.com/' +
+            (format === 'short' ? 'shorts/' : 'watch?v=') +
+            encodeURIComponent(r.video),
           image: web(s.thumbnails?.medium?.url ?? s.thumbnails?.default?.url),
           stats: {
             ...Object.fromEntries(

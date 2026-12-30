@@ -32,7 +32,7 @@ test('a video YouTube shows to others than asked is flagged, and never sent agai
   let j = w.read(id)
   assert.deepEqual([j.status, j.fix, j.remote], ['attention', 'resume', 'v'])
   assert.match(j.reason, /private instead of public/)
-  assert.match(j.link, /watch\?v=v$/)
+  assert.match(j.link, /\/shorts\/v$/)
   const patch = (action) =>
     w.call('/jobs/' + id, { action, version: w.read(id).version, snapshot: text }, 'PATCH')
   for (const action of ['retry', 'edit']) assert.equal((await patch(action)).status, 409)
