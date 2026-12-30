@@ -19,24 +19,15 @@ import { platformName } from '../compose/draft'
 import { isActive, type Job } from '../publishing/delivery'
 import { addDays, sameDay } from '../shared/dates'
 import { Email } from '../shared/email'
-import { calendar, initial, when } from '../shared/page'
-import { Photo } from '../shared/photo'
+import { calendar, when } from '../shared/page'
 import { accountGrid, Bone, factGrid } from '../shared/skeleton'
 import { stopped } from '../studio/attention'
 import { ending, expired, type Account } from './accounts'
+import { Mark } from './picture'
 
 // On phones, each fact is a line with its label in front.
 const fact =
   'grid min-w-0 content-start max-md:grid-cols-[minmax(108px,2fr)_4fr] max-md:gap-x-3 wrap-anywhere '
-
-const Mark = ({ label, picture }: { label: string; picture?: string }) => (
-  <span
-    aria-hidden
-    className="grid size-9 flex-none place-items-center overflow-hidden rounded-full bg-soft text-[min(0.875rem,18px)] font-[580]"
-  >
-    <Photo src={picture}>{initial(label)}</Photo>
-  </span>
-)
 
 // A channel's label is its title and then its handle.
 function parts(label: string) {

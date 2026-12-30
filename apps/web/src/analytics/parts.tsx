@@ -24,7 +24,7 @@ export function Problem({
   const [stuck, say] = useState('')
   const renew = ['statistics', 'reconnect'].includes(error.code ?? '')
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 in-[.channel-row]:pointer-events-none in-[.channel-row]:relative in-[.channel-row]:col-[2/4] in-[.channel-row]:p-0 max-lg:in-[.channel-row]:[grid-area:2/1]">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 in-[.channel-row]:pointer-events-none in-[.channel-row]:relative in-[.channel-row]:col-[2/4] in-[.channel-row]:p-0 max-lg:in-[.channel-row]:[grid-area:2/1/auto/-1] max-lg:in-[.channel-row]:pl-12 max-md:in-[.channel-row]:pl-0">
       <p className="flex-[1_1_260px]" role="alert">{stuck || error.message}</p>
       <button
         type="button"

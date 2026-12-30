@@ -486,7 +486,8 @@ try {
   assert.equal(await focused(), 'Back to accounts')
   await click('Back to accounts')
   await row.waitFor()
-  assert.match(await focused(), /^@sample.creator/)
+  // After the letter that stands in for its picture.
+  assert.match(await focused(), /^S@sample.creator/)
   await row.press('Enter')
   await click('90 days')
   await p.getByText('Instagram counts people for up to 30 days').waitFor()
@@ -524,7 +525,7 @@ try {
   await p.getByText(/Numbers from YouTube Analytics/).waitFor()
   await p.locator('.tile').getByText(/^Before: /).first().waitFor()
   await click('Back to accounts')
-  assert.match(await focused(), /^Sample channel/)
+  assert.match(await focused(), /^SSample channel/)
   await pick(dropdown(p, 'Account'), 'Sample channel')
   await p.locator('.tile').getByText(/^Before: /).first().waitFor()
   assert.equal(await p.locator('.change:is(.up, .down), .hit, .times').count(), 0)

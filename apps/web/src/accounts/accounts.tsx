@@ -12,6 +12,7 @@ import { googleAccessUrl } from '../legal/policy'
 import { troubled } from '../studio/attention'
 import { covers, has, type Scope } from '../studio/scope'
 import { Elsewhere } from '../studio/switcher'
+import { usePictures } from './picture'
 import { AccountRow, Identity } from './row'
 export type Platform = 'instagram' | 'youtube'
 export type Account = {
@@ -254,18 +255,7 @@ export function Connections({
       {error}
     </span>
   )
-  // By the account's ID. The first letter of its name does until they're there.
-  const [pictures, picture] = useState<Record<string, string>>({})
-  useEffect(() => {
-    let stale = false
-    api('/pictures').then(
-      (found) => stale || picture(found),
-      () => {},
-    )
-    return () => {
-      stale = true
-    }
-  }, [data.accounts])
+  const pictures = usePictures(data.accounts)
   const notice = useRef<HTMLDivElement>(null)
   const told = asking ? '' : error || access
   useEffect(() => {

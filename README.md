@@ -342,8 +342,8 @@ before this ask to be reconnected to show it. Brand Accounts have no real addres
 Instagram doesn't share one. An account's ID is only shown when nothing else tells it
 apart. Hide email in the profile menu covers these too. Apply migration 0013 before deploying this code.
 
-Connected accounts also shows each account's profile picture, with the permissions it has
-anyway. `/api/pictures` asks for the link once a day, since Instagram's stop working, and
+Connected accounts and Analytics show each account's profile picture, with the permissions it
+has anyway. `/api/pictures` asks for the link once a day, since Instagram's stop working, and
 keeps it in `account_insights`. Without one, the first letter of the name shows instead.
 This has only run against mocks.
 

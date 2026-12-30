@@ -2,6 +2,7 @@ import { ChartColumn, ChevronRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { Overview } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'
+import { Mark, usePictures } from '../accounts/picture'
 import { PlatformIcon } from '../shared/brand'
 import { Spark } from './chart'
 import { Bone } from '../shared/skeleton'
@@ -13,7 +14,7 @@ import { metrics, labelOf, amount } from './metrics'
 import { Problem, Change } from './parts'
 import { NumbersLoading } from './skeleton'
 import { useStats } from './stats'
-import { accountRow, fading, term, value } from './table'
+import { accountRow, below, fading, term, value } from './table'
 
 const periods = { '7': '7 days', '30': '30 days', '90': '90 days' }
 
@@ -40,6 +41,7 @@ export function Analytics({
   // The account that was opened from its row. The focus follows it in and out.
   const [visited, visit] = useState('')
   const accounts = known ?? []
+  const pictures = usePictures(accounts.map((a) => a.id).join())
   const account =
     accounts.length === 1
       ? accounts[0]
@@ -83,6 +85,7 @@ export function Analytics({
         <Channel
           key={account.id}
           account={account}
+          picture={pictures[account.id]}
           days={days}
           plan={plan}
           focused={visited === account.id}
@@ -112,6 +115,7 @@ export function Analytics({
                         <Row
                           key={a.id}
                           account={a}
+                          picture={pictures[a.id]}
                           days={days}
                           focused={visited === a.id}
                           open={() => {
@@ -142,11 +146,13 @@ const firstMetrics = {
 }
 function Row({
   account: a,
+  picture,
   days,
   focused,
   open,
 }: {
   account: Account
+  picture?: string
   days: string
   focused: boolean
   open: () => void
@@ -163,28 +169,31 @@ function Row({
       <button
         type="button"
         // The whole row opens the account.
-        className="grid min-w-0 grid-cols-1 justify-stretch gap-0 rounded-md text-left after:absolute after:inset-0"
+        className="flex min-w-0 items-center justify-start gap-3 rounded-md text-left after:absolute after:inset-0"
         autoFocus={focused}
         onClick={open}
       >
-        <b>
-          <bdi>{a.label}</bdi>
-        </b>
-        {data || error ? (
-          <small>{data ? followersOf(data, a) : 'No statistics'}</small>
-        ) : (
-          <span
-            className="flex h-[1lh] items-center text-caption"
-            role="img"
-            aria-label="Loading"
-          >
-            <Bone className="w-24" />
-          </span>
-        )}
+        <Mark label={a.label} picture={picture} />
+        <span className="grid min-w-0 flex-1 grid-cols-1">
+          <b>
+            <bdi>{a.label}</bdi>
+          </b>
+          {data || error ? (
+            <small>{data ? followersOf(data, a) : 'No statistics'}</small>
+          ) : (
+            <span
+              className="flex h-[1lh] items-center text-caption"
+              role="img"
+              aria-label="Loading"
+            >
+              <Bone className="w-24" />
+            </span>
+          )}
+        </span>
       </button>
       {data ? (
         <>
-          <dl className="grid grid-cols-3 gap-x-3.5 gap-y-2 max-lg:[grid-area:2/1] max-sm:col-span-2 max-[361px]:gap-x-2">
+          <dl className={'grid grid-cols-3 gap-x-3.5 gap-y-2 max-[361px]:gap-x-2 ' + below}>
             {firstMetrics[a.provider].map((key) => (
               <div key={key}>
                 <dt className={term}>{labelOf(key, a)}</dt>
