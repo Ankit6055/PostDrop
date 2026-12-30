@@ -5,7 +5,7 @@ import type { Account } from '../accounts/accounts'
 import { Choice } from '../shared/choice'
 import { median } from '../shared/dates'
 import { Segments, useNarrow, when } from '../shared/page'
-import { metrics, labelOf, decimal, amount, share } from './metrics'
+import { metrics, labelOf, decimal, amount, lasting, share } from './metrics'
 import { below, Notice, Panel, Problem } from './parts'
 import { Loading } from '../shared/skeleton'
 import { useStats } from './stats'
@@ -186,8 +186,8 @@ export function PostList({
       {!rows.length ? (
         <p className="py-2.5">
           {ig
-            ? `Nothing was posted in the last ${days} days.`
-            : `No video was watched in the last ${days} days.`}
+            ? `Nothing was posted in the last ${lasting(days)}.`
+            : `No video was watched in the last ${lasting(days)}.`}
         </p>
       ) : cards ? (
         <ul className={'post-cards grid ' + (waiting ? fading : '')}>

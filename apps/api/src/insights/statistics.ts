@@ -5,6 +5,8 @@ export type Overview = {
   // The first and last day, as YYYY-MM-DD in Pacific time.
   from: string
   to: string
+  // The 24 hours up to now, which isn't a number of whole days.
+  rolling?: boolean
   followers: number | null
   // This period, and the same number of days before it.
   totals: Record<string, Total>
@@ -84,6 +86,14 @@ export function spans(provider: string, days: number, now = Date.now()) {
     before: { from: shift(from, -days), to: shift(from, -1) },
   }
 }
+// The 24 hours up to now, which cross midnight. The platform hasn't counted all
+// of it yet, so there's nothing fair to compare it with.
+export const lately = (now = Date.now()) => ({
+  from: dayOf(now - dayMs),
+  to: dayOf(now),
+  since: now - dayMs,
+  until: now,
+})
 export const daysIn = ({ from, to }: Span) =>
   Array.from(
     { length: Math.round((Date.parse(to) - Date.parse(from)) / dayMs) + 1 },

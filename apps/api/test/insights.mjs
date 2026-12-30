@@ -150,6 +150,49 @@ test('Instagram: totals, days, people, and nothing invented', async (t) => {
   assert.equal(body.countries[0].key, 'US')
   assert.ok(!JSON.stringify(body).includes('token'))
 })
+test('Instagram: the last 24 hours run up to now, with nothing to compare', async (t) => {
+  const w = await world(t, (u) =>
+    u.pathname.endsWith('/media')
+      ? Response.json({
+          data: ['2026-12-24T19:00:00+0000', '2026-12-23T20:00:00+0000', '2026-12-23T19:59:59+0000'].map(
+            (timestamp, i) => ({ id: 'm' + i, media_type: 'IMAGE', timestamp }),
+          ),
+        })
+      : instagram(u),
+  )
+  const { body } = await w.get('ig?days=1')
+  assert.equal(body.rolling, true)
+  assert.deepEqual([body.from, body.to], ['2026-12-23', '2026-12-24'])
+  const windows = w.calls.filter((u) => u.searchParams.has('since')).map((u) => u.searchParams)
+  assert.equal(windows.length, 3)
+  for (const q of windows) {
+    assert.equal(q.get('metric_type'), 'total_value')
+    assert.deepEqual(
+      ['since', 'until'].map((x) => new Date(q.get(x) * 1000).toISOString()),
+      ['2026-12-23T20:00:00.000Z', '2026-12-24T20:00:00.000Z'],
+    )
+  }
+  assert.deepEqual(body.totals.views, { now: 100, before: null })
+  assert.deepEqual(body.totals.reach, { now: 60, before: null })
+  assert.deepEqual(body.totals.gained, { now: 9, before: null })
+  assert.deepEqual(body.sources[0], { key: 'NON_FOLLOWER', value: 70 })
+  assert.deepEqual(body.daily, {})
+  const { posts } = (await w.get('ig/posts?days=1')).body
+  assert.deepEqual(posts.map((p) => p.id), ['m0', 'm1'])
+  // YouTube would have nothing to say, so it isn't asked.
+  const n = w.calls.length
+  assert.equal((await w.get('yt?days=1')).status, 400)
+  assert.equal((await w.get('yt/posts?days=1')).status, 400)
+  assert.equal(w.calls.length, n)
+})
+test('numbers Instagram hasn’t counted yet aren’t shown as zero', async (t) => {
+  const w = await world(t, (u) =>
+    u.pathname.endsWith('/insights') ? Response.json({ data: [] }) : instagram(u),
+  )
+  const { totals, sources } = (await w.get('ig?days=1')).body
+  assert.ok(Object.values(totals).every((x) => x.now === null))
+  assert.deepEqual(sources, [])
+})
 test('Instagram: 90 days are three windows, and reach is never added up', async (t) => {
   const w = await world(t, instagram)
   const { body } = await w.get('ig?days=90')
@@ -593,6 +636,12 @@ test('demo numbers are the same every time and agree with each other', async (t)
     const { posts } = (await w.get(id + '/posts?days=30')).body
     assert.ok(posts.length > 3)
     assert.ok(posts.every((p) => p.at < Date.now()))
+    if (id === 'ig') {
+      const { body } = await w.get('ig?days=1')
+      assert.deepEqual([body.rolling, body.sample, body.totals.views.before], [true, true, null])
+      const last = (await w.get('ig/posts?days=1')).body.posts
+      assert.ok(last.every((p) => p.at >= Date.now() - day && p.at < Date.now()))
+    }
     if (id === 'yt') {
       const { body } = await w.get('yt/videos/v1?days=7')
       assert.deepEqual([body.moments.length, body.reach.length, body.sample], [100, 7, true])

@@ -8,7 +8,7 @@ import { Bars, type Bar } from './chart'
 import { calendar, when } from '../shared/page'
 import { Bone } from '../shared/skeleton'
 import { Daily } from './daily'
-import { metrics, amount, date, share } from './metrics'
+import { metrics, amount, date, lasting, share } from './metrics'
 import { change, figure, Notice, Panel, Problem, Tile, tile } from './parts'
 import { PostList } from './posts'
 import { ChannelLoading } from './skeleton'
@@ -81,10 +81,12 @@ export function Channel({
         )}
         {data && (
           <small>
-            {new Intl.DateTimeFormat(undefined, {
-              calendar,
-              dateStyle: 'medium',
-            }).formatRange(date(data.from), date(data.to))}
+            {data.rolling
+              ? 'Last 24 hours, still updating'
+              : new Intl.DateTimeFormat(undefined, {
+                  calendar,
+                  dateStyle: 'medium',
+                }).formatRange(date(data.from), date(data.to))}
           </small>
         )}
       </div>
@@ -99,12 +101,12 @@ export function Channel({
             <Problem error={error} account={a} retry={retry} />
           </div>
         ) : (
-          <ChannelLoading ig={ig} />
+          <ChannelLoading ig={ig} brief={days === '1'} />
         )}
       </div>
     )
   const stuck = error
-    ? `The last ${days} days couldn’t be loaded. ${error.message}`
+    ? `The last ${lasting(days)} couldn’t be loaded. ${error.message}`
     : data.problem && `Showing numbers from ${when(data.at)}. ${data.problem}`
   const { totals } = data
   const rate = {
@@ -120,7 +122,9 @@ export function Channel({
       (list) => list.length,
     ) &&
     !Object.values(data.daily).some((list) => list.some((v) => v)) &&
-    !parts.some((key) => totals[key].now)
+    !parts.some((key) => totals[key].now) &&
+    // Without daily numbers, only the total tells.
+    !(data.rolling && totals.views?.now)
   return (
     <div className={'grid grid-cols-1 gap-4 ' + (waiting ? fading : '')}>
       {top}
@@ -195,7 +199,9 @@ export function Channel({
         </p>
       )}
       <div className="flex flex-wrap gap-4" hidden={quiet}>
-        <Daily account={a} data={data} posts={posts.data?.posts ?? []} />
+        {!data.rolling && (
+          <Daily account={a} data={data} posts={posts.data?.posts ?? []} />
+        )}
         <Panel title={ig ? 'Who you reached' : 'How people found you'}>
           <Breakdown
             whole={ig}
@@ -249,45 +255,49 @@ export function Channel({
               }))}
           />
         </Panel>
-        {ig && (
+        {ig && !data.rolling && (
           <BestTimes
             posts={posts.data?.posts}
             failed={!!posts.error}
             plan={plan}
           />
         )}
-        <Panel title="Age">
-          <Breakdown
-            rows={data.ages.map((x) => ({
-              ...x,
-              label: x.key,
-              text: amount(x.value, 'percent'),
-            }))}
-            none={ig ? small : undefined}
-          />
-        </Panel>
-        <Panel title="Gender">
-          <Breakdown
-            whole
-            rows={data.genders.map((x) => ({
-              ...x,
-              label:
-                { female: 'Women', male: 'Men' }[x.key] ?? 'Not specified',
-              text: amount(x.value, 'percent'),
-            }))}
-            none={ig ? small : undefined}
-          />
-        </Panel>
-        <Panel title={ig ? 'Where followers live' : 'Where viewers live'}>
-          <Breakdown
-            rows={data.countries.map((x) => ({
-              ...x,
-              label: countryName(x.key),
-              text: amount(x.value),
-            }))}
-            none={ig ? small : undefined}
-          />
-        </Panel>
+        {!data.rolling && (
+          <>
+            <Panel title="Age">
+              <Breakdown
+                rows={data.ages.map((x) => ({
+                  ...x,
+                  label: x.key,
+                  text: amount(x.value, 'percent'),
+                }))}
+                none={ig ? small : undefined}
+              />
+            </Panel>
+            <Panel title="Gender">
+              <Breakdown
+                whole
+                rows={data.genders.map((x) => ({
+                  ...x,
+                  label:
+                    { female: 'Women', male: 'Men' }[x.key] ?? 'Not specified',
+                  text: amount(x.value, 'percent'),
+                }))}
+                none={ig ? small : undefined}
+              />
+            </Panel>
+            <Panel title={ig ? 'Where followers live' : 'Where viewers live'}>
+              <Breakdown
+                rows={data.countries.map((x) => ({
+                  ...x,
+                  label: countryName(x.key),
+                  text: amount(x.value),
+                }))}
+                none={ig ? small : undefined}
+              />
+            </Panel>
+          </>
+        )}
       </div>
       <PostList
         account={a}
@@ -305,12 +315,18 @@ export function Channel({
       )}
       <small>
         {ig
-          ? 'Numbers from Instagram. PostDrop works out the engagement rate, comparisons and best times from them.'
+          ? 'Numbers from Instagram. PostDrop works out ' +
+            (data.rolling
+              ? 'the engagement rate from them.'
+              : 'the engagement rate, comparisons and best times from them.')
           : 'Numbers from YouTube Analytics, which takes up to three days to count a day. A view counts as soon as a video starts, an engaged view once somebody keeps watching.'}{' '}
         {ig &&
           days === '90' &&
           'Instagram keeps them for 90 days, so there’s no earlier period to compare with. '}
-        Days follow Pacific time, and the latest can still change. Updated{' '}
+        {data.rolling
+          ? 'Instagram can take up to two days to count everything, so these can still go up. '
+          : 'Days follow Pacific time, and the latest can still change. '}
+        Updated{' '}
         {when(data.at)}.
       </small>
     </div>
