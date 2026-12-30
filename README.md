@@ -381,7 +381,7 @@ are more.
 
 #### Analytics
 `GET /api/analytics/:account` and `/posts` read one account's statistics for 7, 30 or
-90 days (`insights.ts`). Answers are kept for 15 minutes in `account_insights` and
+90 days (`insights.ts`), or for the last 24 hours on Instagram. Answers are kept for 15 minutes in `account_insights` and
 deleted after a week or with the account. If a refresh fails, the older numbers are
 shown with the reason. The demo makes its numbers up (`sample.ts`) and says so.
 
@@ -396,6 +396,10 @@ shown with the reason. The demo makes its numbers up (`sample.ts`) and says so.
   have no earlier period either. Audience details need 100 followers.
 - Both platforms count days in Pacific time. Instagram's periods end yesterday, and
   YouTube's two days earlier, since it takes up to three days to count one.
+- The last 24 hours run up to now. Instagram can take 48 hours to count everything, so
+  they have no earlier period and say that they're still updating. YouTube has no such
+  numbers, so `days=1` is refused for it. Meta doesn't document whether it rounds these
+  times to whole days. **Compare the first real answer with the Instagram app.**
 - A call that fails is tried once more. An outage is never kept as missing numbers.
 
 Before live use, add `instagram_manage_insights` to the Meta app's configuration (App

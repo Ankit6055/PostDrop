@@ -78,6 +78,9 @@ export function amount(
   if (kind === 'percent' || kind === 'rate') return decimal.format(n) + '%'
   return count.format(n)
 }
+// As in "the last 24 hours".
+export const lasting = (days: string) =>
+  days === '1' ? '24 hours' : days + ' days'
 // A day from the platform, which has no time or time zone.
 export const date = (day: string) => new Date(day + 'T12:00')
 export const dayName = (day: string) =>

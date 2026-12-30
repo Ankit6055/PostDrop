@@ -116,7 +116,14 @@ const ChartLoading = () => (
   </div>
 )
 
-export const ChannelLoading = ({ ig }: { ig: boolean }) => (
+export const ChannelLoading = ({
+  ig,
+  brief,
+}: {
+  ig: boolean
+  // Without what the last 24 hours don't have.
+  brief: boolean
+}) => (
   <Loading what="statistics" className="grid grid-cols-1 gap-4">
     <div className={tiles}>
       {(ig ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5]).map((i) => (
@@ -134,25 +141,27 @@ export const ChannelLoading = ({ ig }: { ig: boolean }) => (
       ))}
     </div>
     <div className="flex flex-wrap gap-4">
-      <Board
-        wide
-        width="w-20"
-        tools={
-          <>
-            <Bone
-              className={
-                'h-8.5 rounded-control max-md:h-10.5 ' + (ig ? 'w-44' : 'w-69')
-              }
-            />
-            <Bone className="h-8.5 w-21 rounded-control max-md:h-9.5" />
-          </>
-        }
-      >
-        <ChartLoading />
-        <Line className="text-caption">
-          <Bone className="w-28" />
-        </Line>
-      </Board>
+      {!brief && (
+        <Board
+          wide
+          width="w-20"
+          tools={
+            <>
+              <Bone
+                className={
+                  'h-8.5 rounded-control max-md:h-10.5 ' + (ig ? 'w-44' : 'w-69')
+                }
+              />
+              <Bone className="h-8.5 w-21 rounded-control max-md:h-9.5" />
+            </>
+          }
+        >
+          <ChartLoading />
+          <Line className="text-caption">
+            <Bone className="w-28" />
+          </Line>
+        </Board>
+      )}
       <Board width="w-32">
         <BarsLoading count={ig ? 2 : 5} />
       </Board>
@@ -172,20 +181,24 @@ export const ChannelLoading = ({ ig }: { ig: boolean }) => (
       <Board width="w-24">
         <BarsLoading count={ig ? 4 : 3} />
       </Board>
-      {ig && (
+      {ig && !brief && (
         <Board width="w-36">
           <TimesLoading />
         </Board>
       )}
-      <Board width="w-10">
-        <BarsLoading count={7} />
-      </Board>
-      <Board width="w-16">
-        <BarsLoading count={3} />
-      </Board>
-      <Board width="w-36">
-        <BarsLoading count={6} />
-      </Board>
+      {!brief && (
+        <>
+          <Board width="w-10">
+            <BarsLoading count={7} />
+          </Board>
+          <Board width="w-16">
+            <BarsLoading count={3} />
+          </Board>
+          <Board width="w-36">
+            <BarsLoading count={6} />
+          </Board>
+        </>
+      )}
     </div>
     <Board wide width="w-40">
       <VideosLoading />

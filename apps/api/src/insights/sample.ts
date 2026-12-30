@@ -1,5 +1,6 @@
 import {
   daysIn,
+  lately,
   midnight,
   shares,
   spans,
@@ -141,6 +142,25 @@ export function sampleOverview(a: Account, days: number): Overview {
       totals.reach.now = null
       for (const t of Object.values(totals)) t.before = null
     }
+    if (days === 1) {
+      const { from, to } = lately()
+      for (const t of Object.values(totals)) t.before = null
+      return {
+        from,
+        to,
+        rolling: true,
+        followers,
+        totals,
+        daily: {},
+        sources: [
+          { key: 'NON_FOLLOWER', value: Math.round(reached * (1 - mine)) },
+          { key: 'FOLLOWER', value: Math.round(reached * mine) },
+        ],
+        ages: [],
+        genders: [],
+        countries: [],
+      }
+    }
     return {
       ...now,
       followers,
@@ -250,9 +270,10 @@ const titles = [
   'One lens, one street, one hour',
 ]
 export function samplePosts(a: Account, days: number): Posts {
-  const { now } = spans(a.provider, days)
+  const last = days === 1 ? lately() : undefined
+  const now = last ?? spans(a.provider, days).now
   const ig = a.provider === 'instagram'
-  const posts: Post[] = daysIn(now)
+  const every: Post[] = daysIn(now)
     .filter((day) => chance(a.external + day + 'post') < 0.42)
     .map((day): Post => {
       const r = (name: string) => chance(a.external + day + name)
@@ -300,6 +321,9 @@ export function samplePosts(a: Account, days: number): Posts {
             },
       }
     })
+  const posts = every.filter(
+    (p) => !last || (p.at >= last.since && p.at < last.until),
+  )
   return {
     posts: ig
       ? posts.sort((x, y) => y.at - x.at).slice(0, 40)

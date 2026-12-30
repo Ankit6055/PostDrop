@@ -16,7 +16,7 @@ import { NumbersLoading } from './skeleton'
 import { useStats } from './stats'
 import { accountRow, below, fading, term, value } from './table'
 
-const periods = { '7': '7 days', '30': '30 days', '90': '90 days' }
+const periods = { '1': '24 hours', '7': '7 days', '30': '30 days', '90': '90 days' }
 
 export function Analytics({
   accounts: known,
@@ -32,7 +32,7 @@ export function Analytics({
   // Starts a post for a time.
   plan: (time: number) => void
 }) {
-  const [days, setDays] = useSaved(
+  const [period, setPeriod] = useSaved(
     'postdrop-period',
     Object.keys(periods),
     '30',
@@ -46,6 +46,14 @@ export function Analytics({
     accounts.length === 1
       ? accounts[0]
       : accounts.find((a) => a.id === chosen)
+  // YouTube takes days to count one, so only Instagram has the last 24 hours.
+  const { '1': _, ...longer } = periods
+  const offered = (account ? [account] : accounts).some(
+    (a) => a.provider === 'instagram',
+  )
+    ? periods
+    : longer
+  const days = period in offered ? period : '7'
   return (
     <section className={page}>
       <Head title="Analytics">
@@ -65,9 +73,9 @@ export function Analytics({
         {accounts.length > 0 && (
           <Segments
             label="Period"
-            choices={periods}
+            choices={offered}
             value={days}
-            choose={setDays}
+            choose={setPeriod}
           />
         )}
       </Head>
@@ -110,21 +118,29 @@ export function Analytics({
                       <PlatformIcon name={p} />
                       <h2>{platformName[p]}</h2>
                     </div>
-                    <div className="list">
-                      {mine.map((a) => (
-                        <Row
-                          key={a.id}
-                          account={a}
-                          picture={pictures[a.id]}
-                          days={days}
-                          focused={visited === a.id}
-                          open={() => {
-                            choose(a.id)
-                            visit(a.id)
-                          }}
-                        />
-                      ))}
-                    </div>
+                    {p === 'youtube' && days === '1' ? (
+                      <p className="p-4">
+                        YouTube takes up to three days to count views, so it
+                        has no last 24 hours. Choose 7 days to see your
+                        channels.
+                      </p>
+                    ) : (
+                      <div className="list">
+                        {mine.map((a) => (
+                          <Row
+                            key={a.id}
+                            account={a}
+                            picture={pictures[a.id]}
+                            days={days}
+                            focused={visited === a.id}
+                            open={() => {
+                              choose(a.id)
+                              visit(a.id)
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )
               )
@@ -132,6 +148,8 @@ export function Analytics({
             <small>
               Each account has its own numbers. They aren’t added together, since
               the same person can follow several.
+              {days === '1' &&
+                ' Instagram can take up to two days to count everything, so the last 24 hours can still go up.'}
             </small>
           </div>
         )

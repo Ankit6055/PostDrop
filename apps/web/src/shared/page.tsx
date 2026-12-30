@@ -227,7 +227,7 @@ export function Segments({
         <button
           key={key}
           type="button"
-          className="group relative min-h-7.5 rounded-lg px-3 text-caption font-[520] whitespace-nowrap text-muted hover:text-ink aria-pressed:text-ink max-md:min-h-9.5 max-md:in-[.calendar-bar]:flex-1 max-md:in-[.head]:flex-1"
+          className="group relative min-h-7.5 rounded-lg px-3 text-caption font-[520] whitespace-nowrap text-muted hover:text-ink aria-pressed:text-ink max-md:min-h-9.5 max-md:in-[.calendar-bar]:flex-1 max-md:in-[.head]:flex-1 max-[361px]:in-[.head]:px-2"
           aria-pressed={value === key}
           onClick={() => choose(key)}
         >

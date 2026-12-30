@@ -12,6 +12,7 @@ import { spend } from '../videos/quota'
 import {
   dayOf,
   daysIn,
+  lately,
   midnight,
   shares,
   shift,
@@ -129,9 +130,10 @@ const sum = (list: (number | null)[]) =>
   list.some((x) => x !== null)
     ? list.reduce<number>((a, x) => a + (x ?? 0), 0)
     : null
+type Window = { since: number; until: number }
 // Instagram answers for at most 30 days at a time.
 function windows({ from, to }: Span) {
-  const list = []
+  const list: Window[] = []
   for (let start = from; start <= to; start = shift(start, 30)) {
     const end = shift(start, 29)
     const since = midnight(start) / 1000
@@ -150,6 +152,33 @@ const igTotals = [
   'saves',
   'shares',
 ]
+type Numbers = Record<string, number | null>
+function igNumbers(
+  current: Numbers,
+  previous: Numbers,
+  follows: Record<string, number>,
+): Overview['totals'] {
+  const both = (name: string): Total => ({
+    now: current[name],
+    before: previous[name] ?? null,
+  })
+  return {
+    views: both('views'),
+    reach: both('reach'),
+    interactions: both('total_interactions'),
+    likes: both('likes'),
+    comments: both('comments'),
+    saves: both('saves'),
+    shares: both('shares'),
+    gained: { now: follows.FOLLOWER ?? null, before: null },
+    lost: { now: follows.NON_FOLLOWER ?? null, before: null },
+  }
+}
+const bySize = (counts: Record<string, number>): Count[] =>
+  Object.entries(counts)
+    .filter(([, value]) => value > 0)
+    .map(([key, value]) => ({ key, value }))
+    .sort((x, y) => y.value - x.value)
 async function instagram(
   e: Env,
   a: Account,
@@ -166,12 +195,11 @@ async function instagram(
         ),
       token,
     ).then((r): any[] => r.data ?? [])
-  const { now, before } = spans('instagram', days)
   const totals = async (
-    span: Span,
+    spans: Window[],
   ): Promise<Record<string, number | null>> => {
     const answers = await Promise.all(
-      windows(span).map((w) =>
+      spans.map((w) =>
         read({
           metric: igTotals.join(),
           period: 'day',
@@ -195,9 +223,9 @@ async function instagram(
       ]),
     )
   }
-  const split = async (metric: string, dimension: string, span: Span) => {
+  const split = async (metric: string, dimension: string, spans: Window[]) => {
     const answers = await Promise.all(
-      windows(span).map((w) =>
+      spans.map((w) =>
         read({
           metric,
           period: 'day',
@@ -246,9 +274,34 @@ async function instagram(
       }))
       .filter((r) => r.key && r.value > 0)
   }
+  const { now, before } = spans('instagram', days)
+  if (days === 1) {
+    const { from, to, since, until } = lately()
+    const span = [since, until].map((x) => Math.floor(x / 1000))
+    const last = [{ since: span[0], until: span[1] }]
+    const [profile, current, follows, reached] = await Promise.all([
+      ask(base + '?fields=followers_count', token),
+      totals(last),
+      part(split('follows_and_unfollows', 'follow_type', last), {}),
+      part(split('reach', 'follow_type', last), {}),
+    ])
+    return {
+      from,
+      to,
+      rolling: true,
+      followers: number(profile.followers_count),
+      totals: igNumbers(current, {}, follows),
+      // One day has no days to compare, and the audience isn't about a period.
+      daily: {},
+      sources: bySize(reached),
+      ages: [],
+      genders: [],
+      countries: [],
+    }
+  }
   // Only the last 30 days have new followers by day.
   const recent = days <= 30
-  const lately = { from: days < 30 ? now.from : shift(now.to, -28), to: now.to }
+  const latest = { from: days < 30 ? now.from : shift(now.to, -28), to: now.to }
   const none: Count[] = []
   const [
     profile,
@@ -263,15 +316,15 @@ async function instagram(
     countries,
   ] = await Promise.all([
     ask(base + '?fields=followers_count', token),
-    totals(now),
+    totals(windows(now)),
     // Instagram keeps 90 days, so there's nothing to compare those with.
-    recent ? totals(before) : {},
+    recent ? totals(windows(before)) : {},
     part(series('reach', now), new Map<string, number>()),
     recent
-      ? part(series('follower_count', lately), new Map<string, number>())
+      ? part(series('follower_count', latest), new Map<string, number>())
       : new Map<string, number>(),
-    part(split('follows_and_unfollows', 'follow_type', now), {}),
-    recent ? part(split('reach', 'follow_type', now), {}) : {},
+    part(split('follows_and_unfollows', 'follow_type', windows(now)), {}),
+    recent ? part(split('reach', 'follow_type', windows(now)), {}) : {},
     part(people('age'), none),
     part(people('gender'), none),
     part(people('country'), none),
@@ -279,33 +332,15 @@ async function instagram(
   const list = daysIn(now)
   const daily = (found: Map<string, number>) =>
     list.map((day) => found.get(day) ?? null)
-  const both = (name: string): Total => ({
-    now: current[name],
-    before: (previous as typeof current)[name] ?? null,
-  })
-  const change = follows as Record<string, number>
   return {
     ...now,
     followers: number(profile.followers_count),
-    totals: {
-      views: both('views'),
-      reach: both('reach'),
-      interactions: both('total_interactions'),
-      likes: both('likes'),
-      comments: both('comments'),
-      saves: both('saves'),
-      shares: both('shares'),
-      gained: { now: change.FOLLOWER ?? null, before: null },
-      lost: { now: change.NON_FOLLOWER ?? null, before: null },
-    },
+    totals: igNumbers(current, previous, follows),
     daily: {
       reach: daily(reach),
       ...(gained.size > 0 && { gained: daily(gained) }),
     },
-    sources: Object.entries(reached as Record<string, number>)
-      .filter(([, value]) => value > 0)
-      .map(([key, value]) => ({ key, value }))
-      .sort((x, y) => y.value - x.value),
+    sources: bySize(reached),
     ages: shares(ages).sort((x, y) => x.key.localeCompare(y.key)),
     genders: shares(
       genders.map((g) => ({
@@ -326,9 +361,14 @@ async function instagramPosts(
   days: number,
 ): Promise<Posts> {
   const { now } = spans('instagram', days)
-  const since = midnight(now.from)
-  // Where the first day after the period begins.
-  const until = midnight(shift(now.to, 1))
+  const { since, until } =
+    days === 1
+      ? lately()
+      : {
+          since: midnight(now.from),
+          // Where the first day after the period begins.
+          until: midnight(shift(now.to, 1)),
+        }
   const list = await ask(
     graph(e) +
       '/' +
@@ -337,8 +377,8 @@ async function instagramPosts(
       new URLSearchParams({
         fields:
           'id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count',
-        since: String(since / 1000),
-        until: String(until / 1000),
+        since: String(Math.floor(since / 1000)),
+        until: String(Math.floor(until / 1000)),
         limit: String(most + 1),
       }),
     token,
@@ -755,9 +795,9 @@ export function insightRoutes(app: Hono<AppEnv>) {
     app.get(path, async (c) => {
       const e = c.env
       const days = z
-        .enum(['7', '30', '90'])
+        .enum(['1', '7', '30', '90'])
         .safeParse(c.req.query('days') ?? '30')
-      check(days.success, 'Choose 7, 30 or 90 days')
+      check(days.success, 'Choose 1, 7, 30 or 90 days')
       const n = Number(days.data)
       const video = c.req.param('video') ?? ''
       check(!video || videoId.safeParse(video).success, 'Choose a video')
@@ -775,6 +815,10 @@ export function insightRoutes(app: Hono<AppEnv>) {
         .get()
       check(a, 'This account is no longer connected.', 404)
       check(!video || a.provider === 'youtube', 'Choose a YouTube video')
+      check(
+        n > 1 || a.provider === 'instagram',
+        'YouTube takes up to three days to count views. Choose 7, 30 or 90 days.',
+      )
       if (a.mode === 'demo')
         return c.json({ ...sample(a, n, video), at: Date.now(), sample: true })
       if (!a.insights) throw denied()
