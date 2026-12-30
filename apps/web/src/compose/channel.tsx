@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import { Choice } from '../shared/choice'
 import { PlatformIcon } from '../shared/brand'
 import {
@@ -9,12 +9,12 @@ import {
   type Footage,
 } from './cover'
 import { capitalize, field } from '../shared/page'
-import { expired, type Account, type Platform } from '../accounts/accounts'
+import type { Account, Platform } from '../accounts/accounts'
+import { Destinations, OnlyAccount, Several } from './destinations'
 import { CaptionCount, Room, ReelOptions, ShortOptions } from './options'
 import {
   allOwn,
   channelsFor,
-  platformName,
   sharedText,
   type Channel,
   type Draft,
@@ -135,10 +135,6 @@ function Fields({
   )
 }
 
-const pickRow =
-  'flex min-h-10 flex-wrap items-center gap-x-2.5 gap-y-0.5 py-0.75 pr-1.25 pl-3 '
-const pickName =
-  'check min-h-8.5 min-w-0 flex-[1_1_150px] cursor-pointer text-ink'
 // One platform in the composer: whether to post there, to which accounts, and
 // with what text.
 export function ChannelCard({
@@ -170,20 +166,23 @@ export function ChannelCard({
   const mine = accounts.filter((a) => a.provider === p)
   const picked = channelsFor(d, p, accounts)
   const lost = picked.filter((c) => !mine.some((a) => a.id === c.id))
-  const listed =
-    mine.length > 1 ||
-    (mine.length > 0 && lost.length > 0) ||
-    picked.some((c) => c.custom)
-  // An only account can't be left out. The platform's own checkbox does that.
-  const only = mine.length === 1 && !lost.length
   const live = picked.filter((c) => !lost.includes(c))
+  // An only account can't be left out. The platform's own switch does that.
+  const only = mine.length === 1 && !lost.length
   const allCustom = allOwn(d, p, accounts)
-  const all = mine.every((a) => picked.some((c) => c.id === a.id))
-  const change = (next: Channel[], id?: string) =>
+  const sharing = mine.filter((a) => live.some((c) => c.id === a.id && !c.custom))
+  const card = useRef<HTMLElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const goes = useRef<HTMLInputElement>(null)
+  const id = useId()
+  function change(next: Channel[], id?: string) {
+    for (const c of picked)
+      if (!next.some((x) => x.id === c.id)) remembered.current[c.id] = c.custom
     edit(
       { channels: [...d.channels.filter((c) => c.provider !== p), ...next] },
       id,
     )
+  }
   const customize = (id: string, custom: Channel['custom']) =>
     change(
       picked.map((c) => (c.id === id ? { ...c, custom } : c)),
@@ -194,154 +193,95 @@ export function ChannelCard({
     id,
     custom: remembered.current[id] ?? null,
   })
-  function toggle(id: string, on: boolean) {
-    if (on) return change([...picked, add(id)], id)
-    remembered.current[id] = picked.find((c) => c.id === id)?.custom ?? null
-    change(picked.filter((c) => c.id !== id))
-  }
   return (
-    <section className="card channel">
-      <label className="group strip cursor-pointer has-[input:not(:checked)]:text-muted">
+    <section ref={card} className="card channel @container">
+      <div className="strip flex-wrap has-[>input:not(:checked)]:text-muted @min-[26em]:flex-nowrap">
+        {/* Wide, so that a press beside the name counts too. */}
+        <label
+          htmlFor={id}
+          className="flex flex-[1_0_auto] cursor-pointer items-center gap-2.5 self-stretch"
+        >
+          <PlatformIcon name={p} />
+          {p === 'instagram' ? 'Instagram Reel' : 'YouTube Short'}
+        </label>
+        {d[p] &&
+          (only ? (
+            <OnlyAccount account={mine[0]} />
+          ) : (
+            mine.length > 0 && (
+              <Destinations
+                p={p}
+                mine={mine}
+                picked={picked}
+                trigger={trigger}
+                toggle={(id, on) =>
+                  on
+                    ? change([...picked, add(id)], id)
+                    : change(picked.filter((c) => c.id !== id))
+                }
+                toggleAll={(on) =>
+                  change(
+                    on
+                      ? [
+                          ...picked,
+                          ...mine
+                            .filter((a) => !picked.some((c) => c.id === a.id))
+                            .map((a) => add(a.id)),
+                        ]
+                      : lost,
+                  )
+                }
+                customize={(id) =>
+                  customize(id, remembered.current[id] ?? sharedText(d, p))
+                }
+                toText={(id) =>
+                  card.current
+                    ?.querySelector<HTMLElement>(
+                      `[data-account="${CSS.escape(id)}"] :is(input, textarea)`,
+                    )
+                    ?.focus()
+                }
+              />
+            )
+          ))}
         <input
+          ref={goes}
+          id={id}
           type="checkbox"
           className={toggleLook}
           checked={d[p]}
           onChange={(e) => edit({ [p]: e.target.checked })}
-        />{' '}
-        <PlatformIcon name={p} />
-        {p === 'instagram' ? 'Instagram Reel' : 'YouTube Short'}
-        {d[p] && mine.length === 1 && !listed && (
-          <small title={mine[0].label}>{mine[0].label}</small>
-        )}
-      </label>
+        />
+      </div>
       {d[p] && (
         <div className="grid grid-cols-1 gap-3.5 p-4">
           <strong role="alert">{problem}</strong>
           {!problem && advice && <small>{advice}</small>}
-          {listed && (
-            <div
-              className="picks rounded-control border border-line"
-              role="group"
-              aria-label={platformName[p] + ' accounts'}
-            >
-              <div className={pickRow + 'justify-between font-[520]'}>
-                <span>Post to</span>
-                {mine.length > 2 && (
-                  <button
-                    type="button"
-                    className="quiet"
-                    onClick={() =>
-                      change(
-                        all
-                          ? lost
-                          : [
-                              ...picked,
-                              ...mine
-                                .filter(
-                                  (a) => !picked.some((c) => c.id === a.id),
-                                )
-                                .map((a) => add(a.id)),
-                            ],
-                      )
-                    }
-                  >
-                    {all ? 'Clear all' : 'Select all'}
-                  </button>
-                )}
-              </div>
-              {mine.map((a) => {
-                const c = picked.find((c) => c.id === a.id)
-                return (
-                  <div key={a.id} className="border-t border-line">
-                    <div className={pickRow}>
-                      {only ? (
-                        <span className={pickName}>
-                          <bdi>{a.label}</bdi>
-                        </span>
-                      ) : (
-                        <label className={pickName}>
-                          <input
-                            type="checkbox"
-                            checked={!!c}
-                            onChange={(e) => toggle(a.id, e.target.checked)}
-                          />
-                          <span className="min-w-0 wrap-anywhere">
-                            <bdi>{a.label}</bdi>
-                          </span>
-                        </label>
-                      )}
-                      {expired(a) && (
-                        <small className="error pr-1.75">Reconnect needed</small>
-                      )}
-                      {c && (
-                        <button
-                          type="button"
-                          className="quiet ml-auto"
-                          aria-label={
-                            (c.custom ? 'Use shared text for ' : 'Customize ') +
-                            a.label
-                          }
-                          onClick={() => {
-                            if (c.custom) remembered.current[a.id] = c.custom
-                            customize(
-                              a.id,
-                              c.custom
-                                ? null
-                                : (remembered.current[a.id] ??
-                                    sharedText(d, p)),
-                            )
-                          }}
-                        >
-                          {c.custom ? 'Use shared text' : 'Customize'}
-                        </button>
-                      )}
-                    </div>
-                    {c?.custom && (
-                      <div
-                        className="grid gap-3.5 pt-1 pr-3 pb-3.5 pl-8.75 max-md:pl-3"
-                        role="group"
-                        aria-label={'Text for ' + a.label}
-                      >
-                        <Fields
-                          own
-                          p={p}
-                          footage={footage}
-                          busy={busy}
-                          value={c.custom}
-                          edit={(next) =>
-                            customize(a.id, { ...c.custom, ...next })
-                          }
-                        />
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-              {lost.length > 0 && (
-                <div className="border-t border-line">
-                  <div className={pickRow}>
-                    <small className="error pr-1.75">
-                      {lost.length === 1
-                        ? 'An account chosen for this draft is no longer connected.'
-                        : lost.length +
-                          ' accounts chosen for this draft are no longer connected.'}
-                    </small>
-                    <button
-                      type="button"
-                      className="quiet ml-auto"
-                      onClick={() =>
-                        change(picked.filter((c) => !lost.includes(c)))
-                      }
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              )}
+          {lost.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-control bg-soft py-0.75 pr-1.25 pl-3">
+              <small className="error min-w-0 flex-[1_1_200px]">
+                {lost.length === 1
+                  ? 'An account chosen for this draft is no longer connected.'
+                  : lost.length +
+                    ' accounts chosen for this draft are no longer connected.'}
+              </small>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => {
+                  goes.current?.focus({ preventScroll: true })
+                  change(live)
+                }}
+              >
+                Remove
+              </button>
             </div>
           )}
-          {!allCustom && live.some((c) => c.custom) && (
-            <small>The other accounts use this text.</small>
+          {sharing.length > 0 && sharing.length < live.length && (
+            <small className="flex min-w-0 gap-1">
+              <span className="flex-none">Text for</span>
+              <Several of={sharing} mine={mine} />
+            </small>
           )}
           {!allCustom && (
             <Fields
@@ -351,6 +291,50 @@ export function ChannelCard({
               edit={(next) => edit(next, live.find((c) => !c.custom)?.id)}
             />
           )}
+          {mine.map((a) => {
+            const custom = live.find((c) => c.id === a.id)?.custom
+            return (
+              custom && (
+                <div
+                  key={a.id}
+                  data-account={a.id}
+                  className="min-w-0 rounded-control border border-line"
+                  role="group"
+                  aria-label={'Text for ' + a.label}
+                >
+                  <div className="flex flex-wrap items-center gap-x-2.5 border-b border-line py-0.75 pr-1.25 pl-3">
+                    <small className="min-w-0 flex-[1_1_150px] wrap-anywhere">
+                      Text for <bdi className="text-ink">{a.label.trim()}</bdi>
+                    </small>
+                    <button
+                      type="button"
+                      className="quiet ml-auto"
+                      aria-label={'Use shared text for ' + a.label}
+                      onClick={() => {
+                        remembered.current[a.id] = custom
+                        ;(trigger.current ?? goes.current)?.focus({
+                          preventScroll: true,
+                        })
+                        customize(a.id, null)
+                      }}
+                    >
+                      Use shared text
+                    </button>
+                  </div>
+                  <div className="grid gap-3.5 p-3">
+                    <Fields
+                      own
+                      p={p}
+                      footage={footage}
+                      busy={busy}
+                      value={custom}
+                      edit={(next) => customize(a.id, { ...custom, ...next })}
+                    />
+                  </div>
+                </div>
+              )
+            )
+          })}
           {children}
         </div>
       )}

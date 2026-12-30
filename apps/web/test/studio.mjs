@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createUser, signIn } from '../../api/test/identity.mjs'
-import { dropdown, pick } from './pick.mjs'
+import { dropdown, pick, posting } from './pick.mjs'
 import { checkHighlight } from './highlight.mjs'
 const buffer = execFileSync('ffmpeg', [
   '-loglevel',
@@ -1318,6 +1318,11 @@ try {
   await p.getByText('Published to 1 account.').waitFor({ timeout: 20000 })
   await visit('History')
   await p.locator('.record .published').nth(1).waitFor({ timeout: 12000 })
+  // Each says when, in full, with nothing to open.
+  const times = await p.locator('.record time').allInnerTexts()
+  assert.equal(times.length, 2)
+  for (const time of times) assert.match(time, new RegExp(String(new Date().getFullYear())))
+  assert.equal(await p.locator('.record button').count(), 0)
   // Now that it's out everywhere, it can only be deleted from here.
   await p.getByRole('button', { name: 'Open post', exact: true }).waitFor()
   await p.getByRole('button', { name: 'Delete My test draft' }).first().click()
@@ -1403,14 +1408,28 @@ try {
   await p.getByText(/already connected/).waitFor({ state: 'detached' })
   assert.equal(await overflow(), 0)
   await visit('Create')
-  const include = p.getByRole('checkbox', { name: second, exact: true })
-  assert.equal(await include.isChecked(), false)
-  await include.check()
-  await click('Customize ' + second)
+  const goes = p.getByRole('button', { name: ', YouTube accounts' })
+  const customize = (name) =>
+    posting(p, 'YouTube', () => click('Customize ' + name))
+  const include = (on) =>
+    posting(p, 'YouTube', (list) =>
+      list.getByRole('checkbox', { name: second, exact: true }).setChecked(on),
+    )
+  assert.equal(await goes.innerText(), 'Sample channel')
+  await posting(p, 'YouTube', async (list) => {
+    // With one account, there's nothing to tell apart.
+    assert.equal(await list.getByRole('button', { name: /^Customize/ }).count(), 0)
+    await list.getByRole('checkbox', { name: second, exact: true }).check()
+    await shot('destinations')
+  })
+  assert.equal((await goes.innerText()).replace(/\s+/g, ' '), 'Sample channel +1')
+  await customize(second)
   const own = p
     .getByRole('group', { name: 'Text for ' + second })
     .getByLabel('Title')
   assert.equal(await own.inputValue(), 'My test draft')
+  // It's ready to be written.
+  assert.equal(await own.evaluate((el) => el === document.activeElement), true)
   await own.fill('Second channel title')
   // Its image is its own too. The other channel keeps the shared one.
   const texts = p.getByRole('group', { name: 'Text for ' + second })
@@ -1451,14 +1470,14 @@ try {
     await p.locator('aside').getByText(name).waitFor({ timeout: 15000 })
   }
   await swap('export.mp4', buffer)
-  await click('Customize ' + second)
+  await customize(second)
   await texts.getByText('YouTube picks a frame.').waitFor()
   await swap('reel.mp4', file.buffer)
-  await include.uncheck()
+  await include(false)
   await p.getByText(/Not selected above, but still scheduled/).waitFor()
-  await include.check()
+  await include(true)
   assert.equal(await own.inputValue(), 'Better title')
-  await click('Customize Sample channel')
+  await customize('Sample channel')
   await visit('Scheduled')
   await p.locator('.record').getByText('Better title').waitFor()
   await visit('Accounts')

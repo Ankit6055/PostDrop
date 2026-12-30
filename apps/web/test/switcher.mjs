@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
 import { createUser, signIn } from '../../api/test/identity.mjs'
-import { dropdown, pick } from './pick.mjs'
+import { dropdown, pick, posting } from './pick.mjs'
 
 const video = execFileSync(
   'ffmpeg',
@@ -89,7 +89,7 @@ function studio(p) {
     ask,
     // The first line of each is its platform.
     cards: async () =>
-      (await p.locator('.channel > label').allInnerTexts()).map(
+      (await p.locator('.channel > .strip > label').allInnerTexts()).map(
         (x) => x.trim().split('\n')[0],
       ),
     rows: () => p.locator('.publishing .list b').allInnerTexts(),
@@ -344,7 +344,13 @@ async function together() {
   await click('New post')
   await click('Start new post')
   assert.deepEqual(await s.cards(), ['YouTube Short'])
-  await p.getByLabel(second, { exact: true }).waitFor()
+  assert.equal(
+    await p.getByRole('button', { name: ', YouTube accounts' }).innerText(),
+    'Choose accounts',
+  )
+  await posting(p, 'YouTube', (list) =>
+    list.getByLabel(second, { exact: true }).waitFor(),
+  )
 
   // Each tab keeps its own choice. A new one begins with the last.
   const other = studio(await context.newPage())
@@ -374,7 +380,12 @@ async function choices() {
   const { p, click, visit, only, include, shows, ask } = s
   await three(s)
   const reel = p.getByRole('checkbox', { name: 'Instagram Reel' })
-  const to = (name) => p.locator('.picks').getByLabel(name, { exact: true })
+  const to = (name, on) =>
+    posting(p, 'YouTube', async (list) => {
+      const box = list.getByLabel(name, { exact: true })
+      if (on !== undefined) await box.setChecked(on)
+      return box.isChecked()
+    })
 
   // Going from one account to another, and adding one, takes a single visit.
   await visit('Accounts')
@@ -428,18 +439,18 @@ async function choices() {
 
   // So do the accounts that were picked, when another is worked on.
   await reel.check()
-  await to(yt).check()
-  await to(second).check()
+  await to(yt, true)
+  await to(second, true)
   await only(yt)
   await p.getByLabel('Title').fill('Chosen well')
   await only('All accounts')
   assert.deepEqual(
-    [await reel.isChecked(), await to(yt).isChecked(), await to(second).isChecked()],
+    [await reel.isChecked(), await to(yt), await to(second)],
     [true, true, true],
   )
 
   // Updating a scheduled post leaves the hidden accounts as they were.
-  await to(second).uncheck()
+  await to(second, false)
   await pick(dropdown(p, 'Visibility'), 'Public')
   await pick(dropdown(p, 'Made for kids?'), 'No')
   await s.upload('chosen.mp4')
@@ -472,7 +483,7 @@ async function choices() {
   // A tick from when an account was shown doesn't count once it's hidden.
   await only('All accounts')
   await visit('Create')
-  await to(second).check()
+  await to(second, true)
   const box = p.locator('.publishing').getByLabel('Include ' + second)
   await box.uncheck()
   await box.check()
@@ -481,6 +492,21 @@ async function choices() {
   assert.equal(await box.isChecked(), true)
   await only(yt)
   assert.equal(await box.isChecked(), false)
+
+  // Taking everything out at once keeps what was written for one account.
+  await only('All accounts')
+  await posting(p, 'YouTube', () => click('Customize ' + second))
+  const own = p.getByRole('group', { name: 'Text for ' + second }).getByLabel('Title')
+  await own.fill('Only here')
+  const button = p.getByRole('button', { name: ', YouTube accounts' })
+  await to(yt, false)
+  await to(second, false)
+  assert.equal(await button.innerText(), 'Choose accounts')
+  await p.getByText('Choose at least one account above.').waitFor()
+  await to(second, true)
+  assert.equal(await own.inputValue(), 'Only here')
+  await click('Use shared text for ' + second)
+  assert.match(await s.focused(), /, YouTube accounts$/)
   await context.close()
 }
 

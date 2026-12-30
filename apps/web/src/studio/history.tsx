@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronDown, Film } from 'lucide-react'
+import { ArrowUpRight, Film } from 'lucide-react'
 import { useEffect, useState, type ComponentProps } from 'react'
 import { api } from '../shared/api'
 import { PlatformIcon } from '../shared/brand'
@@ -54,21 +54,6 @@ function dayName(at: number) {
       year: day.getFullYear() === now.getFullYear() ? undefined : 'numeric',
     }),
   }
-}
-
-// Only what the heading of its day doesn't say already.
-function moment(at: number, day: number) {
-  const d = new Date(at)
-  if (sameDay(at, new Date(day)))
-    return d.toLocaleTimeString(undefined, { timeStyle: 'short' })
-  if (d.getFullYear() !== new Date().getFullYear()) return when(at)
-  return d.toLocaleString(undefined, {
-    calendar,
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-  })
 }
 
 // The image chosen here, or else the one YouTube shows. Its middle is the whole
@@ -177,8 +162,7 @@ export function Attempts({ job }: { job: Job }) {
   )
 }
 
-function Stop({ job: j, day }: { job: Job; day: number }) {
-  const [opened, open] = useState(false)
+function Stop({ job: j }: { job: Job }) {
   const account = j.label.trim() || 'Disconnected account'
   return (
     <li className={'record ' + stopRow}>
@@ -187,34 +171,19 @@ function Stop({ job: j, day }: { job: Job; day: number }) {
         <span className="sr-only">{platformName[j.provider]} </span>
         <bdi>{account}</bdi>
       </span>
-      {/* What happened opens right below the status it explains. */}
-      <button
-        type="button"
-        className="group/toggle tap col-start-2 min-h-6 flex-wrap justify-start justify-self-start gap-x-2.5 gap-y-1 rounded-sm text-left text-muted hover:text-ink @min-[48rem]:col-start-3"
-        aria-expanded={opened}
-        onClick={() => open(!opened)}
-      >
-        <span className="sr-only">Attempts: </span>
+      <span className="col-start-2 flex min-h-6 flex-wrap items-center gap-x-2.5 gap-y-1 @min-[48rem]:col-start-3">
         <strong className={'status ' + j.status}>{status(j)}</strong>
-        <span className="flex items-center gap-1 text-caption font-normal whitespace-nowrap">
-          <time
-            dateTime={new Date(j.updated).toISOString()}
-            title={when(j.updated)}
-          >
-            {moment(j.updated, day)}
-          </time>
-          <ChevronDown className="size-3.5 transition-transform group-aria-expanded/toggle:rotate-180 motion-reduce:transition-none" />
-        </span>
-      </button>
+        <time
+          className="text-caption text-muted tabular-nums"
+          dateTime={new Date(j.updated).toISOString()}
+        >
+          {when(j.updated)}
+        </time>
+      </span>
       {j.reason && (
         <small className="col-start-2 max-w-[75ch] self-start @min-[48rem]:row-start-2">
           {j.reason}
         </small>
-      )}
-      {opened && (
-        <div className="col-start-2 self-start @min-[48rem]:col-[3/-1] @min-[48rem]:row-start-2">
-          <Attempts job={j} />
-        </div>
       )}
       {j.link && (
         <a
@@ -232,7 +201,7 @@ function Stop({ job: j, day }: { job: Job; day: number }) {
 }
 
 function Item({
-  entry: { post: id, at, jobs },
+  entry: { post: id, jobs },
   post,
   busy,
   open,
@@ -262,7 +231,7 @@ function Item({
       </h3>
       <ul className="col-span-2 grid content-start gap-3 @min-[42rem]:col-[2/-1] @min-[42rem]:row-start-2 @min-[42rem]:gap-2.5">
         {jobs.map((j) => (
-          <Stop key={j.id} job={j} day={at} />
+          <Stop key={j.id} job={j} />
         ))}
       </ul>
       {jobs[0].gone ? (
