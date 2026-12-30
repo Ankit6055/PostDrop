@@ -380,37 +380,108 @@ follows the latest 500 posts, and the calendar asks for the weeks it shows when 
 are more.
 
 #### Analytics
-`GET /api/analytics/:account` and `/posts` read one account's statistics for 7, 30 or
-90 days (`insights.ts`), or for the last 24 hours on Instagram. Answers are kept for 15 minutes in `account_insights` and
-deleted after a week or with the account. If a refresh fails, the older numbers are
-shown with the reason. The demo makes its numbers up (`sample.ts`) and says so.
+One account at a time, under `/api/analytics/:account` (`insights.ts`). `instagram.ts` and
+`youtube.ts` ask the platforms, through `ask.ts`.
 
+| Route | What it has | Kept for |
+| --- | --- | --- |
+| `?days=1`, `7`, `30` or `90` | Totals, days, and where views come from | 15 minutes, a single day 5 |
+| `/posts?days=` | Posts of the period and everything since. `older=` asks for more | 15 minutes, older ones an hour |
+| `/latest` | The newest posts and what the account has right now | 2 minutes |
+| `/posts/:post` | Everything about one post, and how it grew | 5 minutes |
+| `/audience` | Instagram: who follows, was reached and interacted, and when followers are online | 6 hours |
+| `/stories` | Instagram: stories that are up, and those that ended in the last three weeks | 4 minutes |
+| `/days?days=` | Instagram: views and interactions of each day, 30 days per request | 15 minutes |
+
+The page asks again by itself while somebody looks at it, and **Refresh** (`fresh=1`) at most
+once a minute. Answers are in `account_insights` and deleted after a week or with the account.
+If a refresh fails, the older numbers are shown with their time, the reason and what helps. If
+another period can't be loaded, the page keeps the one it has and says which that is. The
+demo makes its numbers up (`sample.ts`) and says so.
+
+- **New posts show up at once.** YouTube's reports take two to three days, so a new video has
+  its views, likes and comments from the video itself, and says that the rest is on its way.
+  Planned uploads are on the channel's list too, so up to 100 are looked at for the newest five.
+  Instagram's list goes up to now, although its days end yesterday.
+- **How a post grows** isn't something the platforms tell. `track.ts` runs with the cron and
+  writes down views, likes and comments of what was published here: at most every half an hour
+  for two days, then every six hours until it's a week old. It makes six calls per run, so with
+  many posts it takes longer. Other posts are written down whenever somebody looks.
+  `post_readings` keeps that for 28 days.
+- **Stories** lose their numbers on Instagram after a day. `stories.ts` keeps the last ones
+  that were read. It also runs with the cron, one account per run and each every three hours,
+  for accounts whose statistics somebody looked at in the last week. It reads five at a time,
+  unread ones first, and goes on in the next run while some are unread.
+- **Long lists.** Instagram's posts come 30 at a time, since each takes a call. The page gets
+  up to 120 by itself, so that what did best and the best times aren't about a few. Where
+  there are more, it says which posts these are.
+- **Posts of others** that an Instagram account is a collaborator on are shown with whose they
+  are, up to 150 of them. Instagram gives only their counts, and views include ads, so nothing
+  is compared with them. Meta names `instagram_basic` for it. If it's refused, they're left out.
+- **Limits.** One request makes at most 47 calls (`ask.ts`), since Cloudflare's free plan
+  allows 50, and six at a time. After three that never came, it stops waiting for more. When
+  PostDrop's share of YouTube's allowance is used up, videos known from one of the lists still
+  get their counts and reports, which don't take any of it. The cron's tasks share 50 as well.
+  When a platform says that it's too much, that account rests for 15 minutes.
+- **One call that fails never hides the rest.** Each page only needs one thing, such as the
+  totals of the period or the list of posts. Everything else goes through `ask.optional`. What a
+  platform refuses is left out. After an outage, the last known numbers stand in for up to a day,
+  `missing` names those parts, the page says so and tries again after five minutes.
+- **Error 1 from Instagram**, "An unknown error has occurred", is what it answers when it's out
+  of order, and also when it doesn't have a number. PostDrop tries once more, then asks in
+  another way. If neither works, `missing` names the part (`ask.doubts`). What Instagram sent
+  before stands in for it, as after an outage. Where there's nothing from before, the page says
+  that Instagram may not have it for this account, and asks again after 15 minutes.
+- **The last 24 hours** (`days=1`) are only there for Instagram, and run up to now. It can take
+  48 hours to count everything, so they have no earlier period and say that they're still
+  updating. YouTube has no such numbers, so it's refused there. Meta doesn't say whether it
+  rounds these times to whole days. **Compare them with the Instagram app.**
+- **Instagram's days** can take up to 48 hours to be counted. A day's views and interactions are
+  read again every hour until what's kept was read two days after it ended. One without views is
+  tried again once a day.
+- **An empty answer** is how Instagram says that there's nothing, but also that it can't tell
+  right now. So whole days that had numbers a moment ago keep them (`ask.empty`), and the page
+  says that something is older. Where there were none, it's an account without numbers. The
+  audience of one with 100 followers or more is asked for again after 15 minutes.
+- **90 days are three questions** to Instagram, and it has nothing from before an account was a
+  professional one. All sums leave such a window out, `without` has its days, and the page
+  names them. If the same days had more before, those totals stay for up to a day. A breakdown
+  that lacks a window with totals isn't shown, since a sum of the others would be wrong, unless
+  that window's own total is zero. **Look at 90 days of an account that became professional
+  lately**: Meta doesn't say whether it answers with nothing, a refusal or error 1.
+- **Counting changes.** `recounts.ts` has the days since which Instagram counts interactions and
+  YouTube counts views in another way. The page explains each while such a day is part of what is
+  compared. Meta says that asking about the same days now gives other interactions than before,
+  so the two periods it compares are counted the same way.
 - Reading statistics is an optional permission. Accounts connected before it existed
   keep publishing, and ask to be reconnected in Analytics.
 - YouTube's developer policies (III.E.4) don't allow adding channels together or
   working out new numbers from theirs. PostDrop shows YouTube's own numbers, with the
-  earlier period next to them. Percent changes, engagement and best times are only
+  earlier period next to them. Subscribers come rounded to three figures, and a channel that
+  hides them still sees its own. Percent changes, engagement and best times are only
   worked out for Instagram.
 - Instagram counts reach for up to 30 days at a time, and the same person can be in
-  two of those, so 90 days has no total reach. It keeps numbers for 90 days, so those
-  have no earlier period either. Audience details need 100 followers.
-- Both platforms count days in Pacific time. Instagram's periods end yesterday, and
-  YouTube's two days earlier, since it takes up to three days to count one.
-- The last 24 hours run up to now. Instagram can take 48 hours to count everything, so
-  they have no earlier period and say that they're still updating. YouTube has no such
-  numbers, so `days=1` is refused for it. Meta doesn't document whether it rounds these
-  times to whole days. **Compare the first real answer with the Instagram app.**
+  two of those, so 90 days has no total reach. Who saw the posts is told in views instead. It
+  keeps numbers for 90 days, so those have no earlier period either. Who follows and when
+  they're online need 100 followers. In autumn, 30 days are an hour longer than Instagram
+  takes, so the last hour is missing from that period's totals, though not from its days.
+- Meta calls `reels_skip_rate` a percentage, so it's shown as one. **Compare it with the
+  Instagram app.**
+- Both platforms count days in Pacific time. YouTube's period ends with the last day its
+  reports have.
+- Instagram doesn't say which time zone the hours of `online_followers` are in. They're taken
+  for Pacific time, and the page says so. **Compare them with the Instagram app.**
 - A call that fails is tried once more. An outage is never kept as missing numbers.
 
 Before live use, add `instagram_manage_insights` to the Meta app's configuration (App
 Review for other people's accounts), and enable the YouTube Analytics API and add
-`yt-analytics.readonly` to the Google consent screen. Apply migration 0010 before
-deploying this code. Statistics have only run against mocked providers.
+`yt-analytics.readonly` to the Google consent screen. Apply migrations 0010 and 0016
+**before** deploying this code.
 
 #### YouTube: more numbers, and changes after posting
 A channel also shows engaged views, Shorts next to long videos, what people searched for, and
-how many viewers subscribe. **Details** on a video (`/api/analytics/:account/videos/:video`)
-shows which moments people keep watching and how its thumbnail does.
+how many viewers subscribe. **Details** on a video shows which moments people keep watching
+and how its thumbnail does.
 
 - Google only gives thumbnail numbers as daily files. `reach.ts` orders them per channel, and
   the cron looks for new ones every six hours. Counting starts with the order, the first file
@@ -426,7 +497,7 @@ Analytics asks for one where it's needed. What Google granted is in `extras` of 
 | Permission | Scope | For |
 | --- | --- | --- |
 | `manage` | `youtube.force-ssl` | Comments, title, description, tags, playlists and captions (`videos.ts`) |
-| `revenue` | `yt-analytics-monetary.readonly` | Estimated revenue, for channels in the Partner Program |
+| `revenue` | `yt-analytics-monetary.readonly` | Estimated revenue and how ads did, for channels in the Partner Program |
 
 - Every change first checks that the video belongs to the channel. A change whose answer is
   unclear is never sent again by itself; the creator is told to look on YouTube.

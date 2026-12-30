@@ -139,6 +139,26 @@ export const reachDays = sqliteTable(
     index('reach_by_day').on(t.day),
   ],
 )
+// How a post grew, as the platforms only tell what it has at the moment. A row
+// without numbers says that they were asked for in vain.
+export const readings = sqliteTable(
+  'post_readings',
+  {
+    account: text()
+      .notNull()
+      .references(() => connections.id, { onDelete: 'cascade' }),
+    // The platform's own name for the post.
+    post: text().notNull(),
+    at: integer().notNull(),
+    views: integer(),
+    likes: integer(),
+    comments: integer(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.account, t.post, t.at] }),
+    index('old_readings').on(t.at),
+  ],
+)
 // What each creator used of the YouTube quota that everyone shares, by Pacific
 // day. Uploads have an allowance of their own.
 export const quotaDays = sqliteTable(

@@ -6,7 +6,7 @@ import * as fc from 'fast-check'
 import { seal, unseal } from '../src/accounts/accounts.ts'
 import { jpegSize } from '../src/media/images.ts'
 import { draft } from '../src/media/media.ts'
-import { sampleOverview, samplePosts } from '../src/insights/sample.ts'
+import * as sample from '../src/insights/sample.ts'
 import { report } from '../src/shared.ts'
 import { dayOf, daysIn, midnight, shares, shift, spans } from '../src/insights/statistics.ts'
 import { crowded, hashtags, mentions, tagLength } from '../src/publishing/text.ts'
@@ -255,12 +255,15 @@ test('a draft is written down the same way, whatever order it arrives in', async
 test('made-up statistics are whole for any account', async () => {
   await holds(provider, fc.string(), period, (provider, external, days) => {
     const account = { provider, external }
-    const { totals, daily, followers } = sampleOverview(account, days)
+    const { totals, daily, followers } = sample.overview(account, days)
     assert.ok(followers > 0)
     for (const list of Object.values(daily)) assert.equal(list.length, days)
     for (const { now, before } of Object.values(totals))
       for (const n of [now, before]) assert.ok(n === null || (Number.isFinite(n) && n >= 0))
-    const { posts } = samplePosts(account, days)
+    const { posts } = sample.posts(account, days)
     assert.equal(new Set(posts.map((p) => p.id)).size, posts.length)
+    // The newest is always among them, whatever the period.
+    const { posts: newest } = sample.latest(account)
+    assert.ok(posts.some((p) => p.id === newest[0].id))
   })
 })

@@ -11,6 +11,8 @@ import { accountRoutes } from './accounts/accounts'
 import { pictureRoutes } from './accounts/pictures'
 import { insightRoutes } from './insights/insights'
 import { collect } from './insights/reach'
+import { gather } from './insights/stories'
+import { track } from './insights/track'
 import { videoRoutes } from './videos/videos'
 import { draftRoutes } from './publishing/drafts'
 import { jobRoutes } from './publishing/jobs'
@@ -154,6 +156,8 @@ export default {
       cleanup,
       revoke,
       retain,
+      track,
+      gather,
       collect,
     }))
       await task(e).catch((error) => report(name, error))

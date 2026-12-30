@@ -68,6 +68,7 @@ export const X = line('M5 5l14 14M5 19 19 5')
 export const Check = line('m3.5 12 5.4 5.4L20.5 5.8')
 export const Ellipsis = icon(<path strokeWidth="3.6" d="M4.5 12h0m7.5 0h0m7.5 0h0" />)
 export const ExternalLink = line('M10 4H7a4 4 0 0 0-4 4v9a4 4 0 0 0 4 4h9a4 4 0 0 0 4-4v-3M13 3h8v8m0-8L10 14')
+export const Download = line('M12 3v12m-6-6 6 6 6-6M3 16v1a4 4 0 0 0 4 4h10a4 4 0 0 0 4-4v-1')
 export const RefreshCw = line('M21 4v5h-5m4.5-.5a9.2 9.2 0 0 0-17 0M3 20v-5h5m-4.5.5a9.2 9.2 0 0 0 17 0')
 export const LoaderCircle = line('M12 2.5a9.5 9.5 0 1 1-9.5 9.5')
 const panel = (arrow: string) => icon(

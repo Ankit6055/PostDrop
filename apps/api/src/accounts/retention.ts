@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { createDb } from '../db'
 import { connections } from '../db/schema'
 import { lostAccess, report } from '../shared'
+import { kept } from '../insights/history'
 import { reachKept } from '../insights/reach'
 import { dayOf } from '../insights/statistics'
 
@@ -59,6 +60,7 @@ export async function retain(e: Env) {
     e.DB.prepare('DELETE FROM youtube_quota WHERE day<?').bind(
       dayOf(now - 7 * day),
     ),
+    e.DB.prepare('DELETE FROM post_readings WHERE at<?').bind(now - kept * day),
     e.DB.prepare('DELETE FROM reach_days WHERE day<?').bind(
       dayOf(now - reachKept * day),
     ),

@@ -2,7 +2,7 @@ import type { Format } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'
 import { amount, labelOf, metrics } from './metrics'
 import { Panel } from './parts'
-import { formats as names } from './posts'
+import { formats as names } from './post'
 import { term, value } from './table'
 
 const keys = ['views', 'engaged', 'minutes', 'watched', 'percent']
@@ -10,14 +10,19 @@ const keys = ['views', 'engaged', 'minutes', 'watched', 'percent']
 export function Formats({
   account: a,
   formats,
+  lost,
 }: {
   account: Account
   formats: Format[]
+  // Why there are none, if they couldn't be read.
+  lost: string
 }) {
   return (
     <Panel title="Shorts and other videos">
       {!formats.length && (
-        <p className="py-2.5">No numbers for this period yet.</p>
+        <p className="py-2.5">
+          {lost || 'No numbers for this period yet.'}
+        </p>
       )}
       {formats.map((f) => (
         <section

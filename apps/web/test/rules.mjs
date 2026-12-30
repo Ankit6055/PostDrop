@@ -22,6 +22,9 @@ import {
 } from '../src/shared/dates.ts'
 import { channelsFor, currentFrames, empty, settle, sharedText, textFor } from '../src/compose/draft.ts'
 import { policies } from '../src/legal/policy.ts'
+import { csv } from '../src/shared/csv.ts'
+import { recounted } from '../src/analytics/recounts.ts'
+import { together } from '../src/analytics/together.ts'
 
 const holds = (...args) => fc.assert(fc.property(...args))
 const minute = 60000
@@ -254,4 +257,77 @@ test('the operator’s details can’t add anything to the policies but text', a
       assert.doesNotMatch(pages[page], /<script|<img/)
     }
   })
+})
+
+// Reads a sheet back the way a spreadsheet does.
+function read(text) {
+  const rows = [['']]
+  let quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quoted && c === '"' && text[i + 1] === '"') rows.at(-1)[rows.at(-1).length - 1] += text[i++]
+    else if (c === '"') quoted = !quoted
+    else if (!quoted && c === ',') rows.at(-1).push('')
+    else if (!quoted && c === '\r' && text[i + 1] === '\n') {
+      rows.push([''])
+      i++
+    } else rows.at(-1)[rows.at(-1).length - 1] += c
+  }
+  return rows
+}
+const tricky = fc.string({
+  unit: fc.constantFrom('=', '+', '-', '@', '"', ',', '\r', '\n', '\t', ' ', 'a', 'é', '🎬'),
+})
+test('a sheet says what it was given, and nothing in it runs as a formula', () =>
+  holds(fc.array(fc.array(tricky, { minLength: 1, maxLength: 4 }), { minLength: 1, maxLength: 4 }), (rows) => {
+    const back = read(csv(rows))
+    assert.equal(back.length, rows.length)
+    back.forEach((row, i) => {
+      assert.deepEqual(row.map((x) => x.replace(/^'/, '')), rows[i])
+      for (const cell of row) assert.doesNotMatch(cell, /^\s*[=+\-@]/)
+    })
+  }))
+test('posts have their newest numbers, unless those aren’t about the period', () => {
+  const post = (id, at, views, rest) => ({ id, at, stats: { views, minutes: 5, ...rest } })
+  const list = together(
+    [post('new', 200, 10), post('old', 50, 3), post('quiet', 150, 1), { ...post('live', 160, 1), state: 'live' }],
+    [
+      post('just', 300, 1, { minutes: null }),
+      post('new', 200, 40, { minutes: null }),
+      post('live', 160, 2),
+      // Everything it ever had, from years before the period.
+      post('old', 50, 9000),
+      post('older', 40, 8000),
+    ],
+    100,
+  )
+  assert.deepEqual(
+    list.map((p) => [p.id, p.stats.views, p.stats.minutes]),
+    [['just', 1, null], ['new', 40, 5], ['old', 3, 5], ['quiet', 1, 5], ['live', 2, 5]],
+  )
+  // One that was live has ended.
+  assert.equal(list.at(-1).state, undefined)
+  // Unless the newest ones were read before the others.
+  const [added, both] = together(
+    [{ ...post('both', 200, 5000, { likes: null }), state: undefined }],
+    [post('added', 300, 1), { ...post('both', 200, 100, { likes: 4 }), state: 'live' }],
+    100,
+    false,
+  )
+  assert.deepEqual([added.id, both.stats, both.state], ['added', { views: 5000, minutes: 5, likes: 4 }, undefined])
+})
+test('a number in a sheet stays one, and one that isn’t known stays empty', () => {
+  assert.equal(csv([['Likes', -3, null, 1.5]]), 'Likes,-3,,1.5')
+})
+test('a new way of counting is explained while it’s part of what is compared', () => {
+  const said = (provider, from, to) => recounted(provider, { from, to }, (day) => day).join(' ')
+  assert.match(said('instagram', '2026-12-13', '2026-12-14'), /interactions in another way since 2026-12-14.*can come from it/)
+  assert.equal(said('instagram', '2026-12-14', '2026-12-20'), '')
+  assert.equal(said('instagram', '2026-12-01', '2026-12-13'), '')
+  // Half a year has both of YouTube's.
+  const both = recounted('youtube', { from: '2026-07-01', to: '2026-12-21' }, (day) => day)
+  assert.deepEqual([both.length, /August/.test(both[0]), /2026-11-16.*on a TV/.test(both[1])], [2, true, true])
+  assert.match(said('youtube', '2026-08-26', '2026-09-30'), /August/)
+  assert.equal(said('youtube', '2026-08-27', '2026-09-30'), '')
+  assert.doesNotMatch(said('youtube', '2026-11-01', '2026-11-30'), /August/)
 })

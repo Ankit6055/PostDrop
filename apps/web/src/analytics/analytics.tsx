@@ -1,6 +1,6 @@
 import { ChartColumn, ChevronRight } from '../shared/icons'
 import { useState, type ReactNode } from 'react'
-import type { Overview } from '../../../api/src/insights/statistics'
+import type { Overview, Post } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'
 import { Mark, usePictures } from '../accounts/picture'
 import { PlatformIcon } from '../shared/brand'
@@ -10,13 +10,19 @@ import { platformName, platforms } from '../compose/draft'
 import { AccountChoice } from '../shared/choice'
 import { Empty, Head, page, Segments, useSaved } from '../shared/page'
 import { Channel } from './channel'
-import { metrics, labelOf, amount } from './metrics'
-import { Problem, Change } from './parts'
+import { NewestPosts } from './latest'
+import { ago, metrics, labelOf, amount, type Extra } from './metrics'
+import { Problem, Change, isOld, renews } from './parts'
 import { NumbersLoading } from './skeleton'
 import { useStats } from './stats'
 import { accountRow, below, fading, term, value } from './table'
 
-const periods = { '1': '24 hours', '7': '7 days', '30': '30 days', '90': '90 days' }
+const periods = {
+  '1': '24 hours',
+  '7': '7 days',
+  '30': '30 days',
+  '90': '90 days',
+}
 
 export function Analytics({
   accounts: known,
@@ -40,6 +46,8 @@ export function Analytics({
   const [chosen, choose] = useState('')
   // The account that was opened from its row. The focus follows it in and out.
   const [visited, visit] = useState('')
+  // A post that was opened from the newest ones, together with its account.
+  const [first, start] = useState<Post>()
   const accounts = known ?? []
   const pictures = usePictures(accounts.map((a) => a.id).join())
   const account =
@@ -67,6 +75,7 @@ export function Analytics({
             choose={(id) => {
               choose(id)
               visit('')
+              start(undefined)
             }}
           />
         )}
@@ -97,6 +106,7 @@ export function Analytics({
           days={days}
           plan={plan}
           focused={visited === account.id}
+          first={first}
           back={
             accounts.length > 1
               ? () => {
@@ -109,6 +119,14 @@ export function Analytics({
       ) : (
         accounts.length > 0 && (
           <div className="grid grid-cols-1 gap-4">
+            <NewestPosts
+              accounts={accounts}
+              open={(a, post) => {
+                start(post)
+                choose(a.id)
+                visit(a.id)
+              }}
+            />
             {platforms.map((p) => {
               const mine = accounts.filter((a) => a.provider === p)
               return (
@@ -121,7 +139,8 @@ export function Analytics({
                     {p === 'youtube' && days === '1' ? (
                       <p className="p-4">
                         YouTube takes up to three days to count views, so it
-                        has no last 24 hours. Choose 7 days to see your
+                        has no last 24 hours. Your newest videos are above, with
+                        what they have right now. Choose 7 days to see your
                         channels.
                       </p>
                     ) : (
@@ -134,6 +153,7 @@ export function Analytics({
                             days={days}
                             focused={visited === a.id}
                             open={() => {
+                              start(undefined)
                               choose(a.id)
                               visit(a.id)
                             }}
@@ -175,7 +195,13 @@ function Row({
   focused: boolean
   open: () => void
 }) {
-  const { data, error, waiting, retry } = useStats<Overview>(a.id, days)
+  const { error, waiting, retry, period, ...answer } = useStats<Overview>(
+    a.id,
+    days,
+  )
+  // The list can't say that these are about another period, so they only stay
+  // while the right ones are on their way.
+  const data = error && period !== days ? undefined : answer.data
   return (
     <div
       className={
@@ -198,7 +224,21 @@ function Row({
             <bdi>{a.label}</bdi>
           </b>
           {data || error ? (
-            <small>{data ? followersOf(data, a) : 'No statistics'}</small>
+            <small>
+              {data
+                ? [
+                    followersOf(data, a),
+                    // The list has no room to say more. Opening it does.
+                    isOld(data, error) &&
+                      (renews(error?.code ?? data.code)
+                        ? 'needs reconnecting'
+                        : 'from ' + ago(data.at)),
+                    data.without && 'some days missing',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : 'No statistics'}
+            </small>
           ) : (
             <span
               className="flex h-[1lh] items-center text-caption"
@@ -234,11 +274,16 @@ function Row({
     </div>
   )
 }
-function followersOf(data: Overview, a: Account) {
+function followersOf(data: Overview & Extra, a: Account) {
   const people =
     (a.provider === 'youtube' ? 'subscriber' : 'follower') +
     (data.followers === 1 ? '' : 's')
   return data.followers === null
-    ? `Hidden ${people}`
-    : `${amount(data.followers, undefined, data.followers < 100000)} ${people}`
+    ? // Only YouTube lets a channel hide them.
+      a.provider === 'youtube' && !data.missing?.includes('followers')
+      ? `Hidden ${people}`
+      : 'Followers unknown for now'
+    : // YouTube only gives its first three figures.
+      `${amount(data.followers, undefined, a.provider === 'instagram' && data.followers < 100000)} ${people}` +
+        (data.hidden ? ', hidden from others' : '')
 }

@@ -215,7 +215,12 @@ const requests = {
   'PATCH /api/jobs/:id': { path: '/api/jobs/' + id.job, body: { version: 1, action: 'cancel' }, other: 404 },
   'GET /api/analytics/:id': { path: '/api/analytics/' + id.account, other: 404 },
   'GET /api/analytics/:id/posts': { path: `/api/analytics/${id.account}/posts`, other: 404 },
-  'GET /api/analytics/:id/videos/:video': { path: `/api/analytics/${id.account}/videos/v1`, other: 404 },
+  'GET /api/analytics/:id/posts/:post': { path: `/api/analytics/${id.account}/posts/v1`, other: 404 },
+  'GET /api/analytics/:id/latest': { path: `/api/analytics/${id.account}/latest`, other: 404 },
+  // These are only there for Instagram, and this is a channel.
+  'GET /api/analytics/:id/audience': { path: `/api/analytics/${id.account}/audience`, other: 404, owner: 400 },
+  'GET /api/analytics/:id/stories': { path: `/api/analytics/${id.account}/stories`, other: 404, owner: 400 },
+  'GET /api/analytics/:id/days': { path: `/api/analytics/${id.account}/days`, other: 404, owner: 400 },
   'GET /api/videos/:account/:video': { path: `/api/videos/${id.account}/v1`, other: 404 },
   'PUT /api/videos/:account/:video': {
     path: `/api/videos/${id.account}/v1`,

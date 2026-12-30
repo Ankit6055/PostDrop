@@ -1,20 +1,56 @@
 import { ChevronLeft } from '../shared/icons'
 import { useState } from 'react'
-import type { Overview, Post, Posts } from '../../../api/src/insights/statistics'
+import {
+  began,
+  daysIn,
+  shift,
+  type Days,
+  type Latest,
+  type Overview,
+  type Post,
+} from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'
 import { Mark } from '../accounts/picture'
 import { PlatformIcon } from '../shared/brand'
-import { Bars, type Bar } from './chart'
-import { calendar, when } from '../shared/page'
+import { when } from '../shared/page'
 import { Bone } from '../shared/skeleton'
+import { Crowd, PeopleOf } from './audience'
+import { Best } from './best'
 import { Daily } from './daily'
-import { metrics, amount, date, lasting, share } from './metrics'
-import { change, figure, Notice, Panel, Problem, Tile, tile } from './parts'
+import { Now } from './latest'
+import {
+  metrics,
+  amount,
+  dates,
+  dayName,
+  lasting,
+  share,
+  type Extra,
+} from './metrics'
+import { bars, nameOf } from './names'
+import {
+  Breakdown,
+  change,
+  figure,
+  Figures,
+  isOld,
+  lostIn,
+  Notice,
+  Panel,
+  Problem,
+  Tile,
+  tile,
+  Trouble,
+} from './parts'
+import { settled } from './post'
 import { PostList } from './posts'
+import { recounted } from './recounts'
 import { ChannelLoading } from './skeleton'
-import { useStats } from './stats'
+import { lasts, usePosts, useStats } from './stats'
+import { Stories } from './stories'
+import { together } from './together'
 import { Formats } from './formats'
-import { Allow, Video } from './video'
+import { Allow, subscribed, Video } from './video'
 import { fading, tiles } from './table'
 import { BestTimes } from './times'
 
@@ -24,6 +60,7 @@ export function Channel({
   days,
   plan,
   focused,
+  first,
   back,
 }: {
   account: Account
@@ -31,22 +68,32 @@ export function Channel({
   days: string
   plan: (time: number) => void
   focused: boolean
+  // A post that was chosen before its account was.
+  first?: Post
   back?: () => void
 }) {
   const ig = a.provider === 'instagram'
-  const { data, error, waiting, retry } = useStats<Overview>(a.id, days)
-  const posts = useStats<Posts>(a.id, days, '/posts')
-  const [video, open] = useState<Post>()
-  const [opened, remember] = useState('')
+  const { data, error, waiting, retry, period } = useStats<Overview>(
+    a.id,
+    days,
+  )
+  const posts = usePosts(a.id, days)
+  const latest = useStats<Latest>(a.id, '', '/latest', lasts.now)
+  // A post can be in several places here. The focus returns to where it was
+  // opened from.
+  const [video, show] = useState(first && { post: first, from: '' })
+  const [seen, remember] = useState(video)
+  const opened = (from: string) => (seen?.from === from ? seen.post.id : '')
+  const open = (from: string) => (post: Post) => show({ post, from })
   if (video)
     return (
       <Video
         account={a}
-        post={video}
+        post={video.post}
         days={days}
         back={() => {
-          remember(video.id)
-          open(undefined)
+          remember(video)
+          show(undefined)
         }}
       />
     )
@@ -83,19 +130,28 @@ export function Channel({
           <small>
             {data.rolling
               ? 'Last 24 hours, still updating'
-              : new Intl.DateTimeFormat(undefined, {
-                  calendar,
-                  dateStyle: 'medium',
-                }).formatRange(date(data.from), date(data.to))}
+              : dates(data.from, data.to)}
           </small>
         )}
       </div>
     </div>
   )
+  // What is new doesn't wait for the rest, which takes longer.
+  const now = (
+    <Now
+      account={a}
+      latest={latest}
+      brief={data ? !!data.rolling : days === '1'}
+      opened={opened('now')}
+      open={open('now')}
+    />
+  )
   if (!data)
     return (
       <div className="grid grid-cols-1 gap-4">
         {top}
+        {/* Unless both failed, which is worth saying once. */}
+        {(!error || latest.data) && now}
         {error ? (
           <div className="card">
             <Problem error={error} account={a} retry={retry} />
@@ -105,21 +161,58 @@ export function Channel({
         )}
       </div>
     )
-  const stuck = error
-    ? `The last ${lasting(days)} couldn’t be loaded. ${error.message}`
-    : data.problem && `Showing numbers from ${when(data.at)}. ${data.problem}`
+  // What is wrong with all of it is said once, at the top.
+  const stuck = isOld(data, error)
+  const lost = lostIn(data)
   const { totals } = data
+  // Beyond that, Instagram has views instead of people.
+  const long = daysIn(data).length > 30
   const rate = {
     now: share(totals.interactions?.now, totals.reach?.now),
     before: share(totals.interactions?.before, totals.reach?.before),
   }
-  const parts = (['likes', 'comments', 'saves', 'shares'] as const).filter(
-    (key) => totals[key],
+  const parts = [
+    'likes',
+    'comments',
+    'saves',
+    'shares',
+    'reposts',
+    'replies',
+  ].filter((key) => totals[key])
+  const activity = ['visits', 'clicks', 'taps', 'engagers'].filter(
+    (key) => totals[key] && totals[key].now !== null,
   )
+  const earned = ['ads', 'monetized', 'cpm']
+    .filter((key) => totals[key]?.now != null)
+    .map((key) => ({ key, total: totals[key] }))
+  const list = posts.data
+    ? together(
+        posts.list,
+        latest.data?.posts ?? [],
+        began(posts.data, posts.data.at),
+        (latest.data?.at ?? 0) >= posts.data.at,
+      )
+    : []
+  // Views of somebody else's post include ads, so they can't be compared.
+  const own = list.filter((p) => !p.by)
+  // Two days in, a post has had most of the views it gets at first.
+  const steady = own.filter(settled)
+  // The two can be about other periods while one of them is missing.
+  const among =
+    posts.data && posts.period !== period
+      ? `These are from the last ${lasting(posts.period)}.`
+      : posts.beyond
+        ? `These are from your ${amount(list.length, undefined, true)} newest posts of this period.`
+        : // YouTube only tells about the most watched ones. Instagram's have all
+          // come.
+          !ig && posts.data?.more
+          ? 'These are from the videos listed below.'
+          : ''
   // A new account has none of it, which one line says better than eight cards.
   const quiet =
+    !data.problem &&
     ![data.sources, data.ages, data.genders, data.countries].some(
-      (list) => list.length,
+      (list) => list?.length,
     ) &&
     !Object.values(data.daily).some((list) => list.some((v) => v)) &&
     !parts.some((key) => totals[key].now) &&
@@ -128,24 +221,48 @@ export function Channel({
   return (
     <div className={'grid grid-cols-1 gap-4 ' + (waiting ? fading : '')}>
       {top}
-      {stuck ? (
-        <Notice
-          retry={() => {
-            retry()
-            posts.retry()
-          }}
-        >
-          {stuck}
+      <Trouble
+        account={a}
+        data={data}
+        error={error}
+        days={days}
+        // Until it fails, the chosen one is on its way.
+        period={error ? period : days}
+        retry={() => {
+          retry()
+          posts.retry()
+        }}
+      />
+      {data.sample && !error && (
+        <Notice>Demo · These numbers are made up.</Notice>
+      )}
+      {now}
+      {ig && <Stories account={a} known={stuck} />}
+      <h2 className="mt-2 -mb-1">
+        {`Last ${lasting(period)}`}{' '}
+        <small className="font-[420]">
+          {data.rolling ? 'Still updating' : dates(data.from, data.to)}
+        </small>
+      </h2>
+      {data.without && (
+        <Notice>
+          Instagram sent no totals for{' '}
+          {new Intl.ListFormat('en').format(
+            data.without.map(({ from, to }) => dates(from, to)),
+          )}
+          , so the ones here leave those days out. It has none from before an
+          account became a professional one.
         </Notice>
-      ) : (
-        data.sample && <Notice>Demo · These numbers are made up.</Notice>
       )}
       <div className={tiles}>
         <div className={tile}>
           <small>{ig ? 'Followers' : 'Subscribers'}</small>
-          <b className={figure} title={amount(data.followers, undefined, true)}>
+          <b className={figure} title={amount(data.followers, undefined, ig)}>
             {amount(data.followers)}
           </b>
+          {data.hidden && (
+            <small className={'change ' + change}>Hidden from others</small>
+          )}
           {totals.gained?.now != null && (
             <small className={'change ' + change}>
               {amount(totals.gained.now)} joined
@@ -153,13 +270,25 @@ export function Channel({
             </small>
           )}
         </div>
-        <Tile account={a} metric="views" total={totals.views} />
+        <Tile account={a} metric="views" total={totals.views}>
+          {(totals.everywhere?.now ?? 0) > (totals.views?.now ?? 0) && (
+            <small className={'change ' + change}>
+              {amount(totals.everywhere.now)} with ads and Facebook
+            </small>
+          )}
+        </Tile>
         {ig ? (
           <>
             <Tile account={a} metric="reach" total={totals.reach}>
-              {totals.reach?.now == null && (
+              {long && totals.reach?.now == null && (
                 <small className={'change ' + change}>
                   Instagram counts people for up to 30 days
+                </small>
+              )}
+              {totals.viewers?.now != null && (
+                <small className={'change ' + change}>
+                  {amount(totals.viewers.now)}{' '}
+                  {totals.viewers.now === 1 ? 'viewer' : 'viewers'}
                 </small>
               )}
             </Tile>
@@ -182,7 +311,7 @@ export function Channel({
             <Tile account={a} metric="percent" total={totals.percent} />
             {totals.revenue && (
               <Tile account={a} metric="revenue" total={totals.revenue}>
-                {totals.revenue.now === null && (
+                {totals.revenue.now === null && !lost('totals') && (
                   <small className={'change ' + change}>
                     Only for channels that earn on YouTube
                   </small>
@@ -194,51 +323,98 @@ export function Channel({
       </div>
       {quiet && (
         <p className="card px-5 py-7 text-center">
-          Nothing to show for this period yet. New numbers can take up to three
-          days to arrive.
+          Nothing to show for the last {lasting(period)} yet. New numbers can
+          take up to {ig ? 'two' : 'three'} days to arrive.
         </p>
       )}
       <div className="flex flex-wrap gap-4" hidden={quiet}>
-        {!data.rolling && (
-          <Daily account={a} data={data} posts={posts.data?.posts ?? []} />
-        )}
-        <Panel title={ig ? 'Who you reached' : 'How people found you'}>
-          <Breakdown
-            whole={ig}
-            rows={data.sources.map((s) => ({
-              ...s,
-              label: sourceName(s.key),
-              text: amount(s.value),
-            }))}
-            none={
-              ig && days === '90'
-                ? 'Instagram shows this for up to 30 days. Choose a shorter period.'
-                : undefined
-            }
+        {data.rolling ? null : ig ? (
+          <Lately
+            account={a}
+            data={data}
+            days={error ? period : days}
+            posts={list}
           />
-        </Panel>
+        ) : (
+          <Daily account={a} data={data} posts={list} lost={lost('daily')} />
+        )}
+        <Best
+          account={a}
+          posts={own}
+          among={among}
+          opened={seen?.from ?? ''}
+          open={(post, key) => show({ post, from: key })}
+        />
+        {ig && long ? (
+          <Panel title="Views by followers and others">
+            <Breakdown
+              whole
+              rows={bars(data.subscribed, (key) => nameOf('sources', key))}
+              none="Instagram shows this for up to 30 days. Choose a shorter period."
+              // Without a problem, the days are the likely reason.
+              lost={data.problem && lost('subscribed')}
+            />
+          </Panel>
+        ) : (
+          <Panel title={ig ? 'Who you reached' : 'How people found you'}>
+            <Breakdown
+              whole={ig}
+              rows={bars(data.sources, (key) => nameOf('sources', key))}
+              lost={lost('sources')}
+            />
+          </Panel>
+        )}
+        {ig && (
+          <Panel title="Where your views come from">
+            <Breakdown
+              whole
+              rows={bars(data.places, (key) => nameOf('places', key))}
+              lost={lost('places')}
+            />
+          </Panel>
+        )}
+        {!!data.interactors?.length && (
+          <Panel title="Who interacted">
+            <Breakdown
+              whole
+              rows={bars(data.interactors, (key) => nameOf('sources', key))}
+            />
+          </Panel>
+        )}
+        {!!data.interacted?.length && (
+          <Panel title="What people interacted with">
+            <Breakdown
+              whole
+              rows={bars(data.interacted, (key) => nameOf('places', key))}
+            />
+          </Panel>
+        )}
         {!ig && (
           <>
-            <Formats account={a} formats={data.formats ?? []} />
+            <Formats
+              account={a}
+              formats={data.formats ?? []}
+              lost={lost('formats')}
+            />
             <Panel title="What people searched for">
               <Breakdown
-                rows={(data.searches ?? []).map((x) => ({
-                  ...x,
-                  label: x.key,
-                  text: amount(x.value),
-                }))}
+                rows={bars(data.searches)}
                 none="YouTube shows this once enough people find you by searching."
+                lost={lost('searches')}
               />
             </Panel>
             <Panel title="Subscribed or not">
               <Breakdown
                 whole
-                rows={(data.subscribed ?? []).map((x) => ({
-                  ...x,
-                  label:
-                    x.key === 'SUBSCRIBED' ? 'Subscribers' : 'Not subscribed',
-                  text: amount(x.value),
-                }))}
+                rows={bars(data.subscribed, subscribed)}
+                lost={lost('subscribed')}
+              />
+            </Panel>
+            <Panel title="What they watched on">
+              <Breakdown
+                whole
+                rows={bars(data.devices, (key) => nameOf('devices', key))}
+                lost={lost('devices')}
               />
             </Panel>
           </>
@@ -255,57 +431,68 @@ export function Channel({
               }))}
           />
         </Panel>
-        {ig && !data.rolling && (
-          <BestTimes
-            posts={posts.data?.posts}
-            failed={!!posts.error}
-            plan={plan}
-          />
+        {activity.length > 0 && (
+          <Panel title="On your profile">
+            <Figures
+              account={a}
+              rows={activity.map((key) => ({ key, total: totals[key] }))}
+            />
+          </Panel>
         )}
-        {!data.rolling && (
+        {earned.length > 0 && (
+          <Panel title="Where the money comes from">
+            <Figures account={a} rows={earned} />
+            <small>
+              YouTube’s estimates, in US dollars. The last one is what
+              advertisers paid for 1,000 plays with an ad, before YouTube’s
+              share.
+            </small>
+          </Panel>
+        )}
+        {/* Most channels have none of these, which isn't worth two panels. */}
+        {!!data.sites?.length && (
+          <Panel title="Which sites sent people">
+            <Breakdown rows={bars(data.sites)} />
+          </Panel>
+        )}
+        {!!data.services?.length && (
+          <Panel title="Where people shared it">
+            <Breakdown
+              rows={bars(data.services, (key) => nameOf('services', key))}
+            />
+          </Panel>
+        )}
+        {data.rolling ? null : ig ? (
           <>
-            <Panel title="Age">
-              <Breakdown
-                rows={data.ages.map((x) => ({
-                  ...x,
-                  label: x.key,
-                  text: amount(x.value, 'percent'),
-                }))}
-                none={ig ? small : undefined}
-              />
-            </Panel>
-            <Panel title="Gender">
-              <Breakdown
-                whole
-                rows={data.genders.map((x) => ({
-                  ...x,
-                  label:
-                    { female: 'Women', male: 'Men' }[x.key] ?? 'Not specified',
-                  text: amount(x.value, 'percent'),
-                }))}
-                none={ig ? small : undefined}
-              />
-            </Panel>
-            <Panel title={ig ? 'Where followers live' : 'Where viewers live'}>
-              <Breakdown
-                rows={data.countries.map((x) => ({
-                  ...x,
-                  label: countryName(x.key),
-                  text: amount(x.value),
-                }))}
-                none={ig ? small : undefined}
-              />
-            </Panel>
+            <BestTimes
+              posts={posts.data && steady}
+              among={among}
+              failed={!!posts.error}
+              plan={plan}
+            />
+            <Crowd account={a} followers={data.followers} />
           </>
+        ) : (
+          <Panel title="Who watches" wide>
+            {data.ages?.length || data.genders?.length || data.countries?.length ? (
+              <PeopleOf people={data} counted />
+            ) : (
+              <p className="py-2.5">
+                {['ages', 'genders', 'countries'].map(lost).find(Boolean) ||
+                  'YouTube shows this once enough people have watched.'}
+              </p>
+            )}
+          </Panel>
         )}
       </div>
       <PostList
         account={a}
         posts={posts}
+        list={list}
         days={days}
-        known={!!stuck}
-        opened={opened}
-        open={open}
+        known={stuck}
+        opened={opened('list')}
+        open={open('list')}
       />
       {!ig && !a.extras?.includes('revenue') && (
         <Allow account={a} extra="revenue" title="See your estimated revenue">
@@ -315,78 +502,84 @@ export function Channel({
       )}
       <small>
         {ig
-          ? 'Numbers from Instagram. PostDrop works out ' +
-            (data.rolling
-              ? 'the engagement rate from them.'
-              : 'the engagement rate, comparisons and best times from them.')
-          : 'Numbers from YouTube Analytics, which takes up to three days to count a day. A view counts as soon as a video starts, an engaged view once somebody keeps watching.'}{' '}
+          ? 'Numbers from Instagram. PostDrop works out the engagement rate, which is interactions by reach' +
+            (data.rolling ? '.' : ', and the comparisons and best times.')
+          : 'Numbers from YouTube Analytics, which takes up to three days to count a day, and from YouTube’s own counters for what is newer. A view counts as soon as a video starts, an engaged view once somebody keeps watching.'}{' '}
         {ig &&
-          days === '90' &&
+          period === '90' &&
           'Instagram keeps them for 90 days, so there’s no earlier period to compare with. '}
+        {/* From the first day of the period before this one, if it has one. */}
+        {recounted(
+          a.provider,
+          {
+            from:
+              data.rolling || (ig && period === '90')
+                ? data.from
+                : shift(data.from, -daysIn(data).length),
+            to: data.to,
+          },
+          dayName,
+        ).map((text) => text + ' ')}
         {data.rolling
-          ? 'Instagram can take up to two days to count everything, so these can still go up. '
-          : 'Days follow Pacific time, and the latest can still change. '}
-        Updated{' '}
-        {when(data.at)}.
+          ? 'Instagram can take up to two days to count everything, so these can still go up.'
+          : 'Days follow Pacific time, and the latest can still change.'}{' '}
+        Updated {when(data.at)}.
       </small>
     </div>
   )
 }
-const small =
-  'Instagram shows this once an account has 100 followers with enough activity.'
 
-function Breakdown({
-  rows,
-  whole,
-  none,
+// Day by day on Instagram, which has the views of each day only if they're asked
+// for one by one. They come first once they're there.
+function Lately({
+  account: a,
+  data,
+  days,
+  posts,
 }: {
-  rows: Bar[]
-  whole?: boolean
-  none?: string
+  account: Account
+  data: Overview & Extra
+  days: string
+  posts: Post[]
 }) {
-  return rows.some((r) => r.value > 0) ? (
-    <Bars rows={rows} whole={whole} />
-  ) : (
-    <p className="py-2.5">{none ?? 'No numbers for this period yet.'}</p>
+  const apart = useStats<Days>(a.id, days, '/days')
+  // Another period's days would be drawn on the wrong dates.
+  const mine =
+    apart.data?.from === data.from && apart.data.to === data.to
+      ? apart.data
+      : undefined
+  const some = Object.fromEntries(
+    Object.entries(mine?.daily ?? {}).filter(([, list]) =>
+      list.some((n) => n !== null),
+    ),
   )
-}
-const sources: Record<string, string> = {
-  FOLLOWER: 'Followers',
-  NON_FOLLOWER: 'Not following you yet',
-  SHORTS: 'Shorts feed',
-  YT_SEARCH: 'YouTube search',
-  YT_CHANNEL: 'Channel pages',
-  YT_OTHER_PAGE: 'Other YouTube pages',
-  RELATED_VIDEO: 'Suggested videos',
-  SUBSCRIBER: 'Home and subscriptions',
-  EXT_URL: 'Other websites and apps',
-  NO_LINK_OTHER: 'Direct or unknown',
-  NO_LINK_EMBEDDED: 'Embedded players',
-  NOTIFICATION: 'Notifications',
-  PLAYLIST: 'Playlists',
-  YT_PLAYLIST_PAGE: 'Playlist pages',
-  END_SCREEN: 'End screens',
-  ANNOTATION: 'Annotations',
-  CAMPAIGN_CARD: 'Campaign cards',
-  ADVERTISING: 'Ads',
-  PROMOTED: 'YouTube promotions',
-  HASHTAGS: 'Hashtag pages',
-  SOUND_PAGE: 'Sound pages',
-  LIVE_REDIRECT: 'Live redirects',
-  PRODUCT_PAGE: 'Product pages',
-  VIDEO_REMIXES: 'Remixes',
-  SHORTS_CONTENT_LINKS: 'Links in Shorts',
-  WATCH_WITH: 'Creators watching along',
-}
-// A new kind still gets a readable name.
-const sourceName = (key: string) =>
-  sources[key] ??
-  key.charAt(0).toUpperCase() + key.slice(1).toLowerCase().replaceAll('_', ' ')
-const regions = new Intl.DisplayNames(undefined, { type: 'region' })
-function countryName(code: string) {
-  try {
-    return (code !== 'ZZ' && regions.of(code)) || 'Unknown'
-  } catch {
-    return code
-  }
+  const { views, interactions, ...rest } = some
+  return (
+    <Daily
+      account={a}
+      data={{
+        ...data,
+        daily: {
+          ...(views && { views }),
+          ...data.daily,
+          ...(interactions && { interactions }),
+          ...rest,
+        },
+      }}
+      posts={posts}
+      pending={!apart.data && !apart.error}
+      lost={lostIn(data)('daily')}
+    >
+      {mine?.left ? (
+        <small>Still gathering the views of {mine.left} earlier days…</small>
+      ) : (
+        (apart.error || apart.data?.problem) && (
+          <small>
+            Views and interactions of some days couldn’t be read just now.
+            PostDrop tries again in a few minutes.
+          </small>
+        )
+      )}
+    </Daily>
+  )
 }

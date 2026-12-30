@@ -2,16 +2,31 @@ import { ChevronLeft, ExternalLink } from '../shared/icons'
 import { useState, type ReactNode } from 'react'
 import {
   daysIn,
+  type Detail,
   type Post,
-  type VideoStats,
 } from '../../../api/src/insights/statistics'
 import { reconnect, type Account } from '../accounts/accounts'
-import { Segments } from '../shared/page'
+import { Segments, when } from '../shared/page'
 import { Chart } from './chart'
-import { amount, dayName } from './metrics'
-import { below, Notice, Panel, Problem } from './parts'
+import { Daily } from './daily'
+import { Growth } from './growth'
+import { amount, dates, dayName, share, type Extra } from './metrics'
+import { bars, countryName, nameOf } from './names'
+import {
+  below,
+  Breakdown,
+  Figures,
+  Fresh,
+  lostIn,
+  Notice,
+  Panel,
+  Problem,
+  Trouble,
+} from './parts'
+import { kindOf, titleOf } from './post'
+import { recounted } from './recounts'
 import { VideoLoading } from './skeleton'
-import { useStats } from './stats'
+import { lasts, useStats } from './stats'
 import { fading } from './table'
 import { Captions, Comments, Playlists, Words } from './tools'
 
@@ -61,7 +76,13 @@ const clock = (seconds: number) => {
 const percent = (n: number) => amount(n, 'percent')
 
 // The moments are named by their place, since a Short has several a second.
-function Watching({ moments }: { moments: VideoStats['moments'] }) {
+function Watching({
+  moments,
+  lost,
+}: {
+  moments: NonNullable<Detail['moments']>
+  lost: string
+}) {
   const [shown, show] = useState('watching')
   const key = shown === 'against' ? 'against' : 'watching'
   const values = moments.map((m) => m[key])
@@ -104,13 +125,20 @@ function Watching({ moments }: { moments: VideoStats['moments'] }) {
         </>
       ) : (
         <p className="py-2.5">
-          YouTube has nothing on this yet. It needs enough views in this period.
+          {lost ||
+            'YouTube has nothing on this yet. It needs enough views in this period.'}
         </p>
       )}
     </Panel>
   )
 }
-function Reach({ reach }: { reach: VideoStats['reach'] }) {
+function Reach({
+  reach,
+  counting,
+}: {
+  reach: NonNullable<Detail['reach']>
+  counting?: boolean
+}) {
   const [shown, show] = useState('impressions')
   const key = shown === 'rate' ? 'rate' : 'impressions'
   const days = reach.length
@@ -154,17 +182,186 @@ function Reach({ reach }: { reach: VideoStats['reach'] }) {
         </>
       ) : (
         <p className="py-2.5">
-          YouTube only starts counting this once PostDrop asks for it, and the
-          first numbers take about two days.
+          {counting
+            ? 'YouTube only starts counting this once PostDrop asks for it, and the first numbers take about two days.'
+            : 'YouTube hasn’t started counting this for PostDrop yet. Nothing is missing on your side, and PostDrop keeps asking.'}
         </p>
       )}
     </Panel>
   )
 }
 
+const plain = (stats: Detail['now'], keys: string[]) =>
+  keys
+    .filter((key) => stats[key] != null)
+    .map((key) => ({ key, total: { now: stats[key], before: null } }))
+
+// What a post has at this moment.
+function Totals({
+  account: a,
+  data,
+}: {
+  account: Account
+  data: Detail & Extra
+}) {
+  const { now } = data
+  const ig = a.provider === 'instagram'
+  // Only worth a mention where it's more than without them.
+  const beyond = Object.entries({
+    everywhere: 'views',
+    everyone: 'viewers',
+    liked: 'likes',
+    commented: 'comments',
+  })
+    .filter(([all, own]) => (now[all] ?? 0) > (now[own] ?? 0))
+    .map(([all]) => all)
+  return (
+    <Panel
+      title={ig ? 'Since it was posted' : 'Right now'}
+      wide
+      tools={<Fresh at={data.at} accounts={[a.id]} />}
+    >
+      <Figures
+        account={a}
+        rows={plain({ ...now, rate: share(now.interactions, now.reach) }, [
+          'watching',
+          'views',
+          'viewers',
+          'reach',
+          'rate',
+          'likes',
+          'comments',
+          'saves',
+          'shares',
+          'reposts',
+          'watched',
+          'minutes',
+          'skipped',
+          'gained',
+          'visits',
+          ...beyond,
+          'facebook',
+        ])}
+      />
+      <small>
+        {data.post.by
+          ? `This is @${data.post.by}’s post, which you’re a collaborator on. Instagram only gives its counts, and its views include ads.`
+          : ig
+          ? 'Straight from Instagram, which can take up to two days to count some of it. Skipped early means that people left in the first three seconds.'
+          : 'Straight from YouTube’s counters, for all the time since it was posted.'}
+        {!data.problem &&
+          lostIn(data)('now') &&
+          ' Instagram didn’t send all of it just now.'}
+      </small>
+    </Panel>
+  )
+}
+// What YouTube's reports say, which are days behind its counters.
+function Reports({
+  account: a,
+  data,
+}: {
+  account: Account
+  data: Detail & Extra
+}) {
+  const lost = lostIn(data)
+  if (!data.stats)
+    return (
+      <Panel title="From YouTube’s reports" wide>
+        <p className="py-2.5">
+          {lost('stats') ||
+            (data.post.waiting
+              ? 'YouTube takes two to three days to report watch time, where viewers came from and how long they stayed. All of that will show up here by itself.'
+              : 'YouTube has nothing to report for this period. Choose a longer one, or come back once more people have watched it.')}
+        </p>
+      </Panel>
+    )
+  return (
+    <>
+      <Panel title="From YouTube’s reports" wide>
+        <Figures
+          account={a}
+          rows={plain(data.stats, [
+            'views',
+            'engaged',
+            'minutes',
+            'watched',
+            'percent',
+            'likes',
+            'comments',
+            'shares',
+            'gained',
+            'lost',
+            'average',
+            'peak',
+            'revenue',
+          ])}
+        />
+        <small>
+          {dates(data.from, data.to)}. YouTube’s reports take two to three days,
+          so its counters above are ahead of them.
+          {recounted('youtube', data, dayName).map((text) => ' ' + text)}
+        </small>
+      </Panel>
+      {data.moments && (
+        <Watching moments={data.moments} lost={lost('moments')} />
+      )}
+      <Daily
+        account={a}
+        data={{ from: data.from, to: data.to, daily: data.daily ?? {} }}
+        posts={[]}
+        lost={lost('daily')}
+      />
+      <div className="flex flex-wrap gap-4">
+        <Panel title="How people found it">
+          <Breakdown
+            rows={bars(data.sources, (key) => nameOf('sources', key))}
+            lost={lost('sources')}
+          />
+        </Panel>
+        <Panel title="What people searched for">
+          <Breakdown
+            rows={bars(data.searches)}
+            none="YouTube shows this once enough people find it by searching."
+            lost={lost('searches')}
+          />
+        </Panel>
+        <Panel title="Where viewers live">
+          <Breakdown
+            rows={bars(data.countries, countryName)}
+            lost={lost('countries')}
+          />
+        </Panel>
+        {!!data.cities?.length && (
+          <Panel title="Their cities">
+            <Breakdown rows={bars(data.cities)} />
+          </Panel>
+        )}
+        <Panel title="What they watched on">
+          <Breakdown
+            whole
+            rows={bars(data.devices, (key) => nameOf('devices', key))}
+            lost={lost('devices')}
+          />
+        </Panel>
+        <Panel title="Subscribed or not">
+          <Breakdown
+            whole
+            rows={bars(data.subscribed, subscribed)}
+            lost={lost('subscribed')}
+          />
+        </Panel>
+      </div>
+      {data.reach && <Reach reach={data.reach} counting={data.counting} />}
+    </>
+  )
+}
+export const subscribed = (key: string) =>
+  key === 'SUBSCRIBED' ? 'Subscribers' : 'Not subscribed'
+
 export function Video({
   account: a,
-  post,
+  post: chosen,
   days,
   back,
 }: {
@@ -173,11 +370,20 @@ export function Video({
   days: string
   back: () => void
 }) {
-  const { data, error, waiting, retry } = useStats<VideoStats>(
+  const ig = a.provider === 'instagram'
+  // What an Instagram post has is never about a period.
+  const asked = ig ? '' : days
+  const { data, error, waiting, retry, period } = useStats<Detail>(
     a.id,
-    days,
-    '/videos/' + encodeURIComponent(post.id),
+    asked,
+    '/posts/' + encodeURIComponent(chosen.id),
+    lasts.one,
   )
+  // What was chosen in a list may have changed since, such as a stream that is
+  // over.
+  const post = data
+    ? { ...chosen, state: undefined, waiting: undefined, ...data.post }
+    : chosen
   const path = `/videos/${a.id}/${encodeURIComponent(post.id)}`
   return (
     <div className={'video grid grid-cols-1 gap-4 ' + (waiting ? fading : '')}>
@@ -185,22 +391,25 @@ export function Video({
         <button
           type="button"
           className="menu -ml-2 flex-none"
-          aria-label="Back to the channel"
+          aria-label={ig ? 'Back to the account' : 'Back to the channel'}
           autoFocus
           onClick={back}
         >
           <ChevronLeft />
         </button>
-        <h2 className="line-clamp-2 min-w-0 wrap-anywhere" dir="auto">
-          {post.title.trim() || 'Untitled post'}
-        </h2>
+        <div className="grid min-w-0">
+          <h2 className="line-clamp-2 min-w-0 wrap-anywhere" dir="auto">
+            {titleOf(post)}
+          </h2>
+          <small>{[when(post.at), ...kindOf(post)].join(' · ')}</small>
+        </div>
         {post.link && (
           <a
             className="menu ml-auto flex-none"
             href={post.link}
             target="_blank"
             rel="noreferrer"
-            aria-label="Open on YouTube"
+            aria-label={ig ? 'Open on Instagram' : 'Open on YouTube'}
           >
             <ExternalLink />
           </a>
@@ -214,37 +423,48 @@ export function Video({
       {!data && !error && <VideoLoading />}
       {data && (
         <>
-          {error || data.problem ? (
-            <Notice retry={retry}>{error?.message ?? data.problem}</Notice>
-          ) : (
-            data.sample && (
-              <Notice>
-                Demo · These numbers and comments are made up, and nothing you
-                change here is kept.
-              </Notice>
-            )
+          <Trouble
+            account={a}
+            data={data}
+            error={error}
+            days={asked}
+            period={error ? period : asked}
+            retry={retry}
+          />
+          {data.sample && !error && (
+            <Notice>
+              {ig
+                ? 'Demo · These numbers are made up.'
+                : 'Demo · These numbers and comments are made up, and nothing you change here is kept.'}
+            </Notice>
           )}
-          <Watching moments={data.moments} />
-          <Reach reach={data.reach} />
+          <Totals account={a} data={data} />
+          <Growth account={a} data={data} />
+          {!ig && <Reports account={a} data={data} />}
         </>
       )}
-      {a.extras?.includes('manage') ? (
-        <>
-          <Comments path={path} />
-          <div className="flex flex-wrap gap-4">
-            <Words path={path} />
-            <Playlists path={path} />
-            <Captions path={path} />
-          </div>
-        </>
-      ) : (
-        <Allow account={a} extra="manage" title="Manage your videos from here">
-          Reply to comments, change the title, description and tags, add the
-          video to a playlist, and add captions. Google has one permission for
-          all of it, which also covers deleting videos. PostDrop never does
-          that.
-        </Allow>
-      )}
+      {!ig &&
+        (a.extras?.includes('manage') ? (
+          <>
+            <Comments path={path} />
+            <div className="flex flex-wrap gap-4">
+              <Words path={path} />
+              <Playlists path={path} />
+              <Captions path={path} />
+            </div>
+          </>
+        ) : (
+          <Allow
+            account={a}
+            extra="manage"
+            title="Manage your videos from here"
+          >
+            Reply to comments, change the title, description and tags, add the
+            video to a playlist, and add captions. Google has one permission for
+            all of it, which also covers deleting videos. PostDrop never does
+            that.
+          </Allow>
+        ))}
     </div>
   )
 }

@@ -48,7 +48,7 @@ export function policies(o: Operator) {
   <li><b>Sessions.</b> When you sign in, we store a session record with your IP address and browser type.</li>
   <li><b>Your videos, images and drafts.</b> The files you upload, cover images made from them, their technical details such as length and size, and your captions, titles, descriptions and settings.</li>
   <li><b>Connected accounts.</b> If you connect Instagram or YouTube, we store that account’s ID, its name, and the access tokens needed to work for you. For YouTube, we also store the email address of the Google account you connected it with. The tokens are encrypted. We keep a link to the account’s profile picture for up to 7 days at a time, to show it next to the name.</li>
-  <li><b>Statistics,</b> only if you allow them. When you open Analytics, we keep a copy of the answer from Instagram or YouTube: totals such as views, reach, watch time, likes and followers, summaries of your audience by age group, gender and country, and the titles, links and numbers of your posts. For YouTube this also includes what people searched for to find you, how long they keep watching, how often each thumbnail was seen, and, if you allow it, your estimated revenue.</li>
+  <li><b>Statistics,</b> only if you allow them. When you open Analytics, we keep a copy of the answer from Instagram or YouTube: totals such as views, reach, watch time, likes and followers, summaries of your audience by age group, gender, country and city, the hours your followers are online, and the titles, links and numbers of your posts, of posts you’re a collaborator on, and of your stories. For a post you published with PostDrop, we also ask how many views, likes and comments it has by ourselves, during its first week, to show you how it grows. Instagram forgets a story’s numbers after a day, so for a week after you last looked at Analytics, we also read those by ourselves every few hours. For YouTube this also includes what people searched for to find you, how long they keep watching, how often each thumbnail was seen, and, if you allow it, your estimated revenue.</li>
   <li><b>Publishing history.</b> For each post: the destination, the text you submitted, times, status, any error, and its link or ID.</li>
 </ul>
 <p>Our hosting provider also keeps short-term technical logs of requests and errors. We remove tokens and web addresses from the errors we log.</p>
@@ -60,20 +60,20 @@ export function policies(o: Operator) {
 <p>PostDrop uses YouTube API Services. When you connect YouTube, PostDrop asks for these three permissions:</p>
 <ul>
   <li><b>Manage your YouTube videos</b>, used only to upload the Shorts you confirm, with the labels and brand partner you choose, and set their thumbnails.</li>
-  <li><b>View your YouTube account</b>, used to identify your channel, check how a video you posted was processed and who can see it, and show your subscriber count and videos in Analytics.</li>
+  <li><b>View your YouTube account</b>, used to identify your channel, check how a video you posted was processed and who can see it, and show your subscriber count, your videos and how their views, likes and comments grow in Analytics.</li>
   <li><b>View YouTube Analytics reports</b>, used to show your channel’s statistics to you. This one is optional. Posting works without it. With it, PostDrop also asks YouTube to prepare a daily report of how often your thumbnails were seen.</li>
 </ul>
 <p>Two more are only asked for when you turn on what needs them:</p>
 <ul>
   <li><b>See, edit, and permanently delete your YouTube videos, ratings, comments and captions</b>, used to show the comments on a video you open and to do what you choose there: reply, approve or hide a comment, change the title, description and tags, add the video to a playlist, or add captions. Google has no smaller permission for this. PostDrop never deletes a video, and doesn’t store comments, playlists or captions.</li>
-  <li><b>View monetary YouTube Analytics reports</b>, used to show your estimated revenue to you.</li>
+  <li><b>View monetary YouTube Analytics reports</b>, used to show you your estimated revenue and how the ads on your videos did.</li>
 </ul>
 <p>It also asks Google for your email address, used only to show you which Google account each channel was connected with.</p>
 <p>PostDrop’s use and transfer to any other app of information received from Google APIs will adhere to the ${link('https://developers.google.com/terms/api-services-user-data-policy', 'Google API Services User Data Policy')}, including the Limited Use requirements. Google’s own handling of your data is covered by the ${googlePrivacy}.</p>
 <p>When you disconnect a YouTube channel in PostDrop, we ask Google right away to end the access. Google ends it for the whole Google account at once, so other channels you connected with the same Google account have to be connected again, and signing in to PostDrop with it may ask for permission again. Videos on YouTube aren’t affected. You can also remove PostDrop’s access yourself at any time in your ${googleAccess}.</p>
 
 <h2>Instagram data</h2>
-<p>When you connect Instagram, we read the ID and username of each account you share, and publish the Reels you confirm. We read your account’s and posts’ statistics when you open Analytics. Meta also makes this kind of login ask for access to your messages. PostDrop doesn’t read or send any. Disconnecting deletes our access tokens. To remove PostDrop from Meta’s own list too, open <b>Integrations → Connected apps</b> in your Meta business settings.</p>
+<p>When you connect Instagram, we read the ID and username of each account you share, and publish the Reels you confirm. We read the statistics of your account, posts and stories when you open Analytics. Those of a post you published with PostDrop we also read during its first week, and those of your stories for a week after you last looked. Meta also makes this kind of login ask for access to your messages. PostDrop doesn’t read or send any. Disconnecting deletes our access tokens. To remove PostDrop from Meta’s own list too, open <b>Integrations → Connected apps</b> in your Meta business settings.</p>
 
 <h2>Who receives it</h2>
 <ul>
@@ -96,7 +96,7 @@ export function policies(o: Operator) {
 <ul>
   <li><b>Drafts, videos and images:</b> until you delete the draft. Its files are normally removed within minutes.</li>
   <li><b>Unfinished or unused uploads:</b> removed after about a day.</li>
-  <li><b>Statistics:</b> copies are deleted a week after they were read, or when you disconnect the account. How often your YouTube thumbnails were seen is kept for 28 days.</li>
+  <li><b>Statistics:</b> copies are deleted a week after they were read, or when you disconnect the account. The numbers of stories that ended are kept for up to 28 days. How often your YouTube thumbnails were seen, and how many views, likes and comments your posts had at different moments, is kept for 28 days.</li>
   <li><b>Changes on YouTube:</b> we count how many you make each day, to share YouTube’s limits fairly, and delete the count after a week.</li>
   <li><b>Connections you started but didn’t confirm:</b> removed after about ten minutes. Google or Instagram may still list PostDrop, which you can remove there.</li>
   <li><b>Connected accounts:</b> until you disconnect them. We then delete the connection straight away. If Google can’t be reached at that moment, we keep an encrypted token apart for up to 6 days, only to keep asking Google to end the access.</li>

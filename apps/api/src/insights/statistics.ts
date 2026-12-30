@@ -1,49 +1,132 @@
 // What the statistics look like, for the API and the web app alike.
 export type Total = { now: number | null; before: number | null }
 export type Count = { key: string; value: number }
+export type Stats = Record<string, number | null>
 export type Overview = {
   // The first and last day, as YYYY-MM-DD in Pacific time.
   from: string
   to: string
   // The 24 hours up to now, which isn't a number of whole days.
   rolling?: boolean
+  // Days that Instagram has no totals for, which the ones here leave out.
+  without?: Span[]
   followers: number | null
+  // Whether a channel hides that count from everybody else.
+  hidden?: boolean
   // This period, and the same number of days before it.
   totals: Record<string, Total>
   // One value a day, or null where the platform gave none.
   daily: Record<string, (number | null)[]>
   // How people found the videos, or whether they were followers.
   sources: Count[]
+  // Only Instagram has these: views, and what people did, by where it happened,
+  // such as in stories.
+  places?: Count[]
+  interacted?: Count[]
+  // What people did, by whether they follow.
+  interactors?: Count[]
+  // The rest only YouTube has. Instagram's audience is asked for apart.
   // Percentages.
-  ages: Count[]
-  genders: Count[]
-  // Followers on Instagram, views on YouTube.
-  countries: Count[]
-  // Only YouTube has these. Answers from before they existed lack them.
+  ages?: Count[]
+  genders?: Count[]
+  // Views.
+  countries?: Count[]
+  cities?: Count[]
+  devices?: Count[]
   formats?: Format[]
   // What people typed into YouTube's search.
   searches?: Count[]
-  // Views by people who were subscribed, and by those who weren't.
+  // Other websites and apps that views came from.
+  sites?: Count[]
+  // Where people sent the videos.
+  services?: Count[]
+  // Views by people who were subscribed, and by those who weren't. For Instagram,
+  // that's about followers, where it can't say how many people they were.
   subscribed?: Count[]
 }
 export type FormatName = 'short' | 'video' | 'live' | 'other'
 export type Format = {
   key: FormatName
-  stats: Record<string, number | null>
+  stats: Stats
 }
 export type Post = {
   id: string
   title: string
-  kind: 'reel' | 'post' | 'video'
-  // Whether YouTube counts it as a Short.
+  kind: 'reel' | 'post' | 'video' | 'story'
+  // Whether YouTube counts it as a Short. Missing until it says so.
   format?: FormatName
+  // Who can see it, unless everybody can, or that it's still going on.
+  state?: 'private' | 'unlisted' | 'live'
   at: number
+  // Whose it is, where the account is only its collaborator.
+  by?: string
   link: string
   image: string
-  stats: Record<string, number | null>
+  stats: Stats
+  // Views, likes and comments are YouTube's counters as they stand right now,
+  // rather than what its reports say about the period.
+  live?: boolean
+  // It's so new that YouTube's reports don't have it yet.
+  waiting?: boolean
 }
-// `more` tells that the period has posts beyond these.
-export type Posts = { posts: Post[]; more: boolean }
+// Why some of an answer is missing.
+type Partly = { problem?: string }
+// `more` tells that the period has posts beyond these. Where `older` is given,
+// those can be asked for with it.
+export type Posts = Partly & {
+  from: string
+  to: string
+  rolling?: boolean
+  posts: Post[]
+  more: boolean
+  older?: number
+}
+// What the platforms know at this moment, which the reports take days for.
+export type Latest = Partly & {
+  posts: Post[]
+  followers: number | null
+  hidden?: boolean
+  // All views the channel ever had. Only YouTube counts those.
+  views?: number | null
+  // The last 24 hours. Only Instagram has those.
+  day?: Stats
+}
+export type Stories = Partly & {
+  // Those that are up now, the newest first.
+  posts: Post[]
+  // How many are up, if that's more than these.
+  all?: number
+  // Those that ended, with what they had when PostDrop last looked.
+  earlier: Post[]
+}
+// Percentages of the people the platform knows this about.
+export type People = {
+  ages: Count[]
+  genders: Count[]
+  countries: Count[]
+  cities: Count[]
+}
+export const crowds = ['followers', 'reached', 'engaged'] as const
+export type Audience = {
+  crowds: Record<(typeof crowds)[number], People>
+  // How many followers were online in each hour of a day in Pacific time.
+  online: (number | null)[]
+}
+// Instagram gives most numbers only as a total, so each day is asked for apart.
+// `left` tells how many of them are still to come.
+export type Days = {
+  from: string
+  to: string
+  daily: Record<string, (number | null)[]>
+  left: number
+}
+// What a post had at some moment.
+export type Reading = {
+  at: number
+  views: number | null
+  likes: number | null
+  comments: number | null
+}
 // One hundredth of a video: when it ends in seconds, how many of the views saw
 // it, and how that compares with videos of the same length. Both in percent.
 export type Moment = {
@@ -51,12 +134,28 @@ export type Moment = {
   watching: number | null
   against: number | null
 }
-export type VideoStats = {
+// Everything there is about one post.
+export type Detail = {
   from: string
   to: string
-  moments: Moment[]
+  post: Post
+  // Since it was posted, as it stands right now.
+  now: Stats
+  readings: Reading[]
+  // Only YouTube has the rest, all of it for the days above.
+  stats?: Stats
+  daily?: Record<string, (number | null)[]>
+  sources?: Count[]
+  searches?: Count[]
+  countries?: Count[]
+  cities?: Count[]
+  devices?: Count[]
+  subscribed?: Count[]
+  moments?: Moment[]
   // Days on which its thumbnail was seen.
-  reach: { day: string; impressions: number; rate: number | null }[]
+  reach?: { day: string; impressions: number; rate: number | null }[]
+  // Whether YouTube was asked to count those.
+  counting?: boolean
 }
 
 // Instagram and YouTube both count days in Pacific time.
@@ -77,28 +176,43 @@ export function midnight(day: string) {
 }
 export type Span = { from: string; to: string }
 // Whole days that are counted, since the others would always look like a drop.
-// YouTube takes up to three days to count one.
-export function spans(provider: string, days: number, now = Date.now()) {
-  const to = shift(dayOf(now), provider === 'youtube' ? -3 : -1)
+// YouTube takes up to three days to count one, unless its last one is known.
+export function spans(
+  provider: string,
+  days: number,
+  now = Date.now(),
+  to = shift(dayOf(now), provider === 'youtube' ? -3 : -1),
+) {
   const from = shift(to, 1 - days)
   return {
     now: { from, to },
     before: { from: shift(from, -days), to: shift(from, -1) },
   }
 }
-// The 24 hours up to now, which cross midnight. The platform hasn't counted all
-// of it yet, so there's nothing fair to compare it with.
-export const lately = (now = Date.now()) => ({
-  from: dayOf(now - dayMs),
-  to: dayOf(now),
-  since: now - dayMs,
-  until: now,
-})
+// A single day stands for the 24 hours up to now, which cross midnight. The
+// platform hasn't counted all of it yet, so there's nothing fair to compare it
+// with.
+type Period = Span & { rolling?: boolean }
+export const period = (provider: string, days: number, now = Date.now()): Period =>
+  days > 1
+    ? spans(provider, days, now).now
+    : { from: dayOf(now - dayMs), to: dayOf(now), rolling: true }
+// The moment it began.
+export const began = ({ from, rolling }: Period, now = Date.now()) =>
+  rolling ? now - dayMs : midnight(from)
 export const daysIn = ({ from, to }: Span) =>
   Array.from(
     { length: Math.round((Date.parse(to) - Date.parse(from)) / dayMs) + 1 },
     (_, i) => shift(from, i),
   )
+
+// The last day YouTube has counted, going by the days it answered with. One day
+// too few is better than one that would look like a drop.
+export function counted(days: string[], now = Date.now()) {
+  const [first, last] = [-3, -1].map((n) => shift(dayOf(now), n))
+  const latest = days.reduce((a, b) => (a > b ? a : b), first)
+  return latest > last ? last : latest
+}
 
 // Shares of the people the platform knows this about.
 export function shares(rows: Count[]): Count[] {

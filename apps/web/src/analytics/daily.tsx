@@ -1,13 +1,16 @@
 import { Table2 } from '../shared/icons'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   dayOf,
   daysIn,
-  type Overview,
   type Post,
+  type Span,
 } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'
+import { Choice } from '../shared/choice'
+import { Loading } from '../shared/skeleton'
 import { Chart } from './chart'
+import { ChartLoading } from './skeleton'
 import { Segments } from '../shared/page'
 import { metrics, labelOf, unitOf, compact, amount, dayName } from './metrics'
 import { Panel } from './parts'
@@ -19,15 +22,23 @@ export function Daily({
   account: a,
   data,
   posts,
+  pending = false,
+  lost = '',
+  children,
 }: {
   account: Account
-  data: Overview
+  data: Span & { daily: Record<string, (number | null)[]> }
   posts: Post[]
+  // Whether the views are still on their way, which come first.
+  pending?: boolean
+  // Why there are none, if they couldn't be read.
+  lost?: string
+  children?: ReactNode
 }) {
   const names = Object.keys(data.daily)
   const [picked, pick] = useState('')
   const [table, setTable] = useState(false)
-  const metric = names.includes(picked) ? picked : names[0]
+  const metric = names.includes(picked) ? picked : (names[0] ?? 'views')
   const values = data.daily[metric] ?? []
   const days = daysIn(data)
   const { kind } = metrics[metric] ?? {}
@@ -46,15 +57,34 @@ export function Daily({
       wide
       tools={
         <>
-          {names.length > 1 && !table && (
-            <Segments
-              label="Show"
-              choices={Object.fromEntries(
-                names.map((key) => [key, labelOf(key, a)]),
-              )}
-              value={metric}
-              choose={pick}
-            />
+          {names.length > 1 && !table && !pending && (
+            // More than a few don't fit next to each other.
+            names.length > 4 ? (
+              <Choice
+                className="w-auto max-w-full"
+                label="Show"
+                align="end"
+                groups={[
+                  {
+                    options: names.map((value) => ({
+                      value,
+                      label: labelOf(value, a),
+                    })),
+                  },
+                ]}
+                value={metric}
+                choose={pick}
+              />
+            ) : (
+              <Segments
+                label="Show"
+                choices={Object.fromEntries(
+                  names.map((key) => [key, labelOf(key, a)]),
+                )}
+                value={metric}
+                choose={pick}
+              />
+            )
           )}
           <button
             type="button"
@@ -68,8 +98,14 @@ export function Daily({
         </>
       }
     >
-      {empty && !table ? (
-        <p className="py-2.5">No daily numbers for this period yet.</p>
+      {pending && !table ? (
+        <Loading what="views">
+          <ChartLoading />
+        </Loading>
+      ) : empty && !table ? (
+        <p className="py-2.5">
+          {lost || 'No daily numbers for this period yet.'}
+        </p>
       ) : table ? (
         // Scrolls on its own, so it takes the focus to scroll by keyboard.
         <div className="days max-h-85 overflow-auto" tabIndex={0} role="group" aria-label="Every day">
@@ -126,6 +162,7 @@ export function Daily({
             <i className="size-2.25 flex-none rounded-full border-2 border-muted" /> A day you posted
           </small>
         )}
+      {children}
     </Panel>
   )
 }

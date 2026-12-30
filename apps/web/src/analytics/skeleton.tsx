@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useNarrow } from '../shared/page'
 import { Bone, Line, Loading } from '../shared/skeleton'
 import { figure, panel, tile } from './parts'
-import { accountRow, below, tiles } from './table'
+import { accountRow, below, side, tiles } from './table'
 
 // The numbers of an account's row, and the line beside them.
 export const NumbersLoading = () => (
@@ -79,7 +79,7 @@ const Board = ({
   </div>
 )
 const bars = ['w-full', 'w-3/5', 'w-2/5', 'w-1/2', 'w-1/4', 'w-1/5', 'w-1/12']
-const BarsLoading = ({ count }: { count: number }) => (
+export const BarsLoading = ({ count }: { count: number }) => (
   <div className="grid gap-2.75">
     {bars.slice(0, count).map((size, i) => (
       <div key={size} className="grid gap-y-1.25">
@@ -93,7 +93,7 @@ const BarsLoading = ({ count }: { count: number }) => (
   </div>
 )
 // The area under a line, like the chart that takes its place.
-const ChartLoading = () => (
+export const ChartLoading = () => (
   <div className="flex h-57.5 pt-3.5 pr-3.5 pb-6.5">
     <div className="-my-1 flex w-11.5 flex-none flex-col items-end justify-between pr-2.5">
       {[0, 1, 2, 3].map((i) => (
@@ -116,6 +116,24 @@ const ChartLoading = () => (
   </div>
 )
 
+const BestLoading = () => (
+  <div className="grid gap-3.5">
+    {[0, 1, 2, 3, 4].map((i) => (
+      <div key={i} className="flex items-center gap-2.75">
+        <Bone className="h-12 w-9 rounded-md" after={i} />
+        <div className="grid min-w-0 flex-1 grid-cols-1">
+          <Line className="text-xs">
+            <Bone className="w-16" after={i} />
+          </Line>
+          <Line>
+            <Bone className="h-2.5 w-32" after={i} />
+          </Line>
+        </div>
+        <Bone className="w-9" after={i} />
+      </div>
+    ))}
+  </div>
+)
 export const ChannelLoading = ({
   ig,
   brief,
@@ -125,6 +143,9 @@ export const ChannelLoading = ({
   brief: boolean
 }) => (
   <Loading what="statistics" className="grid grid-cols-1 gap-4">
+    <Line className="mt-2 -mb-1">
+      <Bone className="h-2.5 w-52" />
+    </Line>
     <div className={tiles}>
       {(ig ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5]).map((i) => (
         <div key={i} className={tile}>
@@ -162,24 +183,30 @@ export const ChannelLoading = ({
           </Line>
         </Board>
       )}
+      <Board width="w-28">
+        <BestLoading />
+      </Board>
       <Board width="w-32">
         <BarsLoading count={ig ? 2 : 5} />
+      </Board>
+      <Board width="w-40">
+        <BarsLoading count={ig ? 4 : 5} />
       </Board>
       {!ig && (
         <>
           <Board width="w-40">
             <BarsLoading count={5} />
           </Board>
-          <Board width="w-40">
-            <BarsLoading count={5} />
-          </Board>
           <Board width="w-28">
             <BarsLoading count={2} />
+          </Board>
+          <Board width="w-36">
+            <BarsLoading count={4} />
           </Board>
         </>
       )}
       <Board width="w-24">
-        <BarsLoading count={ig ? 4 : 3} />
+        <BarsLoading count={ig ? 6 : 3} />
       </Board>
       {ig && !brief && (
         <Board width="w-36">
@@ -187,17 +214,13 @@ export const ChannelLoading = ({
         </Board>
       )}
       {!brief && (
-        <>
-          <Board width="w-10">
-            <BarsLoading count={7} />
-          </Board>
-          <Board width="w-16">
-            <BarsLoading count={3} />
-          </Board>
-          <Board width="w-36">
-            <BarsLoading count={6} />
-          </Board>
-        </>
+        <Board wide width="w-28">
+          <div className={side}>
+            {[7, 3, 6].map((count) => (
+              <BarsLoading key={count} count={count} />
+            ))}
+          </div>
+        </Board>
       )}
     </div>
     <Board wide width="w-40">
