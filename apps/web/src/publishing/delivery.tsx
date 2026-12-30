@@ -41,6 +41,9 @@ export type Job = {
   updated: number
   // The still image it was confirmed with, if the creator chose one.
   cover?: string | null
+  // The confirmed version may differ from the current draft.
+  video?: string | null
+  excerpt?: string | null
   gone: number
   // Whether the draft was edited after this post was scheduled.
   outdated: boolean
@@ -393,7 +396,7 @@ export function Publishing({
                 {open(r) ? (
                   <input
                     type="checkbox"
-                    className="m-0 size-3.75 accent-action max-md:size-4.5"
+                    className="m-0 size-3.75 accent-ink max-md:size-4.5"
                     aria-label={'Include ' + r.label}
                     checked={ticked(r)}
                     disabled={!!r.reason}

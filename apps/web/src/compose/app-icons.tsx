@@ -10,7 +10,7 @@ const icon = (drawing: ReactNode) =>
         className={'flex-none ' + className}
         fill="none"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth="1.9"
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden
@@ -21,21 +21,38 @@ const icon = (drawing: ReactNode) =>
   }
 const solid = { fill: 'currentColor', stroke: 'none' }
 
+const search = icon(
+  <>
+    <circle cx="10.5" cy="10.5" r="8" />
+    <path d="m16.25 16.25 5.25 5.25" />
+  </>,
+)
+
+export const Audio = icon(
+  <>
+    <path d="M9 17V6.5L20 4v10.5" />
+    <g {...solid}>
+      <ellipse cx="6.5" cy="17.5" rx="3.5" ry="2.9" />
+      <ellipse cx="17.5" cy="15" rx="3.5" ry="2.9" />
+    </g>
+  </>,
+)
+
 export const instagram = {
   Plus: icon(<path d="M12 2.8v18.4M2.8 12h18.4" />),
   Tune: icon(
     <>
-      <path d="M2 7h4.5M12.7 7H22M2 17h9.3M17.5 17H22" />
-      <circle cx="9.6" cy="7" r="3.1" />
-      <circle cx="14.4" cy="17" r="3.1" />
+      <path d="M2 7h3M11 7h11M2 17h11M19 17h3" />
+      <circle cx="8" cy="7" r="3" />
+      <circle cx="16" cy="17" r="3" />
     </>,
   ),
   Like: icon(
     <path d="M12 20.7c-.5 0-1-.2-1.4-.6l-6.7-6.8C1 10.4 1.2 6.1 3.9 4.2c2.7-2 6.2-1.2 8.1 1.6 1.9-2.8 5.4-3.6 8.1-1.6 2.7 1.9 2.9 6.2 0 9.1l-6.7 6.8c-.4.4-.9.6-1.4.6z" />,
   ),
-  Comment: icon(<path d="M21 21l-1.4-4.4a9.3 9.3 0 1 0-3 3z" />),
+  Comment: icon(<path d="M20.2 16.5a9.25 9.25 0 1 0-3.7 3.7l4.8 1.1Z" />),
   Repost: icon(
-    <path d="M3.7 14V9.6a4.5 4.5 0 0 1 4.5-4.5h8.4M13 1.6l3.6 3.5L13 8.6M20.3 10v4.4a4.5 4.5 0 0 1-4.5 4.5H7.4M11 22.4l-3.6-3.5 3.6-3.5" />,
+    <path d="M3 14V10a4 4 0 0 1 4-4h9m-3.5-3.5L16 6l-3.5 3.5M21 10v4a4 4 0 0 1-4 4H8m3.5 3.5L8 18l3.5-3.5" />,
   ),
   Share: icon(
     <path d="M4.3 3.6h15.4c1.7 0 2.7 1.8 1.8 3.3l-7.4 12.6c-1 1.7-3.5 1.4-4-.5l-2-7-5.3-5.2c-1.2-1.2-.4-3.2 1.5-3.2zM8.1 12l7.3-4.2" />,
@@ -50,12 +67,7 @@ export const instagram = {
       d="M7.8 2h8.4A5.8 5.8 0 0 1 22 7.8v8.4a5.8 5.8 0 0 1-5.8 5.8H7.8A5.8 5.8 0 0 1 2 16.2V7.8A5.8 5.8 0 0 1 7.8 2zm1.4 6.2v7.6c0 .8.9 1.3 1.6.8l6-3.8c.6-.4.6-1.2 0-1.6l-6-3.8c-.7-.5-1.6 0-1.6.8z"
     />,
   ),
-  Search: icon(
-    <>
-      <circle cx="10.4" cy="10.4" r="8.4" />
-      <path d="M16.5 16.5l5.3 5.3" />
-    </>,
-  ),
+  Search: search,
   Profile: icon(
     <>
       <circle cx="12" cy="12" r="10" />
@@ -66,12 +78,7 @@ export const instagram = {
 }
 
 export const youtube = {
-  Search: icon(
-    <>
-      <circle cx="10.8" cy="10.8" r="8" />
-      <path d="M16.7 16.7l4.2 4.2" />
-    </>,
-  ),
+  Search: search,
   More: icon(
     <g {...solid}>
       <circle cx="12" cy="4.4" r="2" />
@@ -89,10 +96,10 @@ export const youtube = {
     <path d="M11.3 3.8L21 12l-9.7 8.2v-5c-3.9 0-6.6 1-8.3 4.2.2-6.4 3-10.4 8.3-10.7z" />,
   ),
   Remix: icon(
-    <path d="M3.1 10.6a9 9 0 0 1 17.3-2M21.2 4v4.6h-4.6M20.9 13.4a9 9 0 0 1-17.3 2M2.8 20v-4.6h4.6M12 8v8M8 12h8" />,
+    <path d="M3 10a9.25 9.25 0 0 1 17.75-1M21 4v5h-5M21 14a9.25 9.25 0 0 1-17.75 1M3 20v-5h5M12 8.75v6.5M8.75 12h6.5" />,
   ),
   Home: icon(
-    <path d="M2.6 9.6L12 3.6l9.4 6M4.6 8.6v11.8h5v-6.2h4.8v6.2h5V8.6" />,
+    <path d="M2 10.5 12 3l10 7.5M4 9v11.5h5.5V14h5v6.5H20V9" />,
   ),
   Shorts: icon(
     <path
@@ -105,8 +112,8 @@ export const youtube = {
   Create: icon(<path d="M12 3v18M3 12h18" />),
   Subscriptions: icon(
     <>
-      <path {...solid} d="M6.2 2.2h11.6c.8 0 1.5.9 1.7 2.1h-15c.2-1.2.9-2.1 1.7-2.1z" />
-      <rect x="3" y="7" width="18" height="13.6" rx="1.4" />
+      <path {...solid} d="M6 2.5h12a1 1 0 0 1 0 2H6a1 1 0 0 1 0-2Z" />
+      <rect x="3" y="7" width="18" height="13.6" rx="2.5" />
       <path {...solid} d="M10 10.4v6.8l5.7-3.4z" />
     </>,
   ),

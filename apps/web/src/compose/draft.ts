@@ -47,7 +47,7 @@ export type Snapshot = Draft & { original: string; alternate: string | null }
 export type Post = {
   id: string
   name: string
-  draft: Draft
+  draft: Draft & Partial<Pick<Snapshot, 'original' | 'alternate'>>
   updated: number
   // The platforms where every account it goes to has it.
   published: Platform[]

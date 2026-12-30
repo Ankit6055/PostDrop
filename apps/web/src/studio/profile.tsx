@@ -11,6 +11,7 @@ import {
   UserRound,
 } from '../shared/icons'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { sidebarCaption } from './sidebar'
 import type { User } from './account'
 import { authClient } from '../lib/auth-client'
 import { openDialog } from '../shared/dialog'
@@ -145,7 +146,7 @@ export function Profile({
           'grid min-w-0 leading-[1.35] *:overflow-hidden *:text-ellipsis ' +
           (whole
             ? ''
-            : '*:whitespace-nowrap in-[.narrow]:hidden max-md:hidden')
+            : 'max-lg:hidden ' + sidebarCaption)
         }
       >
         <b className="text-sm font-[520]" dir="auto">
@@ -159,13 +160,13 @@ export function Profile({
     <div>
       <button
         type="button"
-        className="profile w-full gap-2.5 rounded-control py-2 pr-3 pl-1.5 text-left hover:bg-soft in-[.narrow]:size-11 in-[.narrow]:flex-none in-[.narrow]:justify-center in-[.narrow]:rounded-card in-[.narrow]:p-0 max-md:size-11 max-md:justify-center max-md:p-0 short:in-[.narrow]:h-10 [&:has(~_:popover-open)]:bg-soft"
+        className="profile w-full gap-2.5 md:justify-start md:overflow-hidden lg:[interpolate-size:allow-keywords] folding:transition-[height,padding,background-color,border-radius] rounded-control py-2 pr-3 pl-1.5 text-left hover:bg-soft in-[.narrow]:h-11 in-[.narrow]:rounded-card in-[.narrow]:py-0 in-[.narrow]:pl-[max(4px,22px-1rem)] max-md:size-11 max-md:justify-center max-md:p-0 short:in-[.narrow]:h-10 [&:has(~_:popover-open)]:bg-soft"
         popoverTarget="profile-menu"
         title={name}
         aria-label={name + ' · Profile'}
       >
         {who(false)}
-        <SlidersHorizontal className="ml-auto text-muted in-[.narrow]:hidden max-md:hidden" />
+        <SlidersHorizontal className={'ml-auto text-muted max-lg:hidden ' + sidebarCaption} />
       </button>
       <input
         ref={file}

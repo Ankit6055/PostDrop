@@ -4,7 +4,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@ui-sdk/react/popover'
-import { Check, ChevronsUpDown, UsersRound } from '../shared/icons'
+import { Check, ChevronsUpDown, Accounts } from '../shared/icons'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Account } from '../accounts/accounts'
 import { platformName, platforms } from '../compose/draft'
@@ -12,6 +12,7 @@ import { PlatformIcon } from '../shared/brand'
 import { Email } from '../shared/email'
 import { toHeading, useTouch } from '../shared/page'
 import { Bone } from '../shared/skeleton'
+import { sidebarCaption } from './sidebar'
 import { has, keyOf, parseScope, tidy, toggle, type Scope } from './scope'
 
 const key = 'postdrop-accounts'
@@ -65,7 +66,7 @@ export function useScope(user: string, accounts?: Account[]) {
 
 const everyone = (
   <span className="grid size-5 flex-none place-items-center text-muted">
-    <UsersRound />
+    <Accounts />
   </span>
 )
 // The name of what's shown, with its icon, for the button.
@@ -182,12 +183,14 @@ export function Switcher({
           (elsewhere ? '. Another account needs your attention' : '')
         }
       >
-        {icons}
-        <span className="flex min-w-0 flex-1 gap-1 text-left in-[.narrow]:hidden">
+        <span className="flex flex-none justify-center in-[.narrow]:w-10.5">
+          {icons}
+        </span>
+        <span className={'flex min-w-0 flex-1 items-center gap-1 text-left ' + sidebarCaption}>
           <bdi className="truncate">{name}</bdi>
           {more > 0 && <span className="flex-none text-muted">+{more}</span>}
+          <ChevronsUpDown className="ml-auto text-muted" />
         </span>
-        <ChevronsUpDown className="text-muted in-[.narrow]:hidden" />
         {elsewhere && (
           <i className="elsewhere absolute -top-0.75 -right-0.75 size-2.5 rounded-full bg-alarm shadow-[0_0_0_2px_var(--paper)]" />
         )}
@@ -261,7 +264,7 @@ export function Switcher({
                     <label className={end + 'cursor-pointer has-aria-disabled:cursor-default'}>
                       <input
                         type="checkbox"
-                        className="m-0 size-3.75 accent-action pointer-coarse:size-4.5"
+                        className="m-0 size-3.75 accent-ink pointer-coarse:size-4.5"
                         aria-label={'Include ' + label}
                         checked={on}
                         // Not disabled, which would gray out the only tick.
@@ -290,7 +293,7 @@ export function Switcher({
 }
 // The button, and what stands in for it.
 const frame =
-  'switcher-button relative mb-1 flex h-10 w-full min-w-0 flex-none items-center gap-2.5 rounded-control border border-line bg-control px-2.75 text-sm font-[520] text-ink shadow-lift hover:bg-linear-to-r hover:from-soft hover:to-soft data-open:bg-linear-to-r data-open:from-soft data-open:to-soft in-[.narrow]:m-0 in-[.narrow]:size-11 in-[.narrow]:justify-center in-[.narrow]:rounded-card in-[.narrow]:p-0 max-md:m-0 max-md:ml-2.5 max-md:w-auto max-md:max-w-60 max-md:flex-1 short:in-[.narrow]:h-10 '
+  'switcher-button relative mb-1 flex h-10 w-full min-w-0 flex-none items-center gap-2.5 rounded-control border border-line bg-control px-2.75 text-sm font-[520] text-ink shadow-lift hover:bg-linear-to-r hover:from-soft hover:to-soft data-open:bg-linear-to-r data-open:from-soft data-open:to-soft folding:transition-[height,margin-bottom,border-radius] in-[.narrow]:m-0 in-[.narrow]:h-11 in-[.narrow]:justify-start in-[.narrow]:gap-0 in-[.narrow]:rounded-card in-[.narrow]:p-0 max-md:m-0 max-md:ml-2.5 max-md:w-auto max-md:max-w-60 max-md:flex-1 short:in-[.narrow]:h-10 '
 
 // Says that something is about accounts that aren't shown, and shows them.
 export function Elsewhere({
@@ -310,7 +313,7 @@ export function Elsewhere({
       }
     >
       {/* As tall as the button, so that both line up with the first line. */}
-      <UsersRound className="h-8.5 text-muted max-md:h-9.5" />
+      <Accounts className="h-8.5 text-muted max-md:h-9.5" />
       <span className="min-w-0 flex-1 py-1.75 leading-5 wrap-anywhere max-md:py-2.25">
         {children}
       </span>

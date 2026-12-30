@@ -1,7 +1,7 @@
 import { icon } from './icon'
 
 const solid = { fill: 'currentColor', stroke: 'none' }
-const tint = { fill: 'currentColor', fillOpacity: 0.26 }
+const tint = { fill: 'currentColor', fillOpacity: 0.16 }
 
 export const Clapperboard = icon(
   <>
@@ -13,7 +13,7 @@ export const Clapperboard = icon(
 
 export const CloudUpload = icon(
   <>
-    <path {...tint} d="M7 18H6a4.5 4.5 0 0 1-.7-8.9 6.8 6.8 0 0 1 13.4 0A4.5 4.5 0 0 1 18 18h-1" />
+    <path d="M7 18H6a4.5 4.5 0 0 1-.7-8.9 6.8 6.8 0 0 1 13.4 0A4.5 4.5 0 0 1 18 18h-1" />
     <path d="M12 21V10m-4 4 4-4 4 4" />
   </>,
 )

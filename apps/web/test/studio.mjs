@@ -954,6 +954,9 @@ try {
     await p.screenshot({ path: process.env.SCREENSHOT_CREATE })
   await checkGutters()
   await click('Collapse sidebar')
+  await p.locator('.sidebar').evaluate((el) =>
+    Promise.all(el.getAnimations().map((run) => run.finished)),
+  )
   await checkGutters()
   // Collapsed, the screens sit in the middle and the rest at the bottom.
   for (const height of [930, 480]) {
@@ -991,7 +994,7 @@ try {
   // The name of an icon shows beside it, for a mouse and for the keyboard.
   const drafts = p.locator('.sidebar nav a[href="#drafts"]')
   await drafts.hover()
-  await drafts.getByText('Drafts').waitFor()
+  await drafts.getByText('Drafts').filter({ visible: true }).waitFor()
   // The button moves, and stays in focus.
   await p.getByRole('button', { name: 'Expand sidebar' }).press('Enter')
   const collapse = p.getByRole('button', { name: 'Collapse sidebar' })
@@ -1162,6 +1165,7 @@ try {
   assert.equal(await p.getByLabel('Title').inputValue(), '')
   // Until then, unsaved work is only given up on purpose.
   await visit('Drafts')
+  await p.locator('.draft img[src^="/api/media/"]').first().evaluate((img) => img.decode())
   await p.getByRole('button', { name: /^My test draft/ }).click()
   await heading('Edit draft')
   await phone

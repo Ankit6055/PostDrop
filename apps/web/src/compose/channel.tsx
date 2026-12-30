@@ -177,7 +177,7 @@ export function ChannelCard({
   const card = useRef<HTMLElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const goes = useRef<HTMLInputElement>(null)
-  const id = useId()
+  const heading = useId()
   function change(next: Channel[], id?: string) {
     for (const c of picked)
       if (!next.some((x) => x.id === c.id)) remembered.current[c.id] = c.custom
@@ -199,14 +199,14 @@ export function ChannelCard({
   return (
     <section ref={card} className="card channel @container">
       <div className="strip flex-wrap has-[>input:not(:checked)]:text-muted @min-[26em]:flex-nowrap">
-        {/* Wide, so that a press beside the name counts too. */}
-        <label
-          htmlFor={id}
-          className="flex flex-[1_0_auto] cursor-pointer items-center gap-2.5 self-stretch"
+        {/* As wide on both cards, so that the accounts after it line up. */}
+        <span
+          id={heading}
+          className="flex min-w-[9.75em] flex-none items-center gap-2.5"
         >
           <PlatformIcon name={p} />
           {p === 'instagram' ? 'Instagram Reel' : 'YouTube Short'}
-        </label>
+        </span>
         {d[p] &&
           (only ? (
             <OnlyAccount account={mine[0]} />
@@ -249,7 +249,7 @@ export function ChannelCard({
           ))}
         <input
           ref={goes}
-          id={id}
+          aria-labelledby={heading}
           type="checkbox"
           className={toggleLook}
           checked={d[p]}
