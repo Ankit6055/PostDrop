@@ -343,6 +343,31 @@ async function themes() {
   }
   await p.close()
 }
+// Scrolled to its end, no screen has anything left behind the tab bar of a phone.
+async function ends(state) {
+  const p = await b.newPage()
+  await p.route('**/api/media/**', (route) => route.fulfill({ status: 404 }))
+  for (const view of ['create', 'calendar', 'month', 'scheduled', 'drafts', 'analytics', 'history', 'connections', 'account'])
+    for (const [width, height] of [[320, 568], [360, 640], [390, 844], [667, 375]]) {
+      await p.setViewportSize({ width, height })
+      await p.goto('about:blank')
+      await p.goto(`http://localhost:5199/?data=${state}#${on[view] === 'calendar' ? 'calendar' : view}`)
+      await p.locator('.view > :not([hidden]) h1').waitFor({ state: 'attached' })
+      if (view === 'month') await p.getByRole('button', { name: 'Month', exact: true }).click()
+      await p.waitForTimeout(300)
+      const hidden = await p.evaluate(async () => {
+        scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+        await new Promise(requestAnimationFrame)
+        const bar = document.querySelector('nav[aria-label=Studio]').getBoundingClientRect().top
+        const parts = [...document.querySelector('.view > section:not([hidden])').children]
+        const end = Math.max(...parts.filter((el) => el.checkVisibility() && !el.matches('dialog')).map((el) => el.getBoundingClientRect().bottom))
+        return Math.round(end - bar)
+      })
+      if (hidden > 0)
+        problems.push(`${state}, ${view} at ${width}x${height}: its last ${hidden}px stay behind the tab bar`)
+    }
+  await p.close()
+}
 async function outside(path) {
   const p = await b.newPage()
   await p.route('http://localhost:5199/api/**', (route) =>
@@ -375,6 +400,8 @@ try {
     back(),
     names(),
     themes(),
+    ends('demo'),
+    ends('worst'),
     outside('/'),
     outside('/sign-in'),
     outside('/privacy'),

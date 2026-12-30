@@ -168,7 +168,7 @@ export function Calendar({
     drop: ask,
   }
   return (
-    <section ref={root} className={page + 'pb-6!'}>
+    <section ref={root} className={page + 'md:pb-6!'}>
       <Head title="Calendar">
         <ChannelFilter
           jobs={mine}
