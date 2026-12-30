@@ -461,7 +461,7 @@ requests from one network, since Better Auth's own is off on Workers. After 30 f
 posts in a day (`failures` in `jobs.ts`), a creator has to wait for the next one, because each
 retry takes one of the shared uploads. **Check again** stops after 60 YouTube posts that needed
 attention in a day (`rechecks`). Requests other than images and video parts can have up to
-2 MB, and sign-in requests 4 KB. Problems are logged as JSON with a `where` field; `report` removes addresses and anything token-like.
+2 MB, sign-in requests 4 KB, and profile photos 64 KB. Problems are logged as JSON with a `where` field; `report` removes addresses and anything token-like.
 
 A job that needs attention has a `fix`: `reconnect` or `resume`. Both continue from
 its checkpoint. A job becomes `failed`, and so can start over, only while the

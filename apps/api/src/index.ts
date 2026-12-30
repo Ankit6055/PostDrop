@@ -67,7 +67,11 @@ app.use('/api/*', (c, next) =>
 )
 
 // Nobody is signed in here yet, and starting to sign in stores what was sent.
-app.use('/api/auth/*', upTo(4096))
+// Only a profile photo is longer, which takes a session and replaces the last.
+const [brief, photo] = [upTo(4096), upTo(65536)]
+app.use('/api/auth/*', (c, next) =>
+  (c.req.path === '/api/auth/update-user' ? photo : brief)(c, next),
+)
 app.use('/api/auth/*', async (c, next) => {
   if (
     c.env.LIMITER &&

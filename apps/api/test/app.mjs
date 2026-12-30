@@ -448,3 +448,13 @@ test('sign-ins that nobody finished are deleted once they expire', async (t) => 
   await worker.scheduled({}, env)
   assert.deepEqual(db.prepare('SELECT id FROM verification').all().map((r) => r.id), ['new'])
 })
+test('a profile photo fits, but only for someone signed in', async (t) => {
+  const { call, db } = world(t)
+  const json = { 'content-type': 'application/json' }
+  const save = (user, length) =>
+    call(user, 'POST /api/auth/update-user', { image: 'data:image/jpeg;base64,' + 'A'.repeat(length) }, json)
+  assert.equal((await save('owner', 50000)).status, 200)
+  assert.equal(db.prepare("SELECT length(image) n FROM user WHERE id='owner'").get().n, 50023)
+  assert.equal((await save('owner', 65536)).status, 413)
+  assert.equal((await save(null, 50000)).status, 401)
+})
