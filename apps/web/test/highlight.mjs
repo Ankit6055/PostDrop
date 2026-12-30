@@ -171,7 +171,32 @@ export async function checkHighlight(p, url) {
   await slides('drafts', side, across, long)
   await slides('calendar', side, across, long)
   await settled(lists, 'The switcher')
-  await slides('drafts', side, across, long)
+  // Further down a page the bar is drawn smaller, and grows with the next tap.
+  // The highlight still starts from the tab it was on.
+  await visit('create')
+  for (const top of [100, 300]) {
+    await p.evaluate((top) => scrollTo({ top, behavior: 'instant' }), top)
+    await until('the page to move', (top) => scrollY === top, top)
+    await p.evaluate(() => new Promise((done) => requestAnimationFrame(done)))
+  }
+  await until('the bar to shrink', (nav) =>
+    document.querySelector(nav).getBoundingClientRect().height < 52, side)
+  const along = () =>
+    p.evaluate((nav) => {
+      const bar = document.querySelector(nav)
+      const pill = bar.querySelector('[aria-current] .pill')
+      const { x, width } = bar.getBoundingClientRect()
+      return (pill.getBoundingClientRect().x - x) / width
+    }, side)
+  await p.evaluate(() => window.runs.forEach((run) => run.finish()))
+  const was = await along()
+  await visit('drafts')
+  await at(side, 0)
+  const starts = await along()
+  assert.ok(Math.abs(starts - was) < 0.005, `Started at ${starts}, not ${was}`)
+  // It's still growing, and would take that along to a wide screen.
+  await until('the bar to grow', (nav) =>
+    document.querySelector(nav).getBoundingClientRect().height === 60, side)
   before = await count()
   await resize(desktop, side + ' a[href="#scheduled"]')
   await settled(side, 'The highlight on a wide screen')

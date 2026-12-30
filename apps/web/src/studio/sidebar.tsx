@@ -177,6 +177,35 @@ function Tab({
 }
 // Quick to answer and slow to settle, since it can go the whole width of a phone.
 const glide = { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
+// The bar is drawn a little smaller while someone reads on down the page, and
+// gets its size back when they turn around or open another view, as Instagram's
+// does. In pixels, so a finger that only trembles changes nothing.
+const shrinkAfter = 24
+const growAfter = 12
+function useShrunk(view: View, phone: boolean) {
+  const [shrunk, set] = useState(false)
+  useEffect(() => {
+    set(false)
+    if (!phone) return
+    let last: number | undefined
+    let gone = 0
+    const scrolled = () => {
+      // Safari goes past both ends and springs back, which isn't turning around.
+      const end = document.documentElement.scrollHeight - innerHeight
+      const now = Math.max(0, Math.min(scrollY, end))
+      // The first one can be the view going back to where it was left.
+      const moved = now - (last ?? now)
+      last = now
+      if (!moved) return
+      gone = moved > 0 === gone > 0 ? gone + moved : moved
+      if (gone > shrinkAfter) set(true)
+      else if (gone < -growAfter) set(false)
+    }
+    addEventListener('scroll', scrolled, { passive: true })
+    return () => removeEventListener('scroll', scrolled)
+  }, [view, phone])
+  return shrunk
+}
 export function Planning({ view, badges }: { view: View; badges: Badges }) {
   const shown = usePhone() && planning.includes(view)
   const nav = useSlide<HTMLElement>(view, shown)
@@ -214,6 +243,7 @@ export function Sidebar({
     phone ? 'bar' : 'side',
     phone ? glide : undefined,
   )
+  const shrunk = useShrunk(view, phone)
   const [narrow, setNarrow] = useState(() => {
     try {
       return localStorage.getItem('postdrop-sidebar') === 'narrow'
@@ -311,7 +341,12 @@ export function Sidebar({
       <nav
         ref={nav}
         // Above the view, for the names that appear beside the icons.
-        className="relative z-5 flex flex-[1_0_auto] flex-col gap-1 pt-1 folding:transition-[gap,padding-top] in-[.narrow]:gap-1.5 in-[.narrow]:p-0 max-md:fixed max-md:inset-x-0 max-md:bottom-(--gap) max-md:z-4 max-md:mx-auto max-md:grid max-md:w-[min(100%-32px,440px)] max-[361px]:w-[calc(100%-20px)] max-md:grid-cols-5 max-md:gap-0 max-md:rounded-full max-md:bg-control/85 max-md:p-1 max-md:shadow-float max-md:backdrop-blur-xl max-md:backdrop-saturate-150 max-md:sideways:w-[min(100%-32px,560px)] [@media(prefers-reduced-transparency:reduce)]:max-md:bg-control short:in-[.narrow]:gap-0.5"
+        className={
+          (shrunk
+            ? 'max-md:motion-safe:translate-y-1 max-md:motion-safe:scale-86 max-md:sideways:translate-y-0 max-md:sideways:scale-100 '
+            : '') +
+          'max-md:origin-bottom max-md:transition-[scale,translate] max-md:duration-400 max-md:ease-[cubic-bezier(0.2,0.1,0.25,1)] relative z-5 flex flex-[1_0_auto] flex-col gap-1 pt-1 folding:transition-[gap,padding-top] in-[.narrow]:gap-1.5 in-[.narrow]:p-0 max-md:fixed max-md:inset-x-0 max-md:bottom-(--gap) max-md:z-4 max-md:mx-auto max-md:grid max-md:w-[min(100%-32px,440px)] max-[361px]:w-[calc(100%-20px)] max-md:grid-cols-5 max-md:gap-0 max-md:rounded-full max-md:bg-control/85 max-md:p-1 max-md:shadow-float max-md:backdrop-blur-xl max-md:backdrop-saturate-150 max-md:sideways:w-[min(100%-32px,560px)] [@media(prefers-reduced-transparency:reduce)]:max-md:bg-control short:in-[.narrow]:gap-0.5'
+        }
         aria-label="Studio"
       >
         {phone ? (

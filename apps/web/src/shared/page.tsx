@@ -61,14 +61,16 @@ export function useSlide<T extends HTMLElement>(
       return
     }
     const end = to.getBoundingClientRect()
-    const x = start.left - end.left
-    const y = start.top - end.top
+    // The row can be drawn smaller than it is, and moves inside it are too.
+    const drawn = end.width / parseFloat(getComputedStyle(to).width) || 1
+    const x = (start.left - end.left) / drawn
+    const y = (start.top - end.top) / drawn
     slide.current = to.animate(
       {
         transform: [`translate(${x}px, ${y}px)`, 'none'],
         // Scaling it instead would bend its corners.
         ...(start.width !== end.width && {
-          width: [start.width + 'px', end.width + 'px'],
+          width: [start.width / drawn + 'px', end.width / drawn + 'px'],
         }),
       },
       timing,
