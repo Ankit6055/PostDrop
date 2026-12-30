@@ -8,14 +8,23 @@ import type { AppEnv } from '../index'
 import { asker, denied, Limited, odd, outage, partly, type Ask } from './ask'
 import { published, readings, record } from './history'
 import * as instagram from './instagram'
-import { filled, keep, moved, patched, recall, rest, resting } from './kept'
+import {
+  filled,
+  keep,
+  moved,
+  patched,
+  recall,
+  recallMany,
+  rest,
+  resting,
+  restPause,
+} from './kept'
 import { remember } from './stories'
 import * as youtube from './youtube'
 import * as sample from './sample'
 import { check, Refusal, report } from '../shared'
 import {
   began,
-  daysIn,
   period,
   type Audience,
   type Days,
@@ -88,7 +97,11 @@ const any = (x: unknown): boolean =>
 const counted = (x: Found) =>
   Object.values<Total>(x.totals ?? {}).some(({ now }) => now !== null)
 const lost = (x: Found) =>
-  (x.without ?? []).reduce((n: number, s: Span) => n + daysIn(s).length, 0)
+  (x.without ?? []).reduce(
+    (n: number, s: Span) =>
+      n + Math.round((Date.parse(s.to) - Date.parse(s.from)) / 86400000) + 1,
+    0,
+  )
 // Puts what is known from the last time in place of what couldn't be read. After
 // a day, that's too old to pass for what there is now.
 function mended(
@@ -166,20 +179,22 @@ function mended(
   return out
 }
 
+const daysSchema = z.enum(['1', '7', '30', '90'])
+const olderSchema = z.coerce.number().int().min(1e12).max(1e13).optional()
+const listKinds = ['latest', 'shelf', 'posts:7', 'posts:30', 'posts:90']
+function countStats(list: Post[]) {
+  let n = 0
+  for (const p of list)
+    for (const v of Object.values(p.stats)) if (v != null) n++
+  return n
+}
+
 export function insightRoutes(app: Hono<AppEnv>) {
   async function question(c: Context<AppEnv>): Promise<Question> {
     const e = c.env
-    const days = z
-      .enum(['1', '7', '30', '90'])
-      .safeParse(c.req.query('days') ?? '30')
+    const days = daysSchema.safeParse(c.req.query('days') ?? '30')
     check(days.success, 'Choose 1, 7, 30 or 90 days')
-    const older = z.coerce
-      .number()
-      .int()
-      .min(1e12)
-      .max(1e13)
-      .optional()
-      .safeParse(c.req.query('older'))
+    const older = olderSchema.safeParse(c.req.query('older'))
     check(older.success, 'Choose where to go on')
     const a = await createDb(e.DB)
       .select()
@@ -225,7 +240,9 @@ export function insightRoutes(app: Hono<AppEnv>) {
         return c.json({ ...kind.sample(q), at: Date.now(), sample: true })
       if (!a.insights) throw denied()
       const name = kind.name(q)
-      const kept = await recall(e, a, name)
+      const foundKept = await recallMany(e, a, [name, 'rest'])
+      const kept = foundKept.get(name)
+      const restAt = foundKept.get('rest')?.at ?? 0
       const old = kept && { ...kept.data, at: kept.at }
       // The last 24 hours move on all the time.
       const usual = q.days > 1 ? kind.fresh : Math.min(kind.fresh, fresh.one)
@@ -237,8 +254,10 @@ export function insightRoutes(app: Hono<AppEnv>) {
             : kept?.data.missing
               ? Math.min(usual, fresh.reports)
               : usual
-      if (kept && Date.now() - kept.at < limit && !kept.data.left)
+      const nowMs = Date.now()
+      if (kept && nowMs - kept.at < limit && !kept.data.left)
         return c.json(old)
+      let isResting = nowMs - restAt < restPause
       try {
         if (a.problem)
           throw new Refusal(
@@ -246,7 +265,7 @@ export function insightRoutes(app: Hono<AppEnv>) {
             'Reconnect this account to see its statistics.',
             409,
           )
-        if (await resting(e, a)) throw new Limited()
+        if (isResting) throw new Limited()
         if (
           e.LIMITER &&
           !(await e.LIMITER.limit({ key: 'insights ' + a.owner })).success
@@ -259,7 +278,10 @@ export function insightRoutes(app: Hono<AppEnv>) {
         const ask = asker(await access(e, a))
         const found: Found = await kind.live(e, q, ask)
         const gaps = ask.gaps()
-        if (gaps?.limited) await rest(e, a)
+        if (gaps?.limited) {
+          isResting = true
+          await rest(e, a)
+        }
         const { problem, missing } = gaps ?? {}
         const data = gaps
           ? mended(
@@ -277,7 +299,8 @@ export function insightRoutes(app: Hono<AppEnv>) {
         return c.json({ ...data, at })
       } catch (error) {
         // Its own refusals don't make it rest for longer.
-        if (error instanceof Limited && !(await resting(e, a))) await rest(e, a)
+        if (error instanceof Limited && !isResting && !(await resting(e, a)))
+          await rest(e, a)
         if (!old) throw error
         if (!(error instanceof Refusal))
           report('insights', error, { account: a.id })
@@ -315,8 +338,13 @@ export function insightRoutes(app: Hono<AppEnv>) {
   }
   // Few accounts are collaborators on somebody's post, so those without one are
   // asked less often.
-  async function shared({ a, again: asked }: Question, e: Env, ask: Ask) {
-    const kept = await recall(e, a, 'shared')
+  async function shared(
+    { a, again: asked }: Question,
+    e: Env,
+    ask: Ask,
+    cached?: { at: number; data: any },
+  ) {
+    const kept = cached ?? (await recall(e, a, 'shared'))
     const had: Post[] | undefined = kept?.data.posts
     const limit = asked ? again : had?.length ? fresh.now : fresh.reports
     if (had && Date.now() - kept!.at < limit) return had
@@ -332,9 +360,8 @@ export function insightRoutes(app: Hono<AppEnv>) {
   }
   // Videos as they were when one of the lists was read, the newest list first.
   const listed = (e: Env, a: Account) => async (): Promise<Post[]> => {
-    const kinds = ['latest', 'shelf', 'posts:7', 'posts:30', 'posts:90']
-    const kept = await Promise.all(kinds.map((kind) => recall(e, a, kind)))
-    return kept.flatMap((x) => x?.data.posts ?? [])
+    const kept = await recallMany(e, a, listKinds)
+    return listKinds.flatMap((k) => kept.get(k)?.data.posts ?? [])
   }
   answer<Overview>('', {
     name: (q) => 'overview:' + q.days,
@@ -353,8 +380,10 @@ export function insightRoutes(app: Hono<AppEnv>) {
       const { a, days, older } = q
       if (a.provider === 'youtube')
         return grown(e, a, ask, await youtube.posts(e, a, ask, days, listed(e, a)))
-      const others = older ? [] : await shared(q, e, ask)
-      const data = await instagram.posts(e, a, ask, days, older)
+      const [others, data] = await Promise.all([
+        older ? Promise.resolve<Post[]>([]) : shared(q, e, ask),
+        instagram.posts(e, a, ask, days, older),
+      ])
       const since = began(data)
       return grown(e, a, ask, {
         ...data,
@@ -372,11 +401,14 @@ export function insightRoutes(app: Hono<AppEnv>) {
     live: async (e, q, ask) => {
       const { a, days, post } = q
       const isThis = (p: Post) => p.id === post
-      const known: Post[] = (await recall(e, a, 'shared'))?.data.posts ?? []
-      // Somebody else's, whose statistics Instagram keeps from this account.
-      const other = known.some(isThis)
-        ? (await shared(q, e, ask)).find(isThis)
-        : undefined
+      let other: Post | undefined
+      if (a.provider === 'instagram') {
+        const keptShared = await recall(e, a, 'shared')
+        const known: Post[] = keptShared?.data.posts ?? []
+        // Somebody else's, whose statistics Instagram keeps from this account.
+        if (known.some(isThis))
+          other = (await shared(q, e, ask, keptShared)).find(isThis)
+      }
       const data = other
         ? { ...period(a.provider, days), post: other, now: other.stats }
         : a.provider === 'instagram'
@@ -393,15 +425,25 @@ export function insightRoutes(app: Hono<AppEnv>) {
     live: async (e, q, ask) => {
       const { a, again: asked } = q
       if (a.provider === 'instagram') {
-        const others = await shared(q, e, ask)
-        return grown(e, a, ask, await instagram.latest(e, a, ask, others))
+        const [others, data] = await Promise.all([
+          shared(q, e, ask),
+          instagram.latest(e, a, ask, []),
+        ])
+        return grown(e, a, ask, {
+          ...data,
+          posts: instagram.merged(data.posts, others).slice(0, 5),
+        })
       }
-      const kept = await recall(e, a, 'shelf')
-      const age = Date.now() - (kept?.at ?? 0)
+      const now = Date.now()
+      const [kept, sent] = await Promise.all([
+        recall(e, a, 'shelf'),
+        published(e, a, now - 2 * 24 * 60 * minute),
+      ])
+      const age = now - (kept?.at ?? 0)
       const had: youtube.Shelf | undefined = kept?.data
-      const sent = await published(e, a, Date.now() - 2 * 24 * 60 * minute)
+      const hadIds = had ? new Set(had.ids) : null
       // Something new was posted here, or may have been somewhere else.
-      const soon = asked || sent.some((id) => !had?.ids.includes(id))
+      const soon = asked || sent.some((id) => !hadIds?.has(id))
       const stands = soon
         ? again
         : // Only this tells how many are watching a live video.
@@ -445,14 +487,20 @@ export function insightRoutes(app: Hono<AppEnv>) {
     only: 'instagram',
     sample: (q) => sample.stories(q.a),
     live: async (e, { a }, ask) => {
-      const now = await instagram.stories(e, a, ask)
-      const all = await remember(e, a, now.posts)
+      const [now, keptRow] = await Promise.all([
+        instagram.stories(e, a, ask),
+        recall(e, a, 'stories:kept'),
+      ])
+      const all = await remember(
+        e,
+        a,
+        now.posts,
+        keptRow?.data.posts ?? [],
+      )
       // With what PostDrop knew of those that came without numbers.
       const known = new Map(all.map((p) => [p.id, p]))
       const posts = now.posts.map((p) => known.get(p.id) ?? p)
-      const numbers = (list: Post[]) =>
-        list.flatMap((p) => Object.values(p.stats)).filter((n) => n != null)
-      if (numbers(posts).length > numbers(now.posts).length)
+      if (countStats(posts) > countStats(now.posts))
         ask.lacks(outage(), 'numbers')
       const up = new Set(posts.map((p) => p.id))
       // Not all that are up are among them.

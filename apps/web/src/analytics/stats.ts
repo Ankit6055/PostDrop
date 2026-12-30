@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { Posts } from '../../../api/src/insights/statistics'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import type { Post, Posts } from '../../../api/src/insights/statistics'
 import { api } from '../shared/api'
 import type { Extra, Failure } from './metrics'
 
@@ -24,23 +24,47 @@ type Entry = {
   tried: number
   error?: Failure
   flying?: Promise<void>
+  rev: number
 }
 // Answers stay for as long as the page is open, so going back is instant.
 const entries = new Map<string, Entry>()
-const watchers = new Set<() => void>()
-let version = 0
-const changed = () => {
-  version++
-  for (const tell of watchers) tell()
+const pathWatchers = new Map<string, Set<() => void>>()
+let globalRev = 0
+const notify = (path: string) => {
+  const entry = entries.get(path)
+  if (entry) entry.rev = ++globalRev
+  const listeners = pathWatchers.get(path)
+  if (listeners) for (const tell of listeners) tell()
 }
-const watch = (tell: () => void) => {
-  watchers.add(tell)
-  return () => watchers.delete(tell)
+function subscribePaths(paths: string[], tell: () => void) {
+  for (const path of paths) {
+    let set = pathWatchers.get(path)
+    if (!set) pathWatchers.set(path, (set = new Set()))
+    set.add(tell)
+  }
+  return () => {
+    for (const path of paths) {
+      const set = pathWatchers.get(path)
+      if (!set) continue
+      set.delete(tell)
+      if (!set.size) pathWatchers.delete(path)
+    }
+  }
+}
+function snapshotPaths(paths: string[]) {
+  if (paths.length === 1) return entries.get(paths[0])?.rev ?? 0
+  let sig = ''
+  for (let i = 0; i < paths.length; i++)
+    sig += (i ? ',' : '') + (entries.get(paths[i])?.rev ?? 0)
+  return sig
 }
 
 function load(path: string, byHand = false) {
-  const entry = entries.get(path) ?? { at: 0, age: 0, tried: 0 }
-  entries.set(path, entry)
+  let entry = entries.get(path)
+  if (!entry) {
+    entry = { at: 0, age: 0, tried: 0, rev: 0 }
+    entries.set(path, entry)
+  }
   if (entry.flying) return entry.flying
   entry.tried = Date.now()
   const query = byHand ? (path.includes('?') ? '&' : '?') + 'fresh=1' : ''
@@ -60,9 +84,9 @@ function load(path: string, byHand = false) {
     )
     .finally(() => {
       entry.flying = undefined
-      changed()
+      notify(path)
     })
-  changed()
+  notify(path)
   return entry.flying
 }
 function isDue(path: string, stands: number) {
@@ -82,7 +106,24 @@ function isDue(path: string, stands: number) {
 }
 
 // What is on the page, and for how long each answer stands.
-const shown = new Map<string, number>()
+const shown = new Map<string, { stands: number; count: number }>()
+let sharedTimer: ReturnType<typeof setInterval> | undefined
+function checkAllShown() {
+  if (document.visibilityState === 'hidden') return
+  for (const [path, { stands }] of shown) if (isDue(path, stands)) void load(path)
+}
+function startScheduler() {
+  if (sharedTimer !== undefined) return
+  sharedTimer = setInterval(checkAllShown, 5000)
+  document.addEventListener('visibilitychange', checkAllShown)
+}
+function stopScheduler() {
+  if (sharedTimer === undefined || shown.size > 0) return
+  clearInterval(sharedTimer)
+  sharedTimer = undefined
+  document.removeEventListener('visibilitychange', checkAllShown)
+}
+
 // Asks for everything on the page again that says something about this account.
 // Who the audience is changes too slowly for that, and so do posts beyond the
 // newest ones, unless something is missing.
@@ -90,7 +131,7 @@ export const renew = (account: string) =>
   Promise.all(
     [...shown]
       .filter(
-        ([path, stands]) =>
+        ([path, { stands }]) =>
           stands <= lasts.reports || entries.get(path)?.data?.missing,
       )
       .filter(([path]) => path.startsWith('/analytics/' + account))
@@ -99,25 +140,35 @@ export const renew = (account: string) =>
 
 // Keeps answers up to date for as long as somebody looks at them.
 function useFresh(paths: string[], stands: number) {
-  useSyncExternalStore(watch, () => version)
   const all = paths.join(' ')
+  const list = useMemo(() => (all ? all.split(' ') : []), [all])
+  const subscribe = useMemo(
+    () => (tell: () => void) => subscribePaths(list, tell),
+    [list],
+  )
+  useSyncExternalStore(subscribe, () => snapshotPaths(list))
   useEffect(() => {
-    const list = all.split(' ').filter(Boolean)
-    const check = () => {
-      if (document.visibilityState === 'hidden') return
+    if (!list.length) return
+    for (const path of list) {
+      const prev = shown.get(path)
+      shown.set(path, {
+        stands: prev ? Math.min(prev.stands, stands) : stands,
+        count: (prev?.count ?? 0) + 1,
+      })
+    }
+    startScheduler()
+    if (document.visibilityState !== 'hidden')
       for (const path of list) if (isDue(path, stands)) void load(path)
-    }
-    for (const path of list) shown.set(path, stands)
-    check()
-    const timer = setInterval(check, 5000)
-    // Right away when somebody comes back to the page.
-    document.addEventListener('visibilitychange', check)
     return () => {
-      for (const path of list) shown.delete(path)
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', check)
+      for (const path of list) {
+        const prev = shown.get(path)
+        if (!prev) continue
+        if (prev.count <= 1) shown.delete(path)
+        else prev.count--
+      }
+      stopScheduler()
     }
-  }, [all, stands])
+  }, [list, stands])
 }
 
 // `days` is empty for what doesn't depend on a period. The last 24 hours move on
@@ -182,10 +233,21 @@ export function usePosts(account: string, days: string) {
     next = page.older && page.older < next ? page.older : undefined
   }
   useFresh(paths, lasts.older)
-  const all = pages.flatMap((page) => page.posts)
+  const pageKey =
+    (data?.at ?? 0) +
+    ':' +
+    paths.map((p) => entries.get(p)?.rev ?? 0).join(',')
+  const list = useMemo(() => {
+    const seen = new Map<string, Post>()
+    for (const page of pages)
+      for (const p of page.posts) seen.set(p.id, p)
+    return [...seen.values()]
+    // pages contents change whenever pageKey or data changes
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [pageKey, data])
   return {
     ...first,
-    list: [...new Map(all.map((p) => [p.id, p])).values()],
+    list,
     // What there is beyond these, unless that's all.
     beyond: next
       ? {

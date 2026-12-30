@@ -25,7 +25,7 @@ export const useNarrow = media('(max-width: 68.75em)')
 // Where a finger does the pressing.
 export const useTouch = media('(pointer: coarse)')
 // Where people asked for less motion.
-const useStill = media('(prefers-reduced-motion: reduce)')
+export const useStill = media('(prefers-reduced-motion: reduce)')
 
 // The highlight slides from the last choice to the new one. Each choice has its
 // own, so it's always in the right place, and only the way there is animated.
@@ -96,12 +96,12 @@ export function useSaved(key: string, choices: string[], otherwise: string) {
 // Dates are written in the reader's language, and always by the calendar that
 // the grid and the date fields use.
 export const calendar = 'gregory'
-export const when = (time: number) =>
-  new Date(time).toLocaleString(undefined, {
-    calendar,
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
+const whenFormat = new Intl.DateTimeFormat(undefined, {
+  calendar,
+  dateStyle: 'medium',
+  timeStyle: 'short',
+})
+export const when = (time: number) => whenFormat.format(time)
 
 // Both open next to the studio, so nothing unsaved is in the way.
 const beside = { target: '_blank', rel: 'noreferrer' }
@@ -117,14 +117,17 @@ export const PolicyLinks = () => (
   </>
 )
 
+const initialSegmenter = new Intl.Segmenter()
+const leadingAt = /^@/
+const handleParts = /^(.+?)\s+(\u200e?@\S+)$/
 // The first character as people see it, since an emoji can be several long.
 export function initial(name: string) {
-  const [first] = new Intl.Segmenter().segment(name.trim().replace(/^@/, ''))
+  const [first] = initialSegmenter.segment(name.trim().replace(leadingAt, ''))
   return first?.segment.toUpperCase() ?? '?'
 }
 // A channel's label is its title and then its handle.
 export function parts(label: string) {
-  const [, title, handle] = /^(.+?)\s+(\u200e?@\S+)$/.exec(label.trim()) ?? []
+  const [, title, handle] = handleParts.exec(label.trim()) ?? []
   return handle ? { title, handle } : { title: label.trim(), handle: '' }
 }
 // Keeps the focus in the view when what had it is gone.

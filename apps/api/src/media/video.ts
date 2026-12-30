@@ -80,7 +80,7 @@ function reelProblem(f: Facts, size: number) {
         ? `This video is ${f.fps > 60 ? over(f.fps) : under(f.fps)} fps. Instagram needs 23–60.`
         : 'The frame rate of this video can’t be read. Instagram needs 23–60 fps.',
     )
-  if (!['avc', 'hevc'].includes(f.codec))
+  if (f.codec !== 'avc' && f.codec !== 'hevc')
     found.push(
       `This video is in ${named(f.codec, 'another format')}. Instagram needs H.264 or HEVC.`,
     )
@@ -102,7 +102,7 @@ function reelProblem(f: Facts, size: number) {
       found.push(
         `The sound is ${over(rate / 1000)} kHz. Instagram takes up to 48 kHz.`,
       )
-    if (![1, 2].includes(channels))
+    if (channels !== 1 && channels !== 2)
       found.push(
         `The sound has ${channels} channels. Instagram needs mono or stereo.`,
       )
@@ -157,6 +157,7 @@ function bits(bytes: Uint8Array) {
   return { bit, read, ue, se }
 }
 const chromas = ['4:0:0', '4:2:0', '4:2:2', '4:4:4']
+const highProfiles = new Set([100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135])
 const unknown = { chroma: null, interlaced: false }
 type Picture = { chroma: string | null; interlaced: boolean }
 // The color detail and scan type, from the header stored next to the index.
@@ -173,12 +174,12 @@ export function picture(codec: string, header?: Uint8Array): Picture {
     const length = (header[6] << 8) | header[7]
     // Without the bytes that only keep the data from looking like a marker.
     const sps = header
-      .slice(8, 8 + length)
+      .subarray(8, 8 + length)
       .filter((b, i, all) => !(b === 3 && i > 2 && !all[i - 1] && !all[i - 2]))
-    const { bit, read, ue, se } = bits(sps.slice(4))
+    const { bit, read, ue, se } = bits(sps.subarray(4))
     ue()
     let chroma = 1
-    if ([100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135].includes(sps[1])) {
+    if (highProfiles.has(sps[1])) {
       chroma = ue()
       if (chroma === 3) bit()
       ue()
@@ -216,10 +217,20 @@ export async function indexFirst(
   size: number,
   read: (start: number, end: number) => Promise<Uint8Array>,
 ) {
+  let head: Uint8Array | undefined
   for (let at = 0, n = 0; at + 8 <= size && n < 64; n++) {
-    const b = await read(at, Math.min(size, at + 16))
+    const need = Math.min(size, at + 16)
+    let b: Uint8Array
+    if (at === 0) {
+      head = await read(0, Math.min(size, 4096))
+      b = head.subarray(0, need)
+    } else if (head && need <= head.length) {
+      b = head.subarray(at, need)
+    } else {
+      b = await read(at, need)
+    }
     const view = new DataView(b.buffer, b.byteOffset, b.byteLength)
-    const type = String.fromCharCode(...b.subarray(4, 8))
+    const type = String.fromCharCode(b[4], b[5], b[6], b[7])
     if (type === 'moov') return true
     if (type === 'mdat') return false
     let length = view.getUint32(0)

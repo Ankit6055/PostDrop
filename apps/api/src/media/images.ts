@@ -6,6 +6,7 @@ import { check, report } from '../shared'
 // The browser turns every cover into a JPEG, the one format Instagram takes.
 // Both platforms accept files of this size.
 export const maxImage = 2 * 1024 ** 2
+const hex = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))
 // Reads the size from the header, or resolves to null if this isn't a JPEG.
 export function jpegSize(b: Uint8Array) {
   if (b[0] !== 0xff || b[1] !== 0xd8) return null
@@ -21,7 +22,9 @@ export function jpegSize(b: Uint8Array) {
     if (
       marker >= 0xc0 &&
       marker <= 0xcf &&
-      ![0xc4, 0xc8, 0xcc].includes(marker)
+      marker !== 0xc4 &&
+      marker !== 0xc8 &&
+      marker !== 0xcc
     ) {
       const height = (b[i + 5] << 8) | b[i + 6],
         width = (b[i + 7] << 8) | b[i + 8]
@@ -43,8 +46,9 @@ export function imageRoutes(app: Hono<AppEnv>) {
     const owner = c.var.user.id,
       db = c.env.DB
     const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-    const fingerprint =
-      'image:' + Array.from(sum, (x) => x.toString(16).padStart(2, '0')).join('')
+    let digest = 'image:'
+    for (let i = 0; i < sum.length; i++) digest += hex[sum[i]]
+    const fingerprint = digest
     const known = await db
       .prepare(
         `UPDATE media_assets SET updated=? WHERE id=(SELECT id FROM media_assets

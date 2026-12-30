@@ -55,20 +55,27 @@ async function tell(e: Env, r: Row): Promise<Ending> {
   return 'retrying'
 }
 async function finish(e: Env, rows: Row[]): Promise<Ending> {
+  if (!rows.length) return 'ended'
+  const outcomes = await Promise.all(rows.map((r) => tell(e, r)))
   let worst: Ending = 'ended'
-  for (const r of rows) {
-    const ending = await tell(e, r)
+  const now = Date.now()
+  const others = `provider='youtube' AND mode='live' AND (owner=? OR external=?)`
+  const writes: D1PreparedStatement[] = []
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i],
+      ending = outcomes[i]
     if (ending === 'retrying') {
       worst = ending
-      await createDb(e.DB)
-        .update(revocations)
-        .set({ attempted: Date.now() })
-        .where(eq(revocations.id, r.id))
+      writes.push(
+        e.DB.prepare('UPDATE revocations SET attempted=? WHERE id=?').bind(
+          now,
+          r.id,
+        ),
+      )
       continue
     }
     if (ending === 'unknown' && worst === 'ended') worst = ending
-    const others = `provider='youtube' AND mode='live' AND (owner=? OR external=?)`
-    await e.DB.batch([
+    writes.push(
       e.DB.prepare('DELETE FROM revocations WHERE id=?').bind(r.id),
       // Google ends all of PostDrop's access for the Google account at once.
       // Channels that used the same one can't be told apart, so each has to
@@ -79,15 +86,20 @@ async function finish(e: Env, rows: Row[]): Promise<Ending> {
       e.DB.prepare(
         `UPDATE oauth_grants SET expires=0 WHERE stage='preview' AND ${others}`,
       ).bind(r.owner, r.external),
-    ])
+    )
   }
+  await e.DB.batch(writes)
   return worst
 }
 const waiting = (e: Env, owner: string, external: string) =>
   createDb(e.DB)
     .select()
     .from(revocations)
-    .where(or(eq(revocations.owner, owner), eq(revocations.external, external)))
+    .where(
+      external
+        ? or(eq(revocations.owner, owner), eq(revocations.external, external))
+        : eq(revocations.owner, owner),
+    )
 // Ends what a creator gave up. Never throws, since the cron tries again.
 export async function endAccess(e: Env, owner: string): Promise<Ending> {
   try {

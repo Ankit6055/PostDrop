@@ -1,6 +1,6 @@
-import { and, eq, lt } from 'drizzle-orm'
+import { lt } from 'drizzle-orm'
 import { createDb } from '../db'
-import { assets, grants, verification } from '../db/schema'
+import { grants, verification } from '../db/schema'
 import { report } from '../shared'
 const most = 10
 // Reserve orphans in the same statement that checks references. A saved draft
@@ -19,13 +19,12 @@ export const reserve = `UPDATE media_assets SET status='removing' WHERE id IN (
 // index leaves out removed files, and needs to be told that these are none.
 export const inUse = `UPDATE media_assets SET updated=? WHERE updated<? AND status!='removed' AND status='ready' AND fingerprint LIKE 'image:%' AND changes()<${most}`
 export async function cleanup(e: CloudflareBindings) {
-  await createDb(e.DB)
-    .delete(grants)
-    .where(lt(grants.updated, Date.now() - 600000))
-  // Sign-ins that nobody finished. Better Auth only looks when one is finished.
-  await createDb(e.DB)
-    .delete(verification)
-    .where(lt(verification.expiresAt, new Date()))
+  const db = createDb(e.DB)
+  await db.batch([
+    db.delete(grants).where(lt(grants.updated, Date.now() - 600000)),
+    // Sign-ins that nobody finished. Better Auth only looks when one is finished.
+    db.delete(verification).where(lt(verification.expiresAt, new Date())),
+  ])
   await sweep(e)
 }
 export async function sweep(e: CloudflareBindings) {
@@ -35,24 +34,34 @@ export async function sweep(e: CloudflareBindings) {
     e.DB.prepare(reserve).bind(old),
     e.DB.prepare(inUse).bind(now, old),
   ])
-  const db = createDb(e.DB)
-  for (const { id, upload } of rows.results) {
-    try {
-      if (await e.MEDIA.head(id)) await e.MEDIA.delete(id)
-      // An upload that can't be aborted has expired, or the bucket drops it
-      // after 7 days.
-      else if (upload)
-        await e.MEDIA.resumeMultipartUpload(id, upload)
-          .abort()
-          .catch((error) => report('abort', error, { asset: id }))
-      await db
-        .update(assets)
-        .set({ status: 'removed', parts: '{}' })
-        .where(and(eq(assets.id, id), eq(assets.status, 'removing')))
-    } catch (error) {
-      report('cleanup', error, { asset: id })
-      // Delay retries so one that keeps failing can't starve the others.
-      await db.update(assets).set({ updated: now }).where(eq(assets.id, id))
-    }
-  }
+  if (!rows.results.length) return
+  const writes: D1PreparedStatement[] = []
+  await Promise.all(
+    rows.results.map(async ({ id, upload }) => {
+      try {
+        if (!upload || (await e.MEDIA.head(id))) await e.MEDIA.delete(id)
+        // An upload that can't be aborted has expired, or the bucket drops it
+        // after 7 days.
+        else
+          await e.MEDIA.resumeMultipartUpload(id, upload)
+            .abort()
+            .catch((error) => report('abort', error, { asset: id }))
+        writes.push(
+          e.DB.prepare(
+            "UPDATE media_assets SET status='removed',parts='{}' WHERE id=? AND status='removing'",
+          ).bind(id),
+        )
+      } catch (error) {
+        report('cleanup', error, { asset: id })
+        // Delay retries so one that keeps failing can't starve the others.
+        writes.push(
+          e.DB.prepare('UPDATE media_assets SET updated=? WHERE id=?').bind(
+            now,
+            id,
+          ),
+        )
+      }
+    }),
+  )
+  await e.DB.batch(writes)
 }

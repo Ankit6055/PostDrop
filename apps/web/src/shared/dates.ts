@@ -5,14 +5,20 @@ import type { Job } from '../publishing/delivery'
 // since a day can have 23 or 25 hours.
 export const addDays = (d: Date, n: number) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+let cachedLang: string | undefined
+let cachedFirstDay = 1
 // The day a week starts on where the reader lives, counted from Sunday.
 export function firstDay() {
-  const locale = new Intl.Locale(navigator.language) as Intl.Locale & {
+  const lang = navigator.language
+  if (lang === cachedLang) return cachedFirstDay
+  const locale = new Intl.Locale(lang) as Intl.Locale & {
     getWeekInfo?: () => { firstDay: number }
     weekInfo?: { firstDay: number }
   }
   // Browsers without this get Monday.
-  return (locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 1
+  cachedLang = lang
+  cachedFirstDay = (locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 1
+  return cachedFirstDay
 }
 export const startOfWeek = (d: Date) =>
   addDays(d, -((d.getDay() - firstDay() + 7) % 7))
@@ -129,24 +135,36 @@ export function lanes(
 ): Placed[] {
   const placed: Placed[] = []
   let group: Placed[] = []
-  let ends = [0, 0]
+  let end0 = 0,
+    end1 = 0,
+    twoLanes = false
+  let lastLane1: Placed | undefined
   for (const slot of slots) {
     const start = place(slot)
-    if (start >= Math.max(...ends)) {
+    if (start >= (end0 > end1 ? end0 : end1)) {
       group = []
-      ends = [0, 0]
+      end0 = 0
+      end1 = 0
+      twoLanes = false
+      lastLane1 = undefined
     }
-    const lane = ends.findIndex((end) => start >= end)
+    const lane = start >= end0 ? 0 : start >= end1 ? 1 : -1
     if (lane === -1) {
-      const last = group.findLast((p) => p.lane === 1)!
-      last.hidden = (last.hidden || 1) + 1
+      lastLane1!.hidden = (lastLane1!.hidden || 1) + 1
       continue
     }
-    ends[lane] = start + length
-    const next = { slot, lane, of: 1, hidden: 0 }
+    if (lane === 0) end0 = start + length
+    else end1 = start + length
+    const next = { slot, lane, of: twoLanes ? 2 : 1, hidden: 0 }
     group.push(next)
     placed.push(next)
-    if (group.some((p) => p.lane === 1)) for (const p of group) p.of = 2
+    if (lane === 1) {
+      lastLane1 = next
+      if (!twoLanes) {
+        twoLanes = true
+        for (const p of group) p.of = 2
+      }
+    }
   }
   return placed
 }

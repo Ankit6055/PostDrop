@@ -1,13 +1,27 @@
 import { betterAuth } from 'better-auth/minimal'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { createDb } from '../db'
-import * as schema from '../db/schema'
+import { createAuthDb } from '../db'
+import * as authSchema from '../db/auth-schema'
 
-export const parseOrigins = (value: string | undefined) =>
-  (value ?? '')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean)
+let lastOriginsRaw: string | undefined
+let lastOrigins = { list: [] as string[], set: new Set<string>() }
+
+function getOrigins(value: string | undefined) {
+  const raw = value ?? ''
+  if (raw !== lastOriginsRaw) {
+    const list = raw
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+    lastOriginsRaw = raw
+    lastOrigins = { list, set: new Set(list) }
+  }
+  return lastOrigins
+}
+
+const parseOrigins = (value: string | undefined) => getOrigins(value).list
+export const originSet = (value: string | undefined): ReadonlySet<string> =>
+  getOrigins(value).set
 
 // Bindings (like D1) are only available on the Worker's `env`, so the auth
 // instance is built from it rather than at module scope.
@@ -26,9 +40,9 @@ export function createAuth(
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
-    database: drizzleAdapter(createDb(env.DB), {
+    database: drizzleAdapter(createAuthDb(env.DB), {
       provider: 'sqlite',
-      schema,
+      schema: authSchema,
     }),
     // Google is the only way to sign in. Without credentials Better Auth
     // answers PROVIDER_NOT_FOUND, which the sign-in page explains.
@@ -46,6 +60,7 @@ export function createAuth(
     // Workers does, and it counts in each isolate. index.ts does it instead.
     rateLimit: { enabled: false },
     advanced: {
+      database: { joins: true },
       // Workers don't set X-Forwarded-For. Sessions remember this address.
       ipAddress: {
         ipAddressHeaders: ['cf-connecting-ip'],

@@ -84,7 +84,10 @@ export const verification = sqliteTable(
       .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
   },
-  (table) => [index("verification_identifier_idx").on(table.identifier)],
+  (table) => [
+    index("verification_identifier_idx").on(table.identifier),
+    index("verification_expires_idx").on(table.expiresAt),
+  ],
 );
 
 export const userRelations = relations(user, ({ many }) => ({

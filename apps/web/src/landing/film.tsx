@@ -26,8 +26,25 @@ function strip(a: number, b: number, top: number, bottom: number) {
     'Z'
   )
 }
+const count = 15
+const filmPaths = Array.from({ length: count }, (_, i) =>
+  [
+    strip(i / count, (i + 1) / count, -1, 1),
+    strip((i + 0.04) / count, (i + 0.96) / count, -0.66, 0.66),
+    ...[-1, 1].flatMap((side) =>
+      Array.from({ length: 6 }, (_, j) =>
+        strip(
+          (i + (j + 0.18) / 6) / count,
+          (i + (j + 0.78) / 6) / count,
+          side * 0.75,
+          side * 0.91,
+        ),
+      ),
+    ),
+  ].join(' '),
+)
+
 export function Film() {
-  const count = 15
   return (
     <svg viewBox="0 0 1140 400" 
       className="film absolute top-1/2 left-[29%] h-auto w-[53%] -scale-y-100 [mask-image:linear-gradient(to_right,black_78%,transparent_100%)] compact:top-[5%] compact:-left-[22%] compact:w-[150%] compact:scale-none compact:opacity-45"
@@ -49,7 +66,7 @@ export function Film() {
             values="
               .95 0    0    0    -.1
               .35 .45  0    0    -.17
-              .1  .45  0    0    -.09
+              .1  0.45 0    0    -.09
               0   0   -1.18 1.15  0"
           />
         </filter>
@@ -74,26 +91,8 @@ export function Film() {
         </filter>
       </defs>
       <g className="stroke-action stroke-[1.4] dark:stroke-[#ff8359]">
-        {Array.from({ length: count }, (_, i) => (
-          <path
-            key={i}
-            fillRule="evenodd"
-            fill="url(#screen)"
-            d={[
-              strip(i / count, (i + 1) / count, -1, 1),
-              strip((i + 0.04) / count, (i + 0.96) / count, -0.66, 0.66),
-              ...[-1, 1].flatMap((side) =>
-                Array.from({ length: 6 }, (_, j) =>
-                  strip(
-                    (i + (j + 0.18) / 6) / count,
-                    (i + (j + 0.78) / 6) / count,
-                    side * 0.75,
-                    side * 0.91,
-                  ),
-                ),
-              ),
-            ].join(' ')}
-          />
+        {filmPaths.map((d, i) => (
+          <path key={i} fillRule="evenodd" fill="url(#screen)" d={d} />
         ))}
       </g>
     </svg>

@@ -4,7 +4,8 @@ import { brief } from './brief'
 // Shows a long file name in short, and all of it when it's clicked.
 export function FileName({ children: name }: { children: string }) {
   const [whole, show] = useState(false)
-  if (brief(name) === name) return name
+  const short = brief(name)
+  if (short === name) return name
   return (
     <button
       type="button"
@@ -13,7 +14,7 @@ export function FileName({ children: name }: { children: string }) {
       title={whole ? 'Show less' : 'Show full name'}
       onClick={() => show(!whole)}
     >
-      <bdi>{whole ? name : brief(name)}</bdi>
+      <bdi>{whole ? name : short}</bdi>
     </button>
   )
 }

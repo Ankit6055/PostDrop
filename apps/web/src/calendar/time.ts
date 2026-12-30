@@ -6,20 +6,18 @@ import { addDays } from '../shared/dates'
 export const dayLength = 24 * 60
 export const tall = 50
 export const down = (minutes: number) => `${(100 * minutes) / dayLength}%`
-export const time = (t: number) =>
-  new Date(t).toLocaleTimeString(undefined, { timeStyle: 'short' })
-
-export const endOf = (d: Date) => addDays(d, 1).getTime()
-export const longDay = (d: Date) =>
-  d.toLocaleDateString(undefined, {
-    calendar,
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  })
-
 // The time in the reader's own way, with AM or PM apart so it can wrap.
 export const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
+const longDayFormat = new Intl.DateTimeFormat(undefined, {
+  calendar,
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+})
+export const time = (t: number) => clock.format(t)
+
+export const endOf = (d: Date) => addDays(d, 1).getTime()
+export const longDay = (d: Date) => longDayFormat.format(d)
 
 export function top(t: number) {
   const d = new Date(t)

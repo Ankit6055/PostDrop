@@ -1,4 +1,5 @@
 import { Scheduled } from '../shared/icons'
+import { useMemo } from 'react'
 import type { Post } from '../../../api/src/insights/statistics'
 import { bestTimes, firstDay, nextTime } from '../shared/dates'
 import { when } from '../shared/page'
@@ -15,6 +16,16 @@ const brief = new Intl.NumberFormat(english ? undefined : 'en', {
   notation: 'compact',
   maximumSignificantDigits: 2,
 })
+// 1 January 2023 was a Sunday.
+const longDayNames = Array.from({ length: 7 }, (_, i) =>
+  new Date(2023, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'long' }),
+)
+const narrowDayNames = Array.from({ length: 7 }, (_, i) =>
+  new Date(2023, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'narrow' }),
+)
+const named = (weekday: number, length: 'long' | 'narrow') =>
+  (length === 'long' ? longDayNames : narrowDayNames)[weekday]
+
 export function BestTimes({
   posts,
   among,
@@ -27,7 +38,7 @@ export function BestTimes({
   failed: boolean
   plan: (time: number) => void
 }) {
-  const cells = bestTimes(posts ?? [])
+  const cells = useMemo(() => bestTimes(posts ?? []), [posts])
   const list = [...cells.values()]
   const count = list.reduce((n, c) => n + c.posts.length, 0)
   // One lucky post shouldn't decide it when other times had several.
@@ -37,11 +48,6 @@ export function BestTimes({
   >((a, b) => (a && a.average >= b.average ? a : b), undefined)
   const top = Math.max(...list.map((c) => c.average))
   const week = Array.from({ length: 7 }, (_, i) => (firstDay() + i) % 7)
-  // 1 January 2023 was a Sunday.
-  const named = (weekday: number, length: 'long' | 'narrow') =>
-    new Date(2023, 0, 1 + weekday).toLocaleDateString(undefined, {
-      weekday: length,
-    })
   if (!best || !best.average || count < enough)
     return (
       <Panel title="Best times to post">

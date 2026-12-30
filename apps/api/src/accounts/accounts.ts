@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Hono } from 'hono'
 import type { AppEnv } from '../index'
-import { and, desc, eq, gt } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { createDb } from '../db'
 import { connections, grants } from '../db/schema'
 import { check, input, lostAccess, Refusal, report } from '../shared'
@@ -41,10 +41,12 @@ const extraScopes: Record<Extra, string> = {
   manage: 'https://www.googleapis.com/auth/youtube.force-ssl',
   revenue: 'https://www.googleapis.com/auth/yt-analytics-monetary.readonly',
 }
-export const extrasOf = (a: { mode: string; extras: string | null }) =>
-  a.mode === 'demo'
-    ? extra.options
-    : extra.options.filter((x) => a.extras?.split(' ').includes(x))
+export const extrasOf = (a: { mode: string; extras: string | null }) => {
+  if (a.mode === 'demo') return extra.options
+  if (!a.extras) return []
+  const parts = a.extras.split(' ')
+  return extra.options.filter((x) => parts.includes(x))
+}
 // Also said when a consent can't be used because an older one is still ending.
 const ending = () =>
   new Refusal(
@@ -53,19 +55,38 @@ const ending = () =>
     503,
   )
 export const graph = (e: Env) => 'https://graph.facebook.com/' + e.IG_VERSION
-const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+const bytes = (s: string) => {
+  const bin = atob(s)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+const toBase64 = (iv: Uint8Array, body: Uint8Array) => {
+  let out = ''
+  for (let i = 0; i < iv.length; i++) out += String.fromCharCode(iv[i])
+  for (let i = 0; i < body.length; i++) out += String.fromCharCode(body[i])
+  return btoa(out)
+}
+let cachedKeyRaw: string | undefined
+let cachedKey: CryptoKey | undefined
 async function key(e: Env) {
-  check(
-    e.TOKEN_KEY && bytes(e.TOKEN_KEY).length === 32,
-    'Configure token encryption',
-    503,
+  const raw = e.TOKEN_KEY
+  if (raw && raw === cachedKeyRaw && cachedKey) return cachedKey
+  const decoded = raw ? bytes(raw) : null
+  check(decoded && decoded.length === 32, 'Configure token encryption', 503)
+  const imported = await crypto.subtle.importKey(
+    'raw',
+    decoded,
+    'AES-GCM',
+    false,
+    ['encrypt', 'decrypt'],
   )
-  return crypto.subtle.importKey('raw', bytes(e.TOKEN_KEY), 'AES-GCM', false, [
-    'encrypt',
-    'decrypt',
-  ])
+  cachedKeyRaw = raw
+  cachedKey = imported
+  return imported
 }
 const encoder = new TextEncoder()
+const decoder = new TextDecoder()
 export async function seal(e: Env, context: string, value: unknown) {
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const encrypted = await crypto.subtle.encrypt(
@@ -73,20 +94,20 @@ export async function seal(e: Env, context: string, value: unknown) {
     await key(e),
     encoder.encode(JSON.stringify(value)),
   )
-  return btoa(String.fromCharCode(...iv, ...new Uint8Array(encrypted)))
+  return toBase64(iv, new Uint8Array(encrypted))
 }
 export async function unseal(e: Env, context: string, value: string) {
   const data = bytes(value)
   return JSON.parse(
-    new TextDecoder().decode(
+    decoder.decode(
       await crypto.subtle.decrypt(
         {
           name: 'AES-GCM',
-          iv: data.slice(0, 12),
+          iv: data.subarray(0, 12),
           additionalData: encoder.encode(context),
         },
         await key(e),
-        data.slice(12),
+        data.subarray(12),
       ),
     ),
   )
@@ -151,25 +172,27 @@ async function refused(r: Response): Promise<never> {
   )
 }
 // Meta answers outages and its own limits with a 400 too.
+const personalAccountRe = /business or creator/i
+const metaTransientCodes = new Set([1, 2, 4, 17, 32, 613])
 async function refusedByMeta(r: Response) {
   const error = (await r.json<any>().catch(() => null))?.error
   report('meta', 'HTTP ' + r.status, {
     code: error?.code,
     subcode: error?.error_subcode,
   })
-  if (error?.code === 10 && /business or creator/i.test(error.message))
+  if (error?.code === 10 && personalAccountRe.test(error.message))
     throw new Refusal(
       'personal',
       'Choose an Instagram Creator or Business account.',
     )
-  if (error?.is_transient || [1, 2, 4, 17, 32, 613].includes(error?.code))
+  if (error?.is_transient || metaTransientCodes.has(error?.code))
     throw new Refusal('unavailable', 'Provider unavailable. Try again.', 503)
 }
 const noChannel = () =>
   new Refusal('channel', 'Choose a Google identity with one YouTube channel.')
 // Mark jobs whose account is no longer connected, and unmark the rest.
-export const detach = `UPDATE publish_jobs SET detached=CASE WHEN EXISTS(SELECT 1 FROM connected_accounts c
- WHERE c.owner=publish_jobs.owner AND c.provider=publish_jobs.provider AND c.mode=publish_jobs.mode AND c.external=publish_jobs.external) THEN NULL ELSE coalesce(detached,?) END`
+const hasAccount = `EXISTS(SELECT 1 FROM connected_accounts c WHERE c.owner=publish_jobs.owner AND c.provider=publish_jobs.provider AND c.mode=publish_jobs.mode AND c.external=publish_jobs.external)`
+export const detach = `UPDATE publish_jobs SET detached=CASE WHEN ${hasAccount} THEN NULL ELSE ? END WHERE ((detached IS NULL AND NOT ${hasAccount}) OR (detached IS NOT NULL AND ${hasAccount}))`
 export async function channel(token: string) {
   const list = await json(
     'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',
@@ -190,7 +213,7 @@ export async function channel(token: string) {
 function emailOf(token?: string) {
   try {
     const claims = token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-    const { email } = JSON.parse(new TextDecoder().decode(bytes(claims)))
+    const { email } = JSON.parse(decoder.decode(bytes(claims)))
     // A Brand Account has a made-up address that its owner has never seen.
     return typeof email === 'string' && !email.endsWith('@pages.plusgoogle.com')
       ? email
@@ -359,42 +382,28 @@ async function nextSample(e: Env, owner: string, p: string): Promise<Sample> {
 }
 export function accountRoutes(app: Hono<AppEnv>) {
   app.get('/api/accounts', async (c) => {
-    const args = [c.var.user.id, mode(c.env)]
-    const accounts = (
-      await c.env.DB.prepare(
+    const owner = c.var.user.id,
+      m = mode(c.env)
+    const [rawAccounts, rawPending] = await c.env.DB.batch([
+      c.env.DB.prepare(
         "SELECT id,provider,external,label,email,problem,expires,mode,extras,(mode='demo' OR insights IS 1) AS insights FROM connected_accounts WHERE owner=? AND mode=? ORDER BY provider,label COLLATE NOCASE,external",
-      )
-        .bind(...args)
-        .all<Account>()
-    ).results.map(({ mode, extras, ...a }) => ({
-      ...a,
-      insights: !!a.insights,
-      ...(a.provider === 'youtube' && { extras: extrasOf({ mode, extras }) }),
-    }))
-    const pending = await createDb(c.env.DB)
-      .select({
-        id: grants.id,
-        provider: grants.provider,
-        external: grants.external,
-        label: grants.label,
-        email: grants.email,
-        account: grants.account,
-      })
-      .from(grants)
-      .where(
-        and(
-          eq(grants.owner, c.var.user.id),
-          eq(grants.mode, mode(c.env)),
-          eq(grants.session, c.var.session.id),
-          eq(grants.stage, 'preview'),
-          gt(grants.updated, Date.now() - 600000),
-        ),
-      )
-      .orderBy(desc(grants.updated))
+      ).bind(owner, m),
+      c.env.DB.prepare(
+        "SELECT id,provider,external,label,email,account FROM oauth_grants WHERE owner=? AND mode=? AND session=? AND stage='preview' AND updated>? ORDER BY updated DESC",
+      ).bind(owner, m, c.var.session.id, Date.now() - 600000),
+    ])
+    const accounts = (rawAccounts.results as Account[]).map(
+      ({ mode, extras, ...a }) => ({
+        ...a,
+        insights: !!a.insights,
+        ...(a.provider === 'youtube' && { extras: extrasOf({ mode, extras }) }),
+      }),
+    )
+    const pending = rawPending.results
     const soon = provider.options.filter((p) => !opened(c.env, p))
     // Said before someone fills in a post that can't go out.
-    const paused = args[1] === 'live' && c.env.ALLOW_PUBLISH !== 'true'
-    return c.json({ mode: args[1], accounts, pending, soon, paused })
+    const paused = m === 'live' && c.env.ALLOW_PUBLISH !== 'true'
+    return c.json({ mode: m, accounts, pending, soon, paused })
   })
   app.post('/api/connect/:provider', async (c) => {
     const p = provider.parse(c.req.param('provider')),
@@ -565,27 +574,26 @@ export function accountRoutes(app: Hono<AppEnv>) {
   })
   app.post('/api/confirm', async (c) => {
     const { id } = await input(c, z.object({ id: z.uuid() }))
-    const args = [id, c.var.user.id, c.var.session.id, mode(c.env)]
+    const m = mode(c.env),
+      args = [id, c.var.user.id, c.var.session.id, m]
     const db = c.env.DB
-    const grant = await createDb(db)
-      .select({ provider: grants.provider })
-      .from(grants)
-      .where(
-        and(
-          eq(grants.id, id),
-          eq(grants.owner, c.var.user.id),
-          eq(grants.session, c.var.session.id),
-          eq(grants.mode, mode(c.env)),
-          eq(grants.stage, 'preview'),
-        ),
-      )
-      .get()
-    if (
-      grant?.provider === 'youtube' &&
-      mode(c.env) === 'live' &&
-      (await stillEnding(c.env, c.var.user.id))
-    )
-      throw ending()
+    if (m === 'live') {
+      const grant = await createDb(db)
+        .select({ provider: grants.provider })
+        .from(grants)
+        .where(
+          and(
+            eq(grants.id, id),
+            eq(grants.owner, c.var.user.id),
+            eq(grants.session, c.var.session.id),
+            eq(grants.mode, m),
+            eq(grants.stage, 'preview'),
+          ),
+        )
+        .get()
+      if (grant?.provider === 'youtube' && (await stillEnding(c.env, c.var.user.id)))
+        throw ending()
+    }
     const [r] = await db.batch([
       db
         .prepare(
@@ -608,8 +616,8 @@ export function accountRoutes(app: Hono<AppEnv>) {
         )
         .bind(...args, ...args.slice(1)),
       db
-        .prepare(detach + ' WHERE owner=? AND mode=?')
-        .bind(Date.now(), c.var.user.id, mode(c.env)),
+        .prepare(detach + ' AND owner=? AND mode=?')
+        .bind(Date.now(), c.var.user.id, m),
     ])
     check(r.meta.changes, 'This took too long, so the connection expired. Connect the account again.', 409)
     return c.json({ ok: true })
@@ -642,7 +650,7 @@ export function accountRoutes(app: Hono<AppEnv>) {
         )
         .bind(...args),
       db
-        .prepare(detach + ' WHERE owner=? AND mode=?')
+        .prepare(detach + ' AND owner=? AND mode=?')
         .bind(Date.now(), ...args.slice(1)),
     ])
     check(r.meta.changes, 'This account is no longer connected.', 404)

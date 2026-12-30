@@ -13,10 +13,53 @@ function next() {
   }
 }
 
+// Cache decoded thumbnails across view switches (bounded LRU).
+const frameCache = new Map<string, HTMLCanvasElement>()
+function cacheFrame(video: string, source: HTMLCanvasElement) {
+  const copy = document.createElement('canvas')
+  copy.width = source.width
+  copy.height = source.height
+  copy.getContext('2d')?.drawImage(source, 0, 0)
+  frameCache.delete(video)
+  frameCache.set(video, copy)
+  if (frameCache.size > 60) {
+    const oldest = frameCache.keys().next().value
+    if (oldest) frameCache.delete(oldest)
+  }
+}
+
+// One shared observer instead of an IntersectionObserver per post card.
+const observerHandlers = new WeakMap<Element, (intersecting: boolean) => void>()
+let sharedObserver: IntersectionObserver | undefined
+function observe(el: Element, onChange: (intersecting: boolean) => void) {
+  sharedObserver ??= new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries)
+        observerHandlers.get(entry.target)?.(entry.isIntersecting)
+    },
+    { rootMargin: '200px' },
+  )
+  observerHandlers.set(el, onChange)
+  sharedObserver.observe(el)
+  return () => {
+    observerHandlers.delete(el)
+    sharedObserver?.unobserve(el)
+  }
+}
+
 function Frame({ video }: { video: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const target = canvas.current!
+    const cached = frameCache.get(video)
+    if (cached) {
+      frameCache.delete(video)
+      frameCache.set(video, cached)
+      target.width = cached.width
+      target.height = cached.height
+      target.getContext('2d')?.drawImage(cached, 0, 0)
+      return
+    }
     let stop: (() => void) | undefined
     function read() {
       const player = document.createElement('video')
@@ -40,20 +83,21 @@ function Frame({ video }: { video: string }) {
         player.currentTime = Math.min(0.5, player.duration / 2)
       }
       player.onseeked = () => {
-        observer.disconnect()
+        unobserve()
         const longest = Math.max(player.videoWidth, player.videoHeight)
         if (!longest) return finish()
         const scale = Math.min(1, 400 / longest)
         target.width = Math.round(player.videoWidth * scale)
         target.height = Math.round(player.videoHeight * scale)
         target.getContext('2d')?.drawImage(player, 0, 0, target.width, target.height)
+        cacheFrame(video, target)
         finish()
       }
       player.onerror = finish
       player.src = '/api/media/' + video
     }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) {
+    const unobserve = observe(target, (intersecting) => {
+      if (!intersecting) {
         waiting.delete(read)
         stop?.()
       } else if (!stop) {
@@ -61,9 +105,8 @@ function Frame({ video }: { video: string }) {
         next()
       }
     })
-    observer.observe(target)
     return () => {
-      observer.disconnect()
+      unobserve()
       waiting.delete(read)
       stop?.()
     }
@@ -93,6 +136,7 @@ export function PostPicture({
         <img
           className="absolute inset-0 size-full object-cover"
           loading="lazy"
+          decoding="async"
           alt=""
           src={'/api/media/' + cover}
           onError={() => skip(cover)}

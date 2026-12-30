@@ -51,37 +51,40 @@ export function pictureRoutes(app: Hono<AppEnv>) {
       .where(
         and(eq(connections.owner, c.var.user.id), eq(connections.mode, mode(e))),
       )
+    const now = Date.now()
     const due = (a: Account, at: number | null) =>
-      !a.problem && !(at && Date.now() - at < fresh)
+      !a.problem && !(at && now - at < fresh)
     const may =
       list.some((x) => due(x.account, x.at)) &&
       (!e.LIMITER ||
         (await e.LIMITER.limit({ key: 'insights ' + c.var.user.id })).success)
+    const writes: D1PreparedStatement[] = []
     const found = await Promise.all(
       list.map(async ({ account: a, at, data }) => {
         const old: string = data ? JSON.parse(data) : ''
         if (!may || !due(a, at)) return [a.id, old]
         // The account may have been disconnected meanwhile.
-        const keep = (url: string, at: number) =>
-          e.DB.prepare(
-            `INSERT INTO account_insights(account,kind,at,data) SELECT id,'picture',?,? FROM connected_accounts WHERE id=?
+        const keep = (url: string, stamp: number) =>
+          writes.push(
+            e.DB.prepare(
+              `INSERT INTO account_insights(account,kind,at,data) SELECT id,'picture',?,? FROM connected_accounts WHERE id=?
  ON CONFLICT(account,kind) DO UPDATE SET at=excluded.at,data=excluded.data`,
+            ).bind(stamp, JSON.stringify(url), a.id),
           )
-            .bind(at, JSON.stringify(url), a.id)
-            .run()
         try {
           if (a.provider === 'youtube') await spend(e, a.owner, 1)
           const url = await read(e, a)
-          await keep(url, Date.now())
+          keep(url, Date.now())
           return [a.id, url]
         } catch (error) {
           // Nothing depends on a picture, so nobody has to hear about it.
           if (!lostAccess(error)) report('picture', error, { account: a.id })
-          await keep(old, Date.now() - fresh + rest)
+          keep(old, Date.now() - fresh + rest)
           return [a.id, old]
         }
       }),
     )
+    if (writes.length) await e.DB.batch(writes)
     return c.json(Object.fromEntries(found.filter(([, url]) => url)))
   })
 }

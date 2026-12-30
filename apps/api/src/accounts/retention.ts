@@ -22,14 +22,14 @@ const erase = `UPDATE publish_jobs SET external='',label='',remote=NULL,link=NUL
 
 // Recovery only needs a checkpoint while its post is unresolved. New ones are
 // cleared as posts end, which leaves what was stored before and what expired.
-const tidy = [
-  `UPDATE publish_jobs SET checkpoint='{}' WHERE mode='live' AND provider='youtube' AND status IN ('published','failed') AND checkpoint NOT IN ('{}','{"erased":true}')`,
-  // Marked, since a canceled post that had begun must not start over.
-  `UPDATE publish_jobs SET checkpoint='{"erased":true}' WHERE mode='live' AND provider='youtube' AND status='canceled' AND checkpoint NOT IN ('{}','{"erased":true}')`,
-  // Once there is a video, its upload is over.
-  `UPDATE publish_jobs SET checkpoint=json_remove(checkpoint,'$.session','$.at','$.last') WHERE mode='live' AND provider='youtube' AND status='attention'
- AND json_extract(checkpoint,'$.video') IS NOT NULL AND json_extract(checkpoint,'$.session') IS NOT NULL`,
-]
+const tidy = `UPDATE publish_jobs SET checkpoint=CASE
+ WHEN status IN ('published','failed') THEN '{}'
+ WHEN status='canceled' THEN '{"erased":true}'
+ ELSE json_remove(checkpoint,'$.session','$.at','$.last') END
+ WHERE mode='live' AND provider='youtube' AND (
+  (status IN ('published','failed','canceled') AND checkpoint NOT IN ('{}','{"erased":true}'))
+  OR (status='attention' AND json_extract(checkpoint,'$.video') IS NOT NULL AND json_extract(checkpoint,'$.session') IS NOT NULL)
+ )`
 // YouTube forgets an unfinished upload long before this, so it can't continue.
 const expire = `UPDATE publish_jobs SET checkpoint='{"erased":true}',fix=NULL,reason='YouTube never confirmed this post. Check YouTube before posting it again as a new post.'
  WHERE mode='live' AND provider='youtube' AND status='attention' AND json_extract(checkpoint,'$.session') IS NOT NULL AND updated<?`
@@ -45,11 +45,9 @@ export async function retain(e: Env) {
     e.DB.prepare(
       "DELETE FROM connected_accounts WHERE provider='youtube' AND mode='live' AND coalesce(checked,updated)<?",
     ).bind(now - 21 * day),
-    e.DB.prepare(detach + " WHERE provider='youtube' AND mode='live'").bind(
-      now,
-    ),
+    e.DB.prepare(detach + " AND provider='youtube' AND mode='live'").bind(now),
     e.DB.prepare(erase).bind(now - 6 * day),
-    ...tidy.map((sql) => e.DB.prepare(sql)),
+    e.DB.prepare(tidy),
     e.DB.prepare(expire).bind(now - 28 * day),
     // Statistics nobody looked at for a week. They're read again when needed.
     e.DB.prepare('DELETE FROM account_insights WHERE at<?').bind(now - 7 * day),
@@ -67,58 +65,63 @@ export async function retain(e: Env) {
   ])
 }
 // Failing accounts go to the back of the queue and are retried hourly.
-const attempt = (e: Env, id: string, now: number) =>
-  createDb(e.DB)
-    .update(connections)
-    .set({ attempted: now })
-    .where(eq(connections.id, id))
 async function refresh(e: Env, now: number) {
   const due = await e.DB.prepare(
-    "SELECT * FROM connected_accounts WHERE provider='youtube' AND mode='live' AND problem IS NULL AND (expires=0 OR coalesce(checked,updated)<?) AND coalesce(attempted,0)<? ORDER BY attempted LIMIT 5",
+    `UPDATE connected_accounts SET attempted=?1 WHERE id IN (
+ SELECT id FROM connected_accounts WHERE provider='youtube' AND mode='live' AND problem IS NULL
+ AND (expires=0 OR coalesce(checked,updated)<?2) AND coalesce(attempted,0)<?3 ORDER BY attempted LIMIT 5) RETURNING *`,
   )
-    .bind(now - 7 * day, now - hour)
+    .bind(now, now - 7 * day, now - hour)
     .all<typeof connections.$inferSelect>()
-  for (const a of due.results) {
-    await attempt(e, a.id, now)
-    const flag = () =>
-      createDb(e.DB)
-        .update(connections)
-        .set({ problem: 'reconnect' })
-        .where(eq(connections.id, a.id))
-    let token
-    try {
-      token = await access(e, a)
-    } catch (error) {
-      // Anything else is an outage, retried on the next run.
-      if (lostAccess(error)) await flag()
-      else report('refresh', error, { account: a.id })
-      continue
-    }
-    try {
-      const current = await channel(token)
-      if (current.external !== a.external) {
-        await flag()
-        continue
+  await Promise.all(
+    due.results.map(async (a) => {
+      const flag = () =>
+        createDb(e.DB)
+          .update(connections)
+          .set({ problem: 'reconnect' })
+          .where(eq(connections.id, a.id))
+      let token
+      try {
+        token = await access(e, a)
+      } catch (error) {
+        // Anything else is an outage, retried on the next run.
+        if (lostAccess(error)) await flag()
+        else report('refresh', error, { account: a.id })
+        return
       }
-      const missing = await missingVideos(e, a, token)
-      await e.DB.batch([
-        e.DB.prepare(
-          'UPDATE connected_accounts SET label=?,checked=? WHERE id=?',
-        ).bind(current.label, now, a.id),
-        e.DB.prepare(
-          "UPDATE publish_jobs SET label=? WHERE owner=? AND provider='youtube' AND mode='live' AND external=?",
-        ).bind(current.label, a.owner, a.external),
-        e.DB.prepare(
-          // One that was resumed meanwhile finds out by itself.
-          `UPDATE publish_jobs SET remote=NULL,link=NULL,fix=NULL,checkpoint=CASE status WHEN 'published' THEN '{}' ELSE '{"erased":true}' END,
+      try {
+        const current = await channel(token)
+        if (current.external !== a.external) {
+          await flag()
+          return
+        }
+        const missing = await missingVideos(e, a, token)
+        const writes = [
+          e.DB.prepare(
+            'UPDATE connected_accounts SET label=?,checked=? WHERE id=?',
+          ).bind(current.label, now, a.id),
+        ]
+        if (current.label !== a.label)
+          writes.push(
+            e.DB.prepare(
+              "UPDATE publish_jobs SET label=? WHERE owner=? AND provider='youtube' AND mode='live' AND external=?",
+            ).bind(current.label, a.owner, a.external),
+          )
+        if (missing.length)
+          writes.push(
+            e.DB.prepare(
+              // One that was resumed meanwhile finds out by itself.
+              `UPDATE publish_jobs SET remote=NULL,link=NULL,fix=NULL,checkpoint=CASE status WHEN 'published' THEN '{}' ELSE '{"erased":true}' END,
  reason=CASE status WHEN 'attention' THEN 'This video is no longer on YouTube. Create a new post to publish it again.' ELSE reason END
  WHERE ${settled} AND id IN (SELECT value FROM json_each(?))`,
-        ).bind(JSON.stringify(missing)),
-      ])
-    } catch (error) {
-      report('refresh', error, { account: a.id })
-    }
-  }
+            ).bind(JSON.stringify(missing)),
+          )
+        await e.DB.batch(writes)
+      } catch (error) {
+        report('refresh', error, { account: a.id })
+      }
+    }),
+  )
 }
 // Jobs whose video no longer exists on YouTube.
 async function missingVideos(
@@ -132,18 +135,26 @@ async function missingVideos(
   )
     .bind(a.owner, a.external)
     .all<{ id: string; remote: string }>()
-  const missing: string[] = []
-  for (let i = 0; i < results.length; i += 50) {
-    const rows = results.slice(i, i + 50)
-    const r = await fetch(
-      'https://www.googleapis.com/youtube/v3/videos?part=id&id=' +
-        rows.map((j) => encodeURIComponent(j.remote)).join(','),
-      { headers: { Authorization: 'Bearer ' + token }, redirect: 'manual' },
-    )
-    if (!r.ok) throw Error('YouTube unavailable')
-    const { items = [] } = await r.json<{ items?: { id: string }[] }>()
-    const found = new Set(items.map((v) => v.id))
-    missing.push(...rows.filter((j) => !found.has(j.remote)).map((j) => j.id))
-  }
-  return missing
+  if (!results.length) return []
+  const chunks: { id: string; remote: string }[][] = []
+  for (let i = 0; i < results.length; i += 50)
+    chunks.push(results.slice(i, i + 50))
+  const found = await Promise.all(
+    chunks.map(async (rows) => {
+      const r = await fetch(
+        'https://www.googleapis.com/youtube/v3/videos?part=id&id=' +
+          rows.map((j) => encodeURIComponent(j.remote)).join(','),
+        {
+          headers: { Authorization: 'Bearer ' + token },
+          redirect: 'manual',
+          signal: AbortSignal.timeout(15000),
+        },
+      )
+      if (!r.ok) throw Error('YouTube unavailable')
+      const { items = [] } = await r.json<{ items?: { id: string }[] }>()
+      const present = new Set(items.map((v) => v.id))
+      return rows.filter((j) => !present.has(j.remote)).map((j) => j.id)
+    }),
+  )
+  return found.flat()
 }

@@ -26,6 +26,23 @@ import {
 // ui-sdk hides one in each dropdown.
 const writing =
   'field-sizing-content min-h-[calc(4lh+16px)] max-h-[min(calc(12lh+16px),50dvh)] supports-[field-sizing:content]:resize-none'
+const visibilityGroups = [
+  {
+    options: ['private', 'unlisted', 'public'].map((v) => ({
+      value: v,
+      label: capitalize(v),
+    })),
+  },
+]
+const audienceGroups = [
+  {
+    options: [
+      { value: 'kids', label: 'Yes' },
+      { value: 'general', label: 'No' },
+    ],
+  },
+]
+
 function Fields({
   p,
   value,
@@ -102,14 +119,7 @@ function Fields({
           titled
           label="Visibility"
           placeholder="Choose visibility"
-          groups={[
-            {
-              options: ['private', 'unlisted', 'public'].map((v) => ({
-                value: v,
-                label: capitalize(v),
-              })),
-            },
-          ]}
+          groups={visibilityGroups}
           value={value.privacy}
           choose={(privacy) => edit({ privacy })}
         />
@@ -117,14 +127,7 @@ function Fields({
           titled
           label="Made for kids?"
           placeholder="Choose audience"
-          groups={[
-            {
-              options: [
-                { value: 'kids', label: 'Yes' },
-                { value: 'general', label: 'No' },
-              ],
-            },
-          ]}
+          groups={audienceGroups}
           value={value.audience}
           choose={(audience) => edit({ audience })}
         />

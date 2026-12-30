@@ -11,8 +11,8 @@ export const ProgressBar = ({ label, part }: { label: string; part?: number }) =
       <i className="block h-full animate-shimmer bg-linear-to-r from-transparent via-action to-transparent" />
     ) : (
       <i
-        className="block h-full rounded-full bg-action transition-[width] duration-1000"
-        style={{ width: part + '%' }}
+        className="block h-full w-full origin-left rounded-full bg-action transition-transform duration-1000"
+        style={{ transform: `scaleX(${part / 100})` }}
       />
     )}
   </div>

@@ -1,10 +1,9 @@
 import { Scheduled, Clapperboard, CloudUpload, Drafts, Plus, X } from '../shared/icons'
 import '@fontsource-variable/inter'
+import './ui-sdk.css'
 import { Posts } from './dashboard'
 import { AccountPage, type SignOut, type User } from './account'
 import { go, Planning, Sidebar, toTop, useView, views } from './sidebar'
-import { Calendar } from '../calendar/calendar'
-import { Analytics } from '../analytics/analytics'
 import { Profile } from './profile'
 import { brief } from '../shared/brief'
 import { openDialog } from '../shared/dialog'
@@ -36,12 +35,7 @@ import {
 } from '../accounts/accounts'
 import { ChannelCard } from '../compose/channel'
 import { About } from '../compose/about'
-import {
-  CoverButton,
-  coverOf,
-  CoverPicker,
-  coverText,
-} from '../compose/cover'
+import { CoverButton, CoverPicker, coverOf, coverText } from '../compose/cover'
 import { Phone, targetFor, targetsFor, type Look } from '../compose/phone'
 import { Choice } from '../shared/choice'
 import { PlatformIcon } from '../shared/brand'
@@ -57,7 +51,15 @@ import {
   type Post,
 } from '../compose/draft'
 import { createRoot } from 'react-dom/client'
-import { useState, useEffect, useRef, type ReactNode } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   aim,
   amend,
@@ -88,10 +90,17 @@ import {
   HistoryLoading,
   PostsLoading,
 } from '../shared/skeleton'
-import { ProgressBar } from '../shared/progress-bar'
 import { Notice } from '../analytics/parts'
 import { OverviewLoading } from '../analytics/skeleton'
+import { ProgressBar } from '../shared/progress-bar'
 import { ask as askToClose, forget, recall, remember } from '../shared/keep'
+
+const Calendar = lazy(() =>
+  import('../calendar/calendar').then((m) => ({ default: m.Calendar })),
+)
+const Analytics = lazy(() =>
+  import('../analytics/analytics').then((m) => ({ default: m.Analytics })),
+)
 export type Video = {
   id: string
   name: string
@@ -152,8 +161,14 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const [loaded, arrive] = useState(false)
   // Something the page needs didn't load, however often it was asked for.
   const [missed, miss] = useState(false)
+  const lastJobsJson = useRef('')
   const reload = async () => {
-    setJobs(await api('/jobs'))
+    const next: Job[] = await api('/jobs')
+    const sig = JSON.stringify(next)
+    if (sig !== lastJobsJson.current) {
+      lastJobsJson.current = sig
+      setJobs(next)
+    }
     arrive(true)
   }
   // Follow posts closely while one is moving, and not at all in a hidden tab.
@@ -201,10 +216,22 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     }
   }, [pace, following])
   // A job that loses its grant also flags the account.
-  const blocked = jobs.filter((j) => j.status === 'attention').length
+  const blocked = useMemo(
+    () => jobs.filter((j) => j.status === 'attention').length,
+    [jobs],
+  )
+  const seenBlocked = useRef<number | undefined>(undefined)
   useEffect(() => {
-    if (blocked) patiently(refresh).catch((e) => warn(e.message))
-  }, [blocked])
+    if (!loaded) return
+    if (seenBlocked.current === undefined) {
+      seenBlocked.current = blocked
+      return
+    }
+    if (blocked !== seenBlocked.current) {
+      seenBlocked.current = blocked
+      if (blocked) patiently(refresh).catch((e) => warn(e.message))
+    }
+  }, [blocked, loaded])
   const [posts, setPosts] = useState<Post[]>([])
   const [listed, list] = useState(false)
   const [restored] = useState(() => recall(user.id))
@@ -266,13 +293,26 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     return next
   }
   // A draft that was published everywhere leaves the list.
-  const published = jobs
-    .filter((j) => j.status === 'published')
-    .map((j) => j.id)
-    .join()
+  const published = useMemo(
+    () =>
+      jobs
+        .filter((j) => j.status === 'published')
+        .map((j) => j.id)
+        .join(),
+    [jobs],
+  )
+  const seenPublished = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (published) patiently(load).catch((e) => warn(e.message))
-  }, [published])
+    if (!loaded) return
+    if (seenPublished.current === undefined) {
+      seenPublished.current = published
+      return
+    }
+    if (published !== seenPublished.current) {
+      seenPublished.current = published
+      if (published) patiently(load).catch((e) => warn(e.message))
+    }
+  }, [published, loaded])
   const fetchAll = (asks: (() => Promise<unknown>)[]) => {
     miss(false)
     for (const ask of asks)
@@ -412,9 +452,10 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       go('create')
     })
   }
-  const sent = jobs.filter((j) => j.post === id)
+  const sent = useMemo(() => jobs.filter((j) => j.post === id), [jobs, id])
+  const keptDraft = useMemo<Draft>(() => JSON.parse(kept)[0], [kept])
   // Also where the saved draft goes, so that what was just unticked stays.
-  const goals: Draft[] = base ? [draft, JSON.parse(kept)[0]] : [draft]
+  const goals: Draft[] = base ? [draft, keptDraft] : [draft]
   const offered = connected && offer(scope, connected, goals, sent)
   const offers = platforms.filter(
     (p) => covers(scope, p) || goals.some((x) => x[p]),
@@ -644,11 +685,15 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const older = useOlder(jobs, askFor(scope))
   const sorted = !scope.length || !!connected
   const listing = loaded && sorted && (older.complete || !!older.problem)
-  const visible = sorted
-    ? older.jobs.filter((j) => showsJob(scope, j, connected))
-    : []
-  const saved = posts.filter((p) => !p.done)
-  const drafts = saved.filter((p) => showsDraft(scope, p.draft))
+  const visible = useMemo(
+    () => (sorted ? older.jobs.filter((j) => showsJob(scope, j, connected)) : []),
+    [sorted, older.jobs, scope, connected],
+  )
+  const saved = useMemo(() => posts.filter((p) => !p.done), [posts])
+  const drafts = useMemo(
+    () => saved.filter((p) => showsDraft(scope, p.draft)),
+    [saved, scope],
+  )
   const removal = (p: Post) => ({
     busy,
     others: beyond(scope, p.draft, connected ?? []).length,
@@ -662,8 +707,23 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         say('Draft deleted.')
       }),
   })
-  const upcoming = visible.filter(isActive).length
-  const unresolved = visible.filter(stopped).length
+  const { upcoming, unresolved } = useMemo(() => {
+    let up = 0
+    let un = 0
+    for (const j of visible) {
+      if (isActive(j)) up++
+      if (stopped(j)) un++
+    }
+    return { upcoming: up, unresolved: un }
+  }, [visible])
+  const scopedAccounts = useMemo(
+    () => connected?.filter((a) => has(scope, a)),
+    [connected, scope],
+  )
+  const switcherAttention = useMemo(
+    () => attention(scope, connected ?? [], jobs),
+    [scope, connected, jobs],
+  )
   const accountAlert =
     !!accounts &&
     (accounts.pending.length > 0 ||
@@ -715,16 +775,20 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       choose(showing(next.filter((a) => fresh(a) || has(scope, a)), next))
   }
   const these =
-    connected?.filter((a) => has(scope, a)).length === 1
-      ? 'this account'
-      : 'these accounts'
-  const hidden = scope.length
-    ? {
-        these,
-        jobs: jobs.filter((j) => !showsJob(scope, j, connected)),
-        show: showAll,
-      }
-    : undefined
+    scopedAccounts?.length === 1 ? 'this account' : 'these accounts'
+  const hidden = useMemo(
+    () =>
+      scope.length
+        ? {
+            these,
+            jobs: jobs.filter((j) => !showsJob(scope, j, connected)),
+            show: showAll,
+          }
+        : undefined,
+    // showAll only closes over choose/open; recompute when scope, jobs, connected, or label changes.
+    // oxlint-disable-next-line react/exhaustive-deps
+    [scope, these, jobs, connected],
+  )
   const until = (known: boolean, skeleton: ReactNode) =>
     known ? undefined : missed ? (
       <Notice retry={() => fetchAll([refresh, load, reload])}>
@@ -761,7 +825,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                   accounts={connected}
                   scope={scope}
                   choose={showOnly}
-                  {...attention(scope, connected ?? [], jobs)}
+                  {...switcherAttention}
                   rail={rail}
                   tag={tag}
                 />
@@ -1117,30 +1181,34 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           </div>
         </section>
         {view === 'calendar' && (
-          <Calendar
-            jobs={jobs}
-            loaded={loaded && sorted}
-            posts={posts}
-            accounts={connected}
-            scope={scope}
-            busy={busy}
-            working={
-              unsaved ? d.title.trim() || video?.name || 'your post' : undefined
-            }
-            open={reopen}
-            create={compose}
-            act={(fn) =>
-              run(async () => {
-                let done
-                try {
-                  done = await fn()
-                } finally {
-                  await reload()
-                }
-                say(done)
-              })
-            }
-          />
+          <Suspense fallback={null}>
+            <Calendar
+              jobs={jobs}
+              loaded={loaded && sorted}
+              posts={posts}
+              accounts={connected}
+              scope={scope}
+              busy={busy}
+              working={
+                unsaved
+                  ? d.title.trim() || video?.name || 'your post'
+                  : undefined
+              }
+              open={reopen}
+              create={compose}
+              act={(fn) =>
+                run(async () => {
+                  let done
+                  try {
+                    done = await fn()
+                  } finally {
+                    await reload()
+                  }
+                  say(done)
+                })
+              }
+            />
+          </Suspense>
         )}
         {view === 'scheduled' && (
           <Posts
@@ -1203,14 +1271,16 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           </section>
         )}
         {view === 'analytics' && (
-          <Analytics
-            // Starts over with the accounts it's about.
-            key={shown}
-            accounts={connected?.filter((a) => has(scope, a))}
-            scoped={scope.length > 0}
-            pending={until(!!accounts, <OverviewLoading />)}
-            plan={compose}
-          />
+          <Suspense fallback={null}>
+            <Analytics
+              // Starts over with the accounts it's about.
+              key={shown}
+              accounts={scopedAccounts}
+              scoped={scope.length > 0}
+              pending={until(!!accounts, <OverviewLoading />)}
+              plan={compose}
+            />
+          </Suspense>
         )}
         {view === 'connections' && (
           <section className={page}>
@@ -1223,7 +1293,9 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 loaded={loaded}
                 scope={scope}
                 showAll={showAll}
-                refresh={() => Promise.all([refresh().then(welcome), reload()])}
+                refresh={() =>
+                  Promise.all([refresh().then(welcome), reload()])
+                }
               />
             )}
           </section>
@@ -1231,7 +1303,11 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         {view === 'account' && (
           <section className={page}>
             <Head title="Your account" />
-            <AccountPage user={user} leaving={leaving} signOut={askToLeave} />
+            <AccountPage
+              user={user}
+              leaving={leaving}
+              signOut={askToLeave}
+            />
           </section>
         )}
       </div>
@@ -1277,7 +1353,9 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             requestAnimationFrame(() => {
               if (document.activeElement === document.body)
                 document
-                  .querySelector<HTMLElement>('.view > section:not([hidden]) h1')
+                  .querySelector<HTMLElement>(
+                    '.view > section:not([hidden]) h1',
+                  )
                   ?.focus({ preventScroll: true })
             })
           }}
@@ -1305,5 +1383,6 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   )
 }
 export function mountStudio(el: HTMLElement, user: User, signOut: SignOut) {
+  document.documentElement.dataset.studio = ''
   createRoot(el).render(<Studio user={user} signOut={signOut} />)
 }

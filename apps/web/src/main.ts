@@ -1,12 +1,6 @@
 import '@fontsource-variable/dm-sans'
 import './style.css'
-import { mountSignIn } from './sign-in/sign-in'
-import { mountLanding } from './landing/landing'
-import { authClient } from './lib/auth-client.ts'
-
-import { mountStudio } from './studio/studio'
 import { forget, release } from './shared/keep'
-import { mountLegal } from './legal/legal'
 
 // The auth client rejects when the network drops.
 const offline = () => ({
@@ -44,13 +38,17 @@ function describeError(error: {
   )
 }
 
-function renderAuth() {
+async function renderAuth(
+  authClient: (typeof import('./lib/auth-client.ts'))['authClient'],
+  signInMod?: Promise<typeof import('./sign-in/sign-in')>,
+) {
   const failure = new URLSearchParams(location.search).get('error')
   const joining = location.pathname === '/sign-up'
   if (location.search) history.replaceState(null, '', location.pathname)
   document.title = (joining ? 'Create your studio' : 'Sign in') + ' • PostDrop'
 
   const message = failure ? describeError({ code: failure }) : ''
+  const { mountSignIn } = await (signInMod ?? import('./sign-in/sign-in'))
   mountSignIn(app, joining, message, async () => {
     sessionStorage.setItem('postdrop-signing-in', '1')
     // On success the client navigates to Google, which returns to '/'.
@@ -83,50 +81,96 @@ function renderUnavailable() {
     .addEventListener('click', route)
 }
 
+function hasSessionHint() {
+  try {
+    return localStorage.getItem('postdrop-signed-in') === '1'
+  } catch {
+    return false
+  }
+}
+function setSessionHint(signedIn: boolean) {
+  try {
+    if (signedIn) localStorage.setItem('postdrop-signed-in', '1')
+    else localStorage.removeItem('postdrop-signed-in')
+  } catch {
+    // Storage may be blocked.
+  }
+}
+
 async function route() {
   // Policies stay readable without a session or a working API.
-  if (['/privacy', '/terms'].includes(location.pathname)) {
+  if (location.pathname === '/privacy' || location.pathname === '/terms') {
     // index.html names the home page, which would hide these from search.
     document.querySelector<HTMLLinkElement>('link[rel=canonical]')!.href =
       'https://postdrop.stream' + location.pathname
+    const { mountLegal } = await import('./legal/legal')
     return mountLegal(app, location.pathname)
   }
+  const path = location.pathname
+  const isAuthPage = path === '/sign-in' || path === '/sign-up'
+  // Overlap likely route bundle download with the session check.
+  const studioMod =
+    !isAuthPage && path !== '/home' && hasSessionHint()
+      ? import('./studio/studio')
+      : undefined
+  const landingMod =
+    !isAuthPage && !studioMod ? import('./landing/landing') : undefined
+  const signInMod = isAuthPage ? import('./sign-in/sign-in') : undefined
+
+  const { authClient } = await import('./lib/auth-client.ts')
   const { data, error } = await authClient
     .getSession()
     .catch(() => ({ data: null, error: true }))
-  if (error)
-    return ['/', '/home'].includes(location.pathname)
-      ? mountLanding(app)
-      : renderUnavailable()
+  if (error) {
+    if (path === '/' || path === '/home') {
+      const { mountLanding } = await (landingMod ?? import('./landing/landing'))
+      return mountLanding(app)
+    }
+    return renderUnavailable()
+  }
   if (data?.user) {
+    setSessionHint(true)
     if (sessionStorage.getItem('postdrop-signing-in')) {
       sessionStorage.removeItem('postdrop-signing-in')
       // Tell other tabs that the session changed.
       localStorage.setItem('postdrop-session', crypto.randomUUID())
     }
     // The studio lives at '/', so creators reach the home page here instead.
-    if (location.pathname === '/home') return mountLanding(app, true)
-    if (location.pathname !== '/') history.replaceState(null, '', '/')
+    if (path === '/home') {
+      const { mountLanding } = await (landingMod ?? import('./landing/landing'))
+      return mountLanding(app, true)
+    }
+    if (path !== '/') history.replaceState(null, '', '/')
+    const { mountStudio } = await (studioMod ?? import('./studio/studio'))
     return mountStudio(app, data.user, async () => {
       const { error } = await authClient.signOut().catch(offline)
+      if (!error) setSessionHint(false)
       return error ? describeError(error) : undefined
     })
   }
-  if (location.pathname === '/sign-in' || location.pathname === '/sign-up')
-    return renderAuth()
+  setSessionHint(false)
+  if (isAuthPage) return renderAuth(authClient, signInMod)
+  const { mountLanding } = await (landingMod ?? import('./landing/landing'))
   mountLanding(app)
 }
 
 // Safari shows a focus ring on what a dialog or a page focuses by itself, even
 // after a tap. style.css hides rings until someone uses the keyboard.
 const root = document.documentElement
-addEventListener('pointerdown', () => (root.dataset.pointer = ''), true)
+addEventListener(
+  'pointerdown',
+  () => {
+    if (!('pointer' in root.dataset)) root.dataset.pointer = ''
+  },
+  { capture: true, passive: true },
+)
 addEventListener(
   'keydown',
   (e) => {
-    if (!e.metaKey && !e.ctrlKey && !e.altKey) delete root.dataset.pointer
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && 'pointer' in root.dataset)
+      delete root.dataset.pointer
   },
-  true,
+  { capture: true, passive: true },
 )
 
 // Made-up data for finding layout problems. The live site leaves it out.

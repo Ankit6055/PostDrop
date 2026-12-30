@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Plus } from '../shared/icons'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Account } from '../accounts/accounts'
 import { ChannelFilter, channelKey } from '../studio/dashboard'
 import { useOlder, zone, type Job } from '../publishing/delivery'
@@ -16,10 +16,10 @@ import {
 } from '../shared/page'
 import {
   addDays,
+  dayKey,
   days,
   gather,
   nextFree,
-  sameDay,
   startOfWeek,
   type Slot,
 } from '../shared/dates'
@@ -31,19 +31,31 @@ import { Month } from './month'
 import { endOf, longDay } from './time'
 import { Week } from './week'
 
-const range = (from: Date, to: Date) =>
-  new Intl.DateTimeFormat(undefined, {
-    calendar,
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  }).formatRange(from, to)
+const rangeFormat = new Intl.DateTimeFormat(undefined, {
+  calendar,
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+})
+const monthTitleFormat = new Intl.DateTimeFormat(undefined, {
+  calendar,
+  month: 'long',
+  year: 'numeric',
+})
+const range = (from: Date, to: Date) => rangeFormat.formatRange(from, to)
 
 function useNow() {
   const [now, set] = useState(Date.now)
   useEffect(() => {
-    const timer = setInterval(() => set(Date.now()), 30000)
-    return () => clearInterval(timer)
+    const tick = () => {
+      if (!document.hidden) set(Date.now())
+    }
+    const timer = setInterval(tick, 30000)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
   }, [])
   return now
 }
@@ -80,31 +92,66 @@ export function Calendar({
   const [day, go] = useState(() => new Date())
   const [filter, choose] = useState('')
   const month = mode === 'month'
-  const first = month
-    ? startOfWeek(new Date(day.getFullYear(), day.getMonth(), 1))
-    : startOfWeek(day)
-  // Only as many weeks as the month touches.
-  const last = month
-    ? addDays(
-        startOfWeek(new Date(day.getFullYear(), day.getMonth() + 1, 0)),
-        6,
-      )
-    : addDays(first, 6)
-  const shown = days(first, last)
-  const from = first.getTime(),
-    to = addDays(last, 1).getTime()
+  const { first, last, from, to, shown } = useMemo(() => {
+    const start = month
+      ? startOfWeek(new Date(day.getFullYear(), day.getMonth(), 1))
+      : startOfWeek(day)
+    // Only as many weeks as the month touches.
+    const end = month
+      ? addDays(
+          startOfWeek(new Date(day.getFullYear(), day.getMonth() + 1, 0)),
+          6,
+        )
+      : addDays(start, 6)
+    return {
+      first: start,
+      last: end,
+      from: start.getTime(),
+      to: addDays(end, 1).getTime(),
+      shown: days(start, end),
+    }
+  }, [day, month])
   const older = useOlder(jobs, `from=${from}&to=${to}`)
   const { problem } = older
   const complete = loaded && older.complete
-  const all = older.jobs.filter((j) => j.status !== 'canceled')
-  const mine = all.filter((j) => showsJob(scope, j, accounts))
+  const all = useMemo(
+    () => older.jobs.filter((j) => j.status !== 'canceled'),
+    [older.jobs],
+  )
+  const mine = useMemo(
+    () => all.filter((j) => showsJob(scope, j, accounts)),
+    [all, scope, accounts],
+  )
   const current = mine.some((j) => channelKey(j) === filter) ? filter : ''
   const here = (j: Job) => j.due >= from && j.due < to
-  const slots = gather(
-    mine.filter((j) => here(j) && (!current || channelKey(j) === current)),
-    new Map(posts.map((p) => [p.id, p.draft.title.trim()])),
+  const slots = useMemo(
+    () =>
+      gather(
+        mine.filter(
+          (j) =>
+            j.due >= from &&
+            j.due < to &&
+            (!current || channelKey(j) === current),
+        ),
+        new Map(posts.map((p) => [p.id, p.draft.title.trim()])),
+      ),
+    [mine, from, to, current, posts],
   )
-  const on = (d: Date) => slots.filter((s) => sameDay(s.due, d))
+  const byDay = useMemo(() => {
+    const map = new Map<string, Slot[]>()
+    for (const s of slots) {
+      const k = dayKey(new Date(s.due))
+      let list = map.get(k)
+      if (!list) map.set(k, (list = []))
+      list.push(s)
+    }
+    return map
+  }, [slots])
+  const emptySlots = useMemo<Slot[]>(() => [], [])
+  const on = useCallback(
+    (d: Date) => byDay.get(dayKey(d)) ?? emptySlots,
+    [byDay, emptySlots],
+  )
 
   // One of its posts, since its time can change while it's open.
   const [detail, setDetail] = useState<string>()
@@ -137,22 +184,17 @@ export function Calendar({
   }
   // Anything that already went somewhere, to any account, is opened from the
   // drafts instead.
-  const unsent = posts.filter(
-    (p) => showsDraft(scope, p.draft) && !all.some((j) => j.post === p.id),
-  )
+  const unsent = useMemo(() => {
+    const used = new Set(all.map((j) => j.post))
+    return posts.filter((p) => showsDraft(scope, p.draft) && !used.has(p.id))
+  }, [all, posts, scope])
   const step = (n: number) =>
     go(
       month
         ? new Date(day.getFullYear(), day.getMonth() + n, 1)
         : addDays(day, 7 * n),
     )
-  const title = month
-    ? day.toLocaleDateString(undefined, {
-        calendar,
-        month: 'long',
-        year: 'numeric',
-      })
-    : range(first, last)
+  const title = month ? monthTitleFormat.format(day) : range(first, last)
   const view = {
     shown,
     now,

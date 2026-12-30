@@ -40,22 +40,31 @@ function chance(text: string) {
 }
 const dayNumber = (day: string) => Math.round(Date.parse(day) / 86400000)
 // Grows slowly, does better on weekends, and has a good day now and then.
-function views(a: Account, day: string) {
-  const size = 900 + 5200 * chance(a.external)
+function viewsWith(external: string, base: number, day: string) {
   const n = dayNumber(day)
-  const weekend = [0, 6].includes(new Date(day).getUTCDay()) ? 1.25 : 1
-  const luck = chance(a.external + n)
+  // 1970-01-01 was a Thursday (4); Sunday = 0, Saturday = 6.
+  const dow = (((n + 4) % 7) + 7) % 7
+  const weekend = dow === 0 || dow === 6 ? 1.25 : 1
+  const luck = chance(external + n)
   return Math.round(
-    size *
+    base *
       (1 + (n - 20800) / 900) *
       weekend *
       (0.65 + 0.6 * luck) *
       (luck > 0.93 ? 2.4 : 1),
   )
 }
-const part = (a: Account, day: string, name: string, share: number) =>
+const views = (a: Account, day: string) =>
+  viewsWith(a.external, 900 + 5200 * chance(a.external), day)
+const partOfViews = (
+  external: string,
+  day: string,
+  dayViews: number,
+  name: string,
+  share: number,
+) =>
   Math.round(
-    views(a, day) * share * (0.75 + 0.5 * chance(a.external + day + name)),
+    dayViews * share * (0.75 + 0.5 * chance(external + day + name)),
   )
 const rates: Record<string, number> = {
   reach: 0.62,
@@ -73,13 +82,6 @@ const rates: Record<string, number> = {
   clicks: 0.0016,
   taps: 0.0007,
 }
-const total = (a: Account, span: Span, name: string) =>
-  daysIn(span).reduce(
-    (sum, day) =>
-      sum +
-      (name === 'views' ? views(a, day) : part(a, day, name, rates[name])),
-    0,
-  )
 const list = (rows: [string, number][], value: (key: string, x: number) => number) =>
   rows
     .map(([key, x]) => ({ key, value: value(key, x) }))
@@ -114,36 +116,59 @@ const towns: [string, number][] = [
   ['Dubai, Dubai', 3],
 ]
 const byAge = (x: Count, y: Count) => x.key.localeCompare(y.key)
+const sizeBase = (external: string) => 4000 + 26000 * chance(external + 'size') - 20800
 const size = (a: Account, day: string) =>
-  Math.round(4000 + 26000 * chance(a.external + 'size') + dayNumber(day) - 20800)
+  Math.round(sizeBase(a.external) + dayNumber(day))
 // The last 24 hours have the numbers of yesterday.
 export function overview(a: Account, days: number): Overview {
   const { now, before } = spans(a.provider, days)
   const ig = a.provider === 'instagram'
+  const needBefore = !(ig && (days > 30 || days === 1))
+  const ext = a.external
+  const baseViews = 900 + 5200 * chance(ext)
+  const nowDays = daysIn(now)
+  const nowViews = nowDays.map((day) => viewsWith(ext, baseViews, day))
+  const beforeDays = needBefore ? daysIn(before) : []
+  const beforeViews = needBefore
+    ? beforeDays.map((day) => viewsWith(ext, baseViews, day))
+    : []
+  const sumOf = (dayList: string[], vList: number[], name: string) => {
+    let s = 0
+    if (name === 'views') {
+      for (let i = 0; i < vList.length; i++) s += vList[i]
+      return s
+    }
+    const r = rates[name]
+    for (let i = 0; i < dayList.length; i++)
+      s += partOfViews(ext, dayList[i], vList[i], name, r)
+    return s
+  }
   const both = (name: string) => ({
-    now: total(a, now, name),
-    before: total(a, before, name),
+    now: sumOf(nowDays, nowViews, name),
+    before: needBefore ? sumOf(beforeDays, beforeViews, name) : 0,
   })
-  const daily = (name: string) =>
-    daysIn(now).map((day) => part(a, day, name, rates[name]))
+  const daily = (name: string) => {
+    const r = rates[name]
+    return nowDays.map((day, i) => partOfViews(ext, day, nowViews[i], name, r))
+  }
   const lean = (name: string, x: number) =>
-    x * (0.7 + 0.6 * chance(a.external + name))
-  const [likes, comments, shared, gained, lost] = [
-    'likes',
-    'comments',
-    'shares',
-    'gained',
-    'lost',
-  ].map(both)
+    x * (0.7 + 0.6 * chance(ext + name))
+  const likes = both('likes'),
+    comments = both('comments'),
+    shared = both('shares'),
+    gained = both('gained'),
+    lost = both('lost')
   const all = both('views')
-  const followers = size(a, now.to)
+  const sBase = sizeBase(ext)
+  const followers = Math.round(sBase + dayNumber(now.to))
   if (ig) {
     const saves = both('saves')
     // People are reached more than once in a month.
-    const reached = Math.round(total(a, now, 'reach') * (days > 7 ? 0.6 : 0.85))
-    const earlier = Math.round(
-      total(a, before, 'reach') * (days > 7 ? 0.6 : 0.85),
-    )
+    const factor = days > 7 ? 0.6 : 0.85
+    const reached = Math.round(sumOf(nowDays, nowViews, 'reach') * factor)
+    const earlier = needBefore
+      ? Math.round(sumOf(beforeDays, beforeViews, 'reach') * factor)
+      : 0
     const mine = lean('own', 0.36)
     const add = (when: 'now' | 'before') =>
       likes[when] + comments[when] + saves[when] + shared[when]
@@ -176,8 +201,8 @@ export function overview(a: Account, days: number): Overview {
     if (days > 30)
       for (const name of ['reach', 'viewers', 'engagers'])
         totals[name].now = null
-    if (days > 30 || days === 1)
-      for (const t of Object.values(totals)) t.before = null
+    if (!needBefore) for (const t of Object.values(totals)) t.before = null
+    const reachDaily = days === 1 ? [] : daily('reach')
     return {
       ...period(a.provider, days),
       followers,
@@ -186,10 +211,12 @@ export function overview(a: Account, days: number): Overview {
         days === 1
           ? {}
           : {
-              reach: daily('reach'),
-              viewers: daily('reach').map((n) => Math.round(n * 0.97)),
+              reach: reachDaily,
+              viewers: reachDaily.map((n) => Math.round(n * 0.97)),
               ...(days <= 30 && { gained: daily('gained') }),
-              followers: daysIn(now).map((day) => size(a, day)),
+              followers: nowDays.map((day) =>
+                Math.round(sBase + dayNumber(day)),
+              ),
             },
       sources:
         days > 30
@@ -263,13 +290,11 @@ export function overview(a: Account, days: number): Overview {
       cpm: { now: lean('cpm', 4.1), before: lean('cpm2', 4.1) },
     },
     daily: {
-      views: daysIn(now).map((day) => views(a, day)),
-      minutes: daysIn(now).map((day) =>
-        Math.round((views(a, day) * watched.now) / 60),
-      ),
+      views: nowViews,
+      minutes: nowViews.map((v) => Math.round((v * watched.now) / 60)),
       gained: daily('gained'),
       engaged: daily('engaged'),
-      watched: daysIn(now).map((day) => Math.round(lean(day, 24))),
+      watched: nowDays.map((day) => Math.round(lean(day, 24))),
       likes: daily('likes'),
       comments: daily('comments'),
       shares: daily('shares'),
@@ -365,15 +390,23 @@ const titles = [
 ]
 // How much of its views a post has after a while. Most come early.
 const grown = (age: number) => 1 - Math.exp(-age / (1.4 * 86400000))
-function made(a: Account, day: string): { post: Post; whole: number } {
+function made(
+  a: Account,
+  day: string,
+  nowMs = Date.now(),
+  baseViews = 900 + 5200 * chance(a.external),
+  ytCutoff?: string,
+): { post: Post; whole: number } {
   const ig = a.provider === 'instagram'
   const r = (name: string) => chance(a.external + day + name)
   const hour = [3, 9, 12, 14, 18, 20][Math.floor(r('hour') * 6)]
   const at = midnight(day) + hour * 3600000 + Math.floor(r('m') * 4) * 900000
   const whole = Math.round(
-    views(a, day) * (0.6 + 1.6 * r('seen') ** 2) * (r('hit') > 0.9 ? 4 : 1),
+    viewsWith(a.external, baseViews, day) *
+      (0.6 + 1.6 * r('seen') ** 2) *
+      (r('hit') > 0.9 ? 4 : 1),
   )
-  const seen = Math.round(whole * grown(Math.max(0, Date.now() - at)))
+  const seen = Math.round(whole * grown(Math.max(0, nowMs - at)))
   const count = (name: string) =>
     Math.round(seen * rates[name] * (0.5 + r('n' + name)))
   const [likes, comments, saves, shared] = [
@@ -385,7 +418,7 @@ function made(a: Account, day: string): { post: Post; whole: number } {
   const watched = 6 + 24 * r('watched')
   const still = r('kind') > 0.85
   // YouTube's reports are days behind, and its counters aren't.
-  const waiting = !ig && day > spans(a.provider, 7).now.to
+  const waiting = !ig && day > (ytCutoff ?? spans(a.provider, 7, nowMs).now.to)
   const id = 'sample-' + day
   const title = titles[Math.floor(r('title') * titles.length)]
   // Now and then it's somebody else's, and Instagram only gives some counts.
@@ -475,15 +508,21 @@ function made(a: Account, day: string): { post: Post; whole: number } {
 }
 const today = () => dayOf(Date.now())
 // Something always went out yesterday, so there's always something new.
-const madeIn = (a: Account, span: Span) =>
-  daysIn(span)
-    .filter(
-      (day) =>
-        chance(a.external + day + 'post') < 0.42 || day === shift(today(), -1),
-    )
-    .map((day) => made(a, day).post)
-    .filter((p) => p.at < Date.now())
-    .sort((x, y) => y.at - x.at)
+function madeIn(a: Account, span: Span) {
+  const nowMs = Date.now()
+  const yesterday = shift(dayOf(nowMs), -1)
+  const baseViews = 900 + 5200 * chance(a.external)
+  const ytCutoff =
+    a.provider === 'instagram' ? undefined : spans(a.provider, 7, nowMs).now.to
+  const out: Post[] = []
+  for (const day of daysIn(span)) {
+    if (chance(a.external + day + 'post') < 0.42 || day === yesterday) {
+      const p = made(a, day, nowMs, baseViews, ytCutoff).post
+      if (p.at < nowMs) out.push(p)
+    }
+  }
+  return out.sort((x, y) => y.at - x.at)
+}
 // An older video that people still watch has what the reports say about the
 // period, not all it ever had.
 function partOf({ live: _, ...p }: Post, days: number): Post {
@@ -519,28 +558,31 @@ export function posts(a: Account, days: number, older?: number): Posts {
   const more = all.length > page
   return { ...now, posts: shown, more, ...(more && { older: shown.at(-1)!.at }) }
 }
-const month = () => ({ from: shift(today(), -30), to: today() })
 export function latest(a: Account): Latest {
-  const all = madeIn(a, month())
+  const nowDay = today()
+  const yesterday = shift(nowDay, -1)
+  const all = madeIn(a, { from: shift(nowDay, -30), to: nowDay })
+  if (a.provider === 'youtube')
+    return {
+      followers: size(a, nowDay),
+      posts: all.slice(0, 5),
+      views: 400 * views(a, yesterday),
+    }
   const { totals } = overview(a, 1)
   const of = (name: string) => totals[name].now
   return {
-    followers: size(a, today()),
+    followers: size(a, nowDay),
     posts: all.slice(0, 5),
-    ...(a.provider === 'youtube'
-      ? { views: 400 * views(a, shift(today(), -1)) }
-      : {
-          day: {
-            views: of('views'),
-            reach: of('reach'),
-            interactions: of('interactions'),
-            likes: of('likes'),
-            comments: of('comments'),
-            saves: of('saves'),
-            shares: of('shares'),
-            gained: of('gained'),
-          },
-        }),
+    day: {
+      views: of('views'),
+      reach: of('reach'),
+      interactions: of('interactions'),
+      likes: of('likes'),
+      comments: of('comments'),
+      saves: of('saves'),
+      shares: of('shares'),
+      gained: of('gained'),
+    },
   }
 }
 export function audience(a: Account): Audience {
@@ -569,11 +611,12 @@ export function audience(a: Account): Audience {
 }
 export function stories(a: Account): Stories {
   const now = Date.now()
+  const day = shift(dayOf(now), -1)
+  const dayViews = views(a, day)
   const made = (list: number[]) =>
     list.map((hours, i): Post => {
-      const day = shift(today(), -1)
       const of = (share: number) =>
-        Math.round(views(a, day) * share * (1 - i * 0.12))
+        Math.round(dayViews * share * (1 - i * 0.12))
       return {
         id: 'sample-story-' + hours,
         title: '',
@@ -607,14 +650,22 @@ export function stories(a: Account): Stories {
 }
 export function byDay(a: Account, days: number): Days {
   const { now } = spans(a.provider, days)
-  const of = (name: string) =>
-    daysIn(now).map((day) => total(a, { from: day, to: day }, name))
-  const parts = ['likes', 'comments', 'saves', 'shares']
-  const [likes, comments, saves, shared] = parts.map(of)
+  const ext = a.external
+  const baseViews = 900 + 5200 * chance(ext)
+  const dayList = daysIn(now)
+  const vList = dayList.map((day) => viewsWith(ext, baseViews, day))
+  const of = (name: string) => {
+    const r = rates[name]
+    return dayList.map((day, i) => partOfViews(ext, day, vList[i], name, r))
+  }
+  const likes = of('likes'),
+    comments = of('comments'),
+    saves = of('saves'),
+    shared = of('shares')
   return {
     ...now,
     daily: {
-      views: of('views'),
+      views: vList,
       interactions: likes.map(
         (n, i) => n + comments[i] + saves[i] + shared[i],
       ),

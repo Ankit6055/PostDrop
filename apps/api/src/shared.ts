@@ -48,10 +48,13 @@ export const network = (ip = 'unknown') =>
   ip.includes(':') ? ip.split('::')[0].split(':').slice(0, 4).join(':') : ip
 
 // Error texts can quote addresses and responses, which may carry tokens.
+const urlRe = /https?:\/\/\S+/g
+const tokenRe = /[\w+/=.-]{30,}/g
+const stackAtRe = /^\s*at /
 const redact = (text: string) =>
   text
-    .replace(/https?:\/\/\S+/g, '[url]')
-    .replace(/[\w+/=.-]{30,}/g, '[redacted]')
+    .replace(urlRe, '[url]')
+    .replace(tokenRe, '[redacted]')
     .slice(0, 300)
 // Logs a problem for `wrangler tail` and the dashboard, without secrets.
 export function report(
@@ -67,7 +70,7 @@ export function report(
           error: redact(e.name + ': ' + e.message),
           at: (e.stack ?? '')
             .split('\n')
-            .filter((line) => /^\s*at /.test(line))
+            .filter((line) => stackAtRe.test(line))
             .slice(0, 3)
             .map((line) => redact(line.trim())),
         }

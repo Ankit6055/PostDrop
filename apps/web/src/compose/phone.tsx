@@ -1,7 +1,7 @@
 import { Pause, Play, Volume2, VolumeX } from '../shared/icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Account, Platform } from '../accounts/accounts'
-import { initial, parts } from '../shared/page'
+import { initial, parts, useStill } from '../shared/page'
 import { Photo } from '../shared/photo'
 import { Audio, instagram, youtube } from './app-icons'
 import { origin, slider } from './cover'
@@ -372,6 +372,7 @@ export function Phone({
   children: ReactNode
 }) {
   const video = useRef<HTMLVideoElement>(null)
+  const reducedMotion = useStill()
   const [playing, setPlaying] = useState(false)
   const [muted, mute] = useState(true)
   const [time, setTime] = useState(0)
@@ -436,11 +437,7 @@ export function Phone({
                 muted={muted}
                 preload="metadata"
                 /* A saved video could be large, so it waits for a tap. */
-                autoPlay={
-                  local &&
-                  shown &&
-                  !matchMedia('(prefers-reduced-motion: reduce)').matches
-                }
+                autoPlay={local && shown && !reducedMotion}
                 onPlay={() => {
                   setPlaying(true)
                   if (cover) pass(cover.id)
@@ -460,6 +457,7 @@ export function Phone({
             {src && still && !failed && (
               <img
                 className="absolute inset-0 size-full object-cover"
+                decoding="async"
                 src={'/api/media/' + still.id}
                 alt={origin(still)}
                 onError={() => pass(still.id)}
@@ -499,10 +497,13 @@ export function Phone({
           >
             <i
               className={
-                'block h-full ' +
+                'block h-full w-full origin-left ' +
                 (target.p === 'youtube' ? 'bg-[#f03]' : 'bg-white')
               }
-              style={{ width: length ? (100 * time) / length + '%' : 0 }} />
+              style={{
+                transform: `scaleX(${length ? time / length : 0})`,
+              }}
+            />
           </div>
           <Tabs target={target} photo={photo} />
         </div>

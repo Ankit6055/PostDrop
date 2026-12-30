@@ -48,11 +48,16 @@ export type Ask = ((url: string) => Promise<any>) & {
 const budget = 47
 // It also has six connections, and the time of a call that waits for one runs.
 const atOnce = 6
+const limitedCodes = new Set([4, 17, 32, 613, 80002])
+const passingCodes = new Set([-1, 1, 2])
+const deniedCodes = new Set([10, 200])
+const fewViewersRe = /not enough viewers/i
 export function asker(token: string): Ask {
   let calls = 0
   let open = 0
   let slow = 0
   let unclear = 0
+  const headers = { Authorization: 'Bearer ' + token }
   const waiting: (() => void)[] = []
   async function inTurn(url: string) {
     if (open < atOnce) open++
@@ -73,7 +78,7 @@ export function asker(token: string): Ask {
     let r
     try {
       r = await fetch(url, {
-        headers: { Authorization: 'Bearer ' + token },
+        headers,
         redirect: 'manual',
         signal: AbortSignal.timeout(20000),
       })
@@ -102,7 +107,7 @@ export function asker(token: string): Ask {
       )
     // The last one is Instagram's limit for a single account, and it counts the
     // calls of the last 24 hours.
-    if ([4, 17, 32, 613, 80002].includes(error?.code))
+    if (limitedCodes.has(error?.code))
       throw new Limited(
         'Instagram’s limit for reading statistics is used up. Try again in an hour.',
       )
@@ -113,7 +118,7 @@ export function asker(token: string): Ask {
       r.status >= 500 ||
       r.status === 408 ||
       error?.is_transient === true ||
-      [-1, 1, 2].includes(error?.code)
+      passingCodes.has(error?.code)
     // Instagram says that an error is unknown when it's out of order, but also
     // when it doesn't have a number. Asking for each of those twice would leave
     // too few calls for the rest.
@@ -127,10 +132,10 @@ export function asker(token: string): Ask {
       )
     // Fewer than five people saw a story, which has the code of a missing
     // permission.
-    if (error?.code === 10 && /not enough viewers/i.test(text))
+    if (error?.code === 10 && fewViewersRe.test(text))
       throw new Refusal('few', 'Not enough people have seen this yet.', 503)
     if (
-      [10, 200].includes(error?.code) ||
+      deniedCodes.has(error?.code) ||
       has('insufficientPermissions', 'forbidden')
     )
       throw denied()
@@ -200,15 +205,18 @@ function about(url: string) {
 
 // The text can name a post or an account, which the log has no use for. YouTube's
 // names for videos are 11 characters long, and most have a digit.
+const eqValRe = /==[^\s;,'"]+/g
+const ytIdRe = /(?<![\w-])(?=[\w-]*\d)[\w-]{11}(?![\w-])/g
+const longNumRe = /\d{6,}/g
 const nameless = (text: string) =>
   text
-    .replace(/==[^\s;,'"]+/g, '==…')
-    .replace(/(?<![\w-])(?=[\w-]*\d)[\w-]{11}(?![\w-])/g, '…')
-    .replace(/\d{6,}/g, '…')
+    .replace(eqValRe, '==…')
+    .replace(ytIdRe, '…')
+    .replace(longNumRe, '…')
 
-const without = ['missing', 'gone', 'statistics', 'few']
+const without = new Set(['missing', 'gone', 'statistics', 'few'])
 export const refused = (e: unknown): e is Refusal =>
-  e instanceof Refusal && without.includes(e.code)
+  e instanceof Refusal && without.has(e.code)
 export const odd = (e: unknown) => e instanceof Refusal && e.code === 'unknown'
 // Leaves out one part the platform doesn't give, such as the audience of a
 // small account. An outage isn't an answer, so it must not look like one.
@@ -252,7 +260,7 @@ async function each<T, R>(list: T[], run: (x: T) => Promise<R>) {
   const work = async () => {
     for (const [i, x] of left) out[i] = await run(x)
   }
-  await Promise.all(Array.from({ length: atOnce }, work))
+  await Promise.all(Array.from({ length: Math.min(atOnce, list.length) }, work))
   return out
 }
 // One that fails doesn't cost the others. After a few of them, the platform has a
@@ -276,10 +284,18 @@ export async function some<T, R>(
 }
 export const number = (x: unknown) =>
   typeof x === 'number' && Number.isFinite(x) ? x : null
-export const sum = (list: (number | null)[]) =>
-  list.some((x) => x !== null)
-    ? list.reduce<number>((a, x) => a + (x ?? 0), 0)
-    : null
+export function sum(list: (number | null)[]) {
+  let total = 0
+  let any = false
+  for (let i = 0; i < list.length; i++) {
+    const x = list[i]
+    if (x !== null) {
+      total += x
+      any = true
+    }
+  }
+  return any ? total : null
+}
 // Only ever a link to a page.
 export const web = (x: unknown) =>
   typeof x === 'string' && x.startsWith('https://') ? x : ''

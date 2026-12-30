@@ -255,7 +255,8 @@ export function Connections({
       {error}
     </span>
   )
-  const pictures = usePictures(data.accounts)
+  const pictureKey = data.accounts.map((a) => a.id).join()
+  const pictures = usePictures(pictureKey)
   const notice = useRef<HTMLDivElement>(null)
   const told = asking ? '' : error || access
   useEffect(() => {

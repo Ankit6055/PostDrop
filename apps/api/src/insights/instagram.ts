@@ -93,13 +93,23 @@ type Names = Record<string, string>
 // Each counts a person once, so two windows of them can't be added up.
 const people = ['reach', 'viewers', 'engagers']
 const inside = (list: any[], name: string) => {
-  const found = list.find((m) => m.name === name)
-  return number(found?.total_value?.value ?? found?.values?.[0]?.value)
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i]
+    if (m.name === name)
+      return number(m.total_value?.value ?? m.values?.[0]?.value)
+  }
+  return null
 }
-const named = (list: any[], names: Names): Stats =>
-  Object.fromEntries(
-    Object.entries(names).map(([theirs, ours]) => [ours, inside(list, theirs)]),
-  )
+function named(list: any[], names: Names): Stats {
+  const out: Stats = {}
+  for (const ours of Object.values(names)) out[ours] = null
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i]
+    const ours = names[m.name]
+    if (ours) out[ours] = number(m.total_value?.value ?? m.values?.[0]?.value)
+  }
+  return out
+}
 function rowsOf(m: any, by: string): Count[] {
   const { dimension_keys, results } = m?.total_value?.breakdowns?.[0] ?? {}
   // Some answers also name the timeframe, ahead of what was asked for.
@@ -227,10 +237,11 @@ export async function overview(
       noSplit,
       name,
     )
-  const series = async (metric: string, span: Span) => {
+  const seriesWindows = rolling ? [] : windows(now, true)
+  const series = async (metric: string, winList: Window[]) => {
     const found = new Map<string, number>()
     const answers = await inEach(
-      windows(span, true),
+      winList,
       (w) => read({ metric, period: 'day', metric_type: 'time_series', ...w }),
       () => ask.doubts('daily'),
     )
@@ -247,8 +258,8 @@ export async function overview(
   const latest = { from: days < 30 ? now.from : shift(now.to, -28), to: now.to }
   const nothing = new Map<string, number>()
   // The last 24 hours have no days to show.
-  const daysOf = (metric: string, span: Span) =>
-    rolling ? nothing : ask.optional(series(metric, span), nothing, 'daily')
+  const daysOf = (metric: string, winList: Window[]) =>
+    rolling ? nothing : ask.optional(series(metric, winList), nothing, 'daily')
   const [
     profile,
     current,
@@ -272,10 +283,10 @@ export async function overview(
     before ? ask.optional(totals(core, before), noTotals, 'totals') : noTotals,
     further(within),
     before ? further(before) : noTotals,
-    daysOf('reach', now),
-    daysOf('viewers', now),
-    daysOf('active_follower_count', now),
-    recent ? daysOf('follower_count', latest) : nothing,
+    daysOf('reach', seriesWindows),
+    daysOf('viewers', seriesWindows),
+    daysOf('active_follower_count', seriesWindows),
+    recent ? daysOf('follower_count', windows(latest, true)) : nothing,
     split('totals', 'follows_and_unfollows', 'follow_type'),
     // People can't be added up beyond 30 days, but views can.
     recent ? split('sources', 'reach', 'follow_type') : noSplit,
@@ -319,14 +330,15 @@ export async function overview(
     )
   }
   const bare = bareOf(current)
+  const barePrev = bareOf(previous)
   const without = bare.every(Boolean)
     ? []
     : daysOfAll(within.filter((_, i) => bare[i]))
   const [here, there] = [
     { ...summed(current, bare), ...summed(more, bare) },
     {
-      ...summed(previous, bareOf(previous)),
-      ...summed(moreBefore, bareOf(previous)),
+      ...summed(previous, barePrev),
+      ...summed(moreBefore, barePrev),
     },
   ]
   const totalsOf: Record<string, Total> = Object.fromEntries(
@@ -547,7 +559,10 @@ async function listed(ask: Ask, url: string, since: number, until: number) {
       url + (after && '&after=' + encodeURIComponent(after)),
     )
     const time = (m: any) => Date.parse(m.timestamp)
-    found.push(...data.filter((m: any) => time(m) >= since && time(m) < until))
+    for (const m of data) {
+      const t = time(m)
+      if (t >= since && t < until) found.push(m)
+    }
     // The address Instagram gives for the next page has the access in it.
     after = paging?.next ? String(paging.cursors?.after ?? '') : ''
     if (!after || time(data.at(-1) ?? {}) < since)
@@ -602,9 +617,11 @@ export async function latest(
   others: Post[],
 ): Promise<Latest> {
   const { base, read, whole } = reader(e, a, ask)
-  const [profile, list, day, follows] = await Promise.all([
+  const [profile, posts, day, follows] = await Promise.all([
     ask.optional(ask(base + '?fields=followers_count'), {}, 'followers'),
-    ask(base + '/media?' + new URLSearchParams({ fields, limit: '5' })),
+    ask(base + '/media?' + new URLSearchParams({ fields, limit: '5' })).then(
+      (list) => measured(e, ask, list.data ?? []),
+    ),
     ask.optional(whole(core, lastDay()), [], 'day'),
     ask.optional(
       read({
@@ -621,10 +638,9 @@ export async function latest(
   const change = new Map(
     rowsOf(follows[0], 'follow_type').map((r) => [r.key, r.value]),
   )
-  const posts = await measured(e, ask, list.data ?? [])
   return {
     followers: number(profile.followers_count),
-    posts: merged(posts, others).slice(0, 5),
+    posts: others.length ? merged(posts, others).slice(0, 5) : posts,
     // An empty answer means that there's nothing yet, which isn't zero.
     ...(day.length > 0 && {
       day: {
@@ -775,12 +791,19 @@ export async function audience(
       (v: any) => v.value ?? {},
     )
     if (!days.some((day) => Object.keys(day).length)) ask.empty('online')
-    return Array.from({ length: 24 }, (_, hour) => {
-      const seen = days
-        .map((day) => number(day[hour]))
-        .filter((n) => n !== null)
-      return seen.length ? Math.round(sum(seen)! / seen.length) : null
-    })
+    const sums = new Float64Array(24)
+    const counts = new Uint32Array(24)
+    for (const day of days)
+      for (let h = 0; h < 24; h++) {
+        const n = number(day[h])
+        if (n !== null) {
+          sums[h] += n
+          counts[h]++
+        }
+      }
+    return Array.from({ length: 24 }, (_, h) =>
+      counts[h] ? Math.round(sums[h] / counts[h]) : null,
+    )
   }
   const [hours, ...lists] = await Promise.all([
     ask.optional(online(), [], 'online'),
@@ -863,9 +886,10 @@ export async function stories(
         limit: '100',
       }),
   )
-  const up: any[] = (list.data ?? []).toSorted(
-    (x: any, y: any) => Date.parse(y.timestamp) - Date.parse(x.timestamp),
-  )
+  const up: any[] = (list.data ?? [])
+    .map((m: any) => ({ m, at: Date.parse(m.timestamp) }))
+    .sort((x: any, y: any) => y.at - x.at)
+    .map((x: any) => x.m)
   const chosen = pick(up)
   const read = (id: string, query: string) =>
     ask(graph(e) + '/' + encodeURIComponent(id) + '/insights?' + query).then(
@@ -875,8 +899,11 @@ export async function stories(
   // are no numbers.
   const nobody: Stats = {}
   const unknown: Stats = { views: null }
-  const numbers = (id: string, names: Names) => () =>
-    read(id, 'metric=' + Object.keys(names).join()).then(
+  const wholeStoryQuery = 'metric=' + Object.keys(wholeStory).join()
+  const storyQuery = 'metric=' + Object.keys(story).join()
+  let plain = false
+  const numbers = (id: string, names: Names, query: string) => () =>
+    read(id, query).then(
       (list) => named(list, names),
       (error) => {
         if (error instanceof Refusal && error.code === 'few') return nobody
@@ -884,12 +911,18 @@ export async function stories(
       },
     )
   const done = await some(ask, chosen, async (m): Promise<Stats> => {
+    const ways = plain
+      ? [numbers(m.id, story, storyQuery)]
+      : [
+          numbers(m.id, wholeStory, wholeStoryQuery),
+          () =>
+            numbers(m.id, story, storyQuery)().then((s) => {
+              plain = true
+              return s
+            }),
+        ]
     const [stats, left] = await Promise.all([
-      either<Stats>(
-        [numbers(m.id, wholeStory), numbers(m.id, story)],
-        unknown,
-        () => ask.doubts('numbers'),
-      ),
+      either<Stats>(ways, unknown, () => ask.doubts('numbers')),
       ask.optional(
         read(m.id, 'metric=navigation&breakdown=story_navigation_action_type'),
         [],
@@ -901,8 +934,14 @@ export async function stories(
   return {
     posts: chosen.map(
       (m, i): Post => ({
-        ...post(m, {}),
+        id: String(m.id),
+        title: String(m.caption ?? '').slice(0, 300),
         kind: 'story',
+        at: Date.parse(m.timestamp),
+        link: web(m.permalink),
+        image: web(
+          m.thumbnail_url ?? (m.media_type === 'VIDEO' ? '' : m.media_url),
+        ),
         stats: done[i] ?? unknown,
       }),
     ),

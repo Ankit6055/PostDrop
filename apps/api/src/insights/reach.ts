@@ -57,42 +57,50 @@ async function order(token: string): Promise<string> {
 }
 
 type Seen = { video: string; impressions: number; rate: number | null }
+const lineBreakRe = /\r?\n/
+const dateCompactRe = /^(\d{4})(\d\d)(\d\d)$/
 // Every file holds one day of one channel. None of its values has a comma.
 export function parse(csv: string): { day: string; rows: Seen[] } | null {
-  const [head = '', ...lines] = csv.trim().split(/\r?\n/)
-  const names = head.split(',')
-  const at = [
-    'date',
-    'video_id',
-    'video_thumbnail_impressions',
-    'video_thumbnail_impressions_ctr',
-  ].map((name) => names.indexOf(name))
-  if (at.includes(-1) || !lines.length) return null
-  const table = lines.map((line) => {
-    const cells = line.split(',')
-    return at.map((i) => cells[i] ?? '')
-  })
-  const found = /^(\d{4})(\d\d)(\d\d)$/.exec(table[0][0])
+  const lines = csv.trim().split(lineBreakRe)
+  if (lines.length < 2) return null
+  const names = lines[0].split(',')
+  const dateIdx = names.indexOf('date')
+  const videoIdx = names.indexOf('video_id')
+  const impIdx = names.indexOf('video_thumbnail_impressions')
+  const ctrIdx = names.indexOf('video_thumbnail_impressions_ctr')
+  if (dateIdx < 0 || videoIdx < 0 || impIdx < 0 || ctrIdx < 0) return null
+  const firstCells = lines[1].split(',')
+  const firstDate = firstCells[dateIdx] ?? ''
+  const found = dateCompactRe.exec(firstDate)
   if (!found) return null
+  let aboveOne = false
+  const rows: Seen[] = []
+  for (let i = 1; i < lines.length; i++) {
+    const cells = i === 1 ? firstCells : lines[i].split(',')
+    if ((cells[dateIdx] ?? '') !== firstDate) continue
+    const video = cells[videoIdx] ?? ''
+    if (!video) continue
+    const impressions = Number(cells[impIdx] ?? '')
+    if (!(impressions > 0)) continue
+    const ctrText = (cells[ctrIdx] ?? '').trim()
+    const ctr = ctrText === '' ? NaN : Number(ctrText)
+    if (ctr > 1) aboveOne = true
+    rows.push({ video, impressions, rate: Number.isFinite(ctr) ? ctr : null })
+  }
   // Google calls it a percentage, but defines it as clicks by impressions.
   // Nothing above 1 means that it's the latter.
-  const scale = table.some((r) => Number(r[3]) > 1) ? 1 : 100
-  return {
-    day: found.slice(1).join('-'),
-    rows: table
-      // Deleted videos have no ID.
-      .filter((r) => r[0] === table[0][0] && r[1] && Number(r[2]) > 0)
-      .map((r) => ({
-        video: r[1],
-        impressions: Number(r[2]),
-        rate: r[3] === '' || isNaN(Number(r[3])) ? null : Number(r[3]) * scale,
-      })),
-  }
+  if (!aboveOne)
+    for (let i = 0; i < rows.length; i++)
+      if (rows[i].rate !== null) rows[i].rate = rows[i].rate! * 100
+  return { day: `${found[1]}-${found[2]}-${found[3]}`, rows }
 }
 
 type File = { startTime: string; createTime: string; downloadUrl: string }
 async function files(token: string, job: string, seen: string | null) {
   const found: File[] = []
+  const startTimeAtOrAfter = new Date(
+    Date.now() - reachKept * day,
+  ).toISOString()
   let page = ''
   do {
     const r = await ask(
@@ -100,9 +108,7 @@ async function files(token: string, job: string, seen: string | null) {
       base +
         `jobs/${encodeURIComponent(job)}/reports?` +
         new URLSearchParams({
-          startTimeAtOrAfter: new Date(
-            Date.now() - reachKept * day,
-          ).toISOString(),
+          startTimeAtOrAfter,
           ...(seen && { createdAfter: seen }),
           ...(page && { pageToken: page }),
         }),
@@ -126,7 +132,7 @@ async function update(e: Env, a: Account, order_: Order) {
       seen,
       a.id,
     )
-  await save(job, order_.seen).run()
+  if (!order_.job) await save(job, order_.seen).run()
   const list = await files(token, job, order_.seen)
   // The order is gone at YouTube, so the next run places a new one.
   if (!list) {
@@ -177,18 +183,23 @@ export async function collect(e: Env) {
   )
     .bind(now - 6 * 3600000)
     .all<Account & Order>()
-  for (const a of results) {
-    // First, so one that fails can't hold up the others.
-    await e.DB.prepare(
-      'INSERT INTO reach_orders(account,attempted) SELECT id,? FROM connected_accounts WHERE id=? ON CONFLICT DO UPDATE SET attempted=excluded.attempted',
-    )
-      .bind(now, a.id)
-      .run()
-    // Nothing is flagged. The weekly check does that when access is gone.
-    await update(e, a, { job: a.job, seen: a.seen }).catch((error) =>
-      report('reach', error, { account: a.id }),
-    )
-  }
+  if (!results.length) return
+  // First, so one that fails can't hold up the others.
+  await e.DB.batch(
+    results.map((a) =>
+      e.DB.prepare(
+        'INSERT INTO reach_orders(account,attempted) SELECT id,? FROM connected_accounts WHERE id=? ON CONFLICT DO UPDATE SET attempted=excluded.attempted',
+      ).bind(now, a.id),
+    ),
+  )
+  await Promise.all(
+    results.map((a) =>
+      // Nothing is flagged. The weekly check does that when access is gone.
+      update(e, a, { job: a.job, seen: a.seen }).catch((error) =>
+        report('reach', error, { account: a.id }),
+      ),
+    ),
+  )
 }
 
 // Whether YouTube took the order, since it counts nothing before that.
