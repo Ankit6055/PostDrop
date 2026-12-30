@@ -126,7 +126,7 @@ export const entryRow =
 export const thumb =
   'aspect-9/16 w-14 self-start rounded-lg @min-[42rem]:row-span-2 @min-[42rem]:w-18 '
 export const stopRow =
-  'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 @min-[48rem]:grid-cols-[auto_minmax(0,1fr)_13.5rem_11.5rem]'
+  'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 @min-[48rem]:grid-cols-[auto_minmax(0,1fr)_17rem_5.5rem]'
 
 export const HistoryLoading = () => (
   <Loading what="posts" className="@container">
