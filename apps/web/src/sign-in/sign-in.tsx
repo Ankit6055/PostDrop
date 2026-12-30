@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft } from 'lucide-react'
-import { Brand, PlatformIcon } from '../shared/brand'
+import { Brand } from '../shared/brand'
 import { ThemeButton } from '../shared/theme'
 import { PolicyLinks } from '../shared/page'
 
@@ -69,12 +69,14 @@ const sticks = (
   </svg>
 )
 
-// The three columns stay on one line, however large the text is set.
-const column =
-  'px-3.5 pt-2.25 pb-3 not-first:border-l-2 not-first:border-(--print) first:pl-6 upright:px-3 upright:first:pl-4.5 slim:px-2.25 slim:first:pl-4.5 sideways:first:pl-4.5'
-const take = 'text-[min(0.8rem,4vw)] font-semibold text-accent'
-const shot =
-  'flex items-center gap-1.75 text-[min(1.12rem,5vw)] font-semibold tracking-[-0.03em] whitespace-nowrap text-headline slim:gap-1.25 slim:text-[min(0.98rem,5vw)]'
+// The sun rises behind the slate, and the person filming stands below it. The
+// picture is as tall as --scene, which reaches every edge from there: the sun is
+// 1.375 of that from its left, and the person's head 0.5625 from its top. The
+// head goes to --head, clear of the slate, or out of view on a phone on its side,
+// where there's no room below it. Below the picture, as when large text makes
+// the page longer, the ground goes on.
+const scene =
+  "[--head:max(68svh,530px)] [--scene:max(100vw,122svh)] sideways:[--head:100svh] [--landscape:url('/daybreak.webp')] dark:[--landscape:url('/dusk.webp')] before:absolute before:inset-0 before:-z-1 before:bg-[#3a1710] before:bg-(image:--landscape) before:bg-size-[auto_var(--scene)] before:bg-position-[calc(50vw-1.375*var(--scene))_min(0px,calc(var(--head)-0.5625*var(--scene)))] before:bg-no-repeat dark:before:bg-[#120d0f] "
 
 type StartSignIn = () => Promise<string | undefined>
 
@@ -101,45 +103,33 @@ function SignIn({
   }
 
   return (
-    <section className="relative isolate grid min-h-dvh grid-cols-1 grid-rows-[auto_1fr] bg-paper [--board:#fffdfa] [--google-ink:#fff] [--google:#131314] [--gutter:clamp(20px,5vw,96px)] [--landscape:url('/daybreak.webp')] [--print:#c8401a] before:absolute before:inset-0 before:-z-1 before:[background:var(--landscape)_74%_54%/cover_no-repeat] dark:[--board:#1d1917] dark:[--google-ink:#1f1f1f] dark:[--google:#fff] dark:[--landscape:url('/dusk.webp')] dark:[--print:#f0774c] upright:before:top-auto upright:before:h-[max(46svh,330px)] upright:before:bg-[position:88%_100%] upright:before:[mask-image:linear-gradient(transparent,black_30%)] sideways:before:top-0 sideways:before:h-auto sideways:before:bg-[position:74%_54%] sideways:before:[mask-image:none]">
+    <section
+      className={
+        scene +
+        'relative isolate grid min-h-dvh grid-cols-1 grid-rows-[auto_1fr] bg-paper [--board:#fffdfa] [--google-ink:#fff] [--google:#131314] [--gutter:clamp(20px,5vw,96px)] [--print:#c8401a] dark:[--board:#1d1917] dark:[--google-ink:#1f1f1f] dark:[--google:#fff] dark:[--print:#f0774c]'
+      }
+    >
       <header className="flex flex-wrap items-center gap-3 px-(--gutter) py-6 upright:gap-2.25 upright:py-4 sideways:py-2.5">
         <Brand className="upright:text-[clamp(1.14rem,5vw,1.5rem)]" />
         <a
           href="/"
-          className="ml-auto min-h-10.5 rounded-full bg-surface px-4.5 text-[0.94rem] font-[550] tracking-[-0.02em] upright:gap-1.25 upright:px-3.5 upright:text-[0.86rem]"
+          aria-label="Back home"
+          className="ml-auto size-10.5 justify-center rounded-full bg-surface text-ink"
         >
-          <ArrowLeft className="slim:hidden" /> Back home
+          <ArrowLeft />
         </a>
         <ThemeButton className="bg-surface text-ink" />
       </header>
       <div
-        className="group mb-[clamp(32px,9svh,96px)] ml-[clamp(20px,8vw,132px)] w-[min(40vw,460px)] self-center upright:mx-auto upright:mt-[clamp(0px,3svh,60px)] upright:mb-47.5 upright:w-[min(100%-2*var(--gutter),460px)] upright:self-start sideways:mt-0 sideways:mr-0 sideways:mb-6 sideways:ml-(--gutter) sideways:w-[min(50vw,420px)]"
+        className="group mx-auto mb-[clamp(24px,100svh-510px,26svh)] w-[min(100%-2*var(--gutter),440px)] self-center sideways:mb-6 sideways:w-[min(100%-2*var(--gutter),400px)]"
         data-clapped={busy || undefined}
       >
         {sticks}
-        <div className="-mt-px rounded-b-[10px] border-3 border-(--print) bg-(--board) wrap-anywhere group-data-clapped:animate-clap sideways:rounded-[10px]">
-          <h1 className="px-6 pt-5.5 pb-5 text-[clamp(1.9rem,2.9vw,2.5rem)] leading-[1.05] font-semibold tracking-[-0.05em] text-balance upright:px-4.5 upright:pt-4.5 upright:pb-4 upright:text-[clamp(1.7rem,8.2vw,2.5rem)] sideways:px-4.5 sideways:py-3 sideways:text-[1.6rem]">
+        <div className="-mt-px rounded-b-[10px] border-3 border-(--print) bg-(--board) text-center wrap-anywhere group-data-clapped:animate-clap sideways:rounded-[10px]">
+          <h1 className="border-b-2 border-(--print) px-4.5 pt-4.5 pb-4 text-[clamp(1.6rem,7.4vw,2.2rem)] leading-[1.05] font-semibold tracking-[-0.05em] text-balance sideways:py-3 sideways:text-[1.6rem]">
             {joining ? 'Create your studio' : 'Sign in to your studio'}
           </h1>
-          <dl className="grid grid-cols-[1.25fr_1fr_1fr] border-y-2 border-(--print)">
-            <div className={column}>
-              <dt className={take}>Roll</dt>
-              <dd className={shot}>One video</dd>
-            </div>
-            <div className={column}>
-              <dt className={take}>Take 1</dt>
-              <dd className={shot}>
-                <PlatformIcon name="instagram" className="size-5" /> Reel
-              </dd>
-            </div>
-            <div className={column}>
-              <dt className={take}>Take 2</dt>
-              <dd className={shot}>
-                <PlatformIcon name="youtube" className="size-5" /> Short
-              </dd>
-            </div>
-          </dl>
-          <div className="px-6 pt-5.5 pb-5 upright:p-4.5 sideways:px-4.5 sideways:py-3.5">
+          <div className="p-6 upright:p-4.5 sideways:px-4.5 sideways:py-3.5">
             {error && (
               <p
                 role="alert"
@@ -150,19 +140,10 @@ function SignIn({
             )}
             {/* Read before the button, which is how people agree. */}
             <p
-              className="mb-3.5 text-[0.88rem] text-pretty [&_a]:inline [&_a]:underline [&_a]:underline-offset-3"
+              className="mb-3.5 text-[0.88rem] text-balance [&_a]:inline [&_a]:underline [&_a]:underline-offset-3"
               id="agree"
             >
-              By continuing, you agree to PostDrop’s <PolicyLinks />, and to the{' '}
-              <a
-                className="link"
-                href="https://www.youtube.com/t/terms"
-                target="_blank"
-                rel="noreferrer"
-              >
-                YouTube Terms of Service
-              </a>
-              .
+              By continuing, you agree to PostDrop’s <PolicyLinks />.
             </p>
             <button
               className="min-h-14 w-full gap-3 rounded-full bg-(--google) px-5 py-3 text-[1.06rem] tracking-[-0.02em] text-(--google-ink) hover:enabled:text-(--google-ink) hover:enabled:shadow-[0_0_0_3px_var(--board),0_0_0_6px_var(--print)] disabled:opacity-80 slim:px-3 slim:text-[0.98rem] sideways:min-h-11.5"
@@ -173,12 +154,6 @@ function SignIn({
               {googleLogo}
               {busy ? 'Opening Google…' : 'Continue with Google'}
             </button>
-            <p className="mt-3.5 text-[0.88rem] text-pretty">
-              {joining
-                ? 'Already have an account? This signs you in.'
-                : 'New here? This creates your account too.'}{' '}
-              You connect Instagram and YouTube later.
-            </p>
           </div>
         </div>
       </div>
