@@ -273,8 +273,9 @@ provider behavior is still verified only against mocks.
 A draft leaves Drafts once every account it goes to has published it. A platform that's
 ticked but has no account chosen isn't waited for. It returns when
 it's changed afterwards or goes to another account, and says where it was already
-published. `GET /api/posts` works this out from the published jobs. The row and its files
-stay until the draft is deleted, which History offers once Drafts no longer lists it.
+published. Saving one without changes says that it's in History. `GET /api/posts` works
+this out from the published jobs. The row and its files stay until the draft is
+deleted, which History offers once Drafts no longer lists it.
 
 #### Draft deletion and policies
 `DELETE /api/posts/:id` hides a draft, erases its text and removes its video and covers

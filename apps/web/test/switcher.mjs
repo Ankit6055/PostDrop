@@ -204,7 +204,7 @@ async function pages() {
   assert.deepEqual(await s.cards(), ['Instagram Reel'])
   // Emptied again, it's no longer something to lose.
   await p.getByLabel('Caption').fill('')
-  await click('New draft')
+  await click('New post')
   assert.equal(await s.dialog.count(), 0)
 
   // An account connected while only some are shown joins them.
@@ -341,7 +341,8 @@ async function together() {
   await only('All YouTube accounts')
   await shows('YouTube')
   await visit('Create')
-  await click('New draft')
+  await click('New post')
+  await click('Start new post')
   assert.deepEqual(await s.cards(), ['YouTube Short'])
   await p.getByLabel(second, { exact: true }).waitFor()
 

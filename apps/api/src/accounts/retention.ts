@@ -30,7 +30,7 @@ const tidy = [
  AND json_extract(checkpoint,'$.video') IS NOT NULL AND json_extract(checkpoint,'$.session') IS NOT NULL`,
 ]
 // YouTube forgets an unfinished upload long before this, so it can't continue.
-const expire = `UPDATE publish_jobs SET checkpoint='{"erased":true}',fix=NULL,reason='YouTube never confirmed this post. Check YouTube before posting it again from a new draft.'
+const expire = `UPDATE publish_jobs SET checkpoint='{"erased":true}',fix=NULL,reason='YouTube never confirmed this post. Check YouTube before posting it again as a new post.'
  WHERE mode='live' AND provider='youtube' AND status='attention' AND json_extract(checkpoint,'$.session') IS NOT NULL AND updated<?`
 const settled = `status IN ('published','attention','failed','canceled')`
 
@@ -109,7 +109,7 @@ async function refresh(e: Env, now: number) {
         e.DB.prepare(
           // One that was resumed meanwhile finds out by itself.
           `UPDATE publish_jobs SET remote=NULL,link=NULL,fix=NULL,checkpoint=CASE status WHEN 'published' THEN '{}' ELSE '{"erased":true}' END,
- reason=CASE status WHEN 'attention' THEN 'This video is no longer on YouTube. Use a new draft to post it again.' ELSE reason END
+ reason=CASE status WHEN 'attention' THEN 'This video is no longer on YouTube. Create a new post to publish it again.' ELSE reason END
  WHERE ${settled} AND id IN (SELECT value FROM json_each(?))`,
         ).bind(JSON.stringify(missing)),
       ])

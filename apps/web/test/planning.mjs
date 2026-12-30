@@ -288,7 +288,8 @@ try {
     await planned.waitFor()
   }
   await plan('My trail')
-  await click('New draft')
+  await click('New post')
+  await click('Start new post')
   await p.getByRole('heading', { name: 'Create', exact: true }).waitFor()
   assert.equal(await planned.count(), 0)
   await plan('My trail')
@@ -635,7 +636,7 @@ try {
   }
   await click('Close')
   await visit('Create')
-  await click('New draft')
+  await click('New post')
   await p.locator('.prompt input[type=file]').setInputFiles({
     name: 'other.mp4',
     mimeType: 'video/mp4',
