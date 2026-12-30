@@ -276,6 +276,13 @@ async function sweep(views, state, { large = false, only } = {}) {
           if (text.length > 5 && box.width < 40 && box.height > 60)
             found.add('one letter per line: ' + name)
         }
+        // What it was before is beside every number of an account, or below all.
+        for (const row of large ? [] : document.querySelectorAll('.channel-row dl')) {
+          const places = [...row.querySelectorAll('.change')].map(
+            (el) => el.offsetTop - el.closest('div').offsetTop > 30,
+          )
+          if (new Set(places).size > 1) found.add('uneven: ' + row.textContent)
+        }
         const text = document.querySelector('.view').innerText
         for (const x of text.match(/(?<![\d.,])\b1 (people|[a-z]{3,}s)\b/g) ?? [])
           found.add('more than one: ' + x)
@@ -332,6 +339,26 @@ async function names() {
       problems.push(`A file name stays open in ${view}`)
   }
   await p.close()
+}
+// An account in Analytics lights up under a mouse, but not after a touch.
+async function touched() {
+  for (const hasTouch of [false, true]) {
+    const p = await b.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch,
+      isMobile: hasTouch,
+    })
+    await p.goto('http://localhost:5199/?data=demo#analytics')
+    const row = p.locator('.channel-row').first()
+    await row.locator('dl').waitFor()
+    const color = () => row.evaluate((el) => getComputedStyle(el).backgroundColor)
+    const before = await color()
+    await row.hover()
+    const lit = (await color()) !== before
+    if (lit === hasTouch)
+      problems.push(`An account ${hasTouch ? 'stays lit after a touch' : 'doesn’t light up under a mouse'}`)
+    await p.close()
+  }
 }
 // On a low screen, every theme can be chosen without scrolling first.
 async function themes() {
@@ -423,6 +450,7 @@ try {
     names(),
     usernames(),
     themes(),
+    touched(),
     ends('demo'),
     ends('worst'),
     outside('/'),

@@ -111,6 +111,8 @@ export function Calendar({
   // The post that was opened from a day, to return to in its list.
   const seen = useRef('')
   const [listed, setListed] = useState<Date>()
+  // Nothing can be added to a day that's over, so its list offers today.
+  const over = listed && endOf(listed) <= now
   const [picking, pick] = useState<number>()
   const [change, setChange] = useState<{ slot: Slot; to?: number }>()
   const opened =
@@ -283,24 +285,23 @@ export function Calendar({
                 ))}
                 {!on(listed).length && <p>Nothing on this day.</p>}
               </div>
+              {over && <small>This day is over, so a new post goes on today.</small>}
               <div className="bar">
                 <button type="button" className="secondary" onClick={close}>
                   Close
                 </button>
-                {endOf(listed) > now && (
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={busy}
-                    onClick={() => {
-                      setListed(undefined)
-                      pick(nextFree(listed, now))
-                    }}
-                  >
-                    <Plus />
-                    Add a post
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => {
+                    setListed(undefined)
+                    pick(nextFree(over ? new Date(now) : listed, now))
+                  }}
+                >
+                  <Plus />
+                  {over ? 'Add a post today' : 'Add a post'}
+                </button>
               </div>
             </>
           )}
