@@ -10,8 +10,9 @@
   "minify": true,
   "assets": {
     "directory": "apps/web/dist",
-    "not_found_handling": "single-page-application",
-    // Only /api/* reaches the code; everything else is served as static files.
+    "binding": "ASSETS",
+    // Files are served without the code. It answers /api/*, and any address that
+    // has no file: a page of the app, or a file that an older version had.
     "run_worker_first": ["/api/*"]
   },
   "compatibility_date": "2026-11-30",

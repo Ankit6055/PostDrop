@@ -148,6 +148,17 @@ draftRoutes(app)
 jobRoutes(app)
 insightRoutes(app)
 videoRoutes(app)
+
+// Every page is the same file, and the address says what it shows. A file that
+// is gone must not get that page: as a script it can't run, and a browser that
+// keeps it shows nothing, even after a refresh.
+const file = /^\/api\/|\.[^/]*$/
+app.get('*', async (c) =>
+  file.test(c.req.path)
+    ? c.text('Not found', 404, { 'Cache-Control': 'no-store' })
+    : c.env.ASSETS.fetch(new Request(new URL('/', c.req.url), c.req.raw)),
+)
+
 export { PublishWorkflow } from './publishing/workflow'
 export default {
   fetch: app.fetch,

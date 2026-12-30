@@ -101,6 +101,8 @@ provider. Use an isolated database and bucket for any future live test.
   creator. A new route fails it until it's added to the list there.
 - `schema.mjs` fails when a change to the schema has no migration.
 - `repo.mjs` fails when a test file isn't run by any script.
+- `update.mjs` removes files that an open page names, as a deploy does. The page has to
+  load again by itself, once, and keep unsaved work.
 - `test:worst` also scans every screen, in both themes, for WCAG A and AA problems.
 
 ## Deploying the demo

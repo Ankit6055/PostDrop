@@ -52,8 +52,6 @@ import {
 } from '../compose/draft'
 import { createRoot } from 'react-dom/client'
 import {
-  lazy,
-  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -74,6 +72,7 @@ import {
   type Scope,
 } from './scope'
 import { Elsewhere, Switcher, useScope } from './switcher'
+import { Late, lateView } from './late'
 import { attention, stopped, troubled } from './attention'
 import {
   api,
@@ -95,11 +94,11 @@ import { OverviewLoading } from '../analytics/skeleton'
 import { ProgressBar } from '../shared/progress-bar'
 import { ask as askToClose, forget, recall, remember } from '../shared/keep'
 
-const Calendar = lazy(() =>
-  import('../calendar/calendar').then((m) => ({ default: m.Calendar })),
+const Calendar = lateView('Calendar', () =>
+  import('../calendar/calendar').then((m) => m.Calendar),
 )
-const Analytics = lazy(() =>
-  import('../analytics/analytics').then((m) => ({ default: m.Analytics })),
+const Analytics = lateView('Analytics', () =>
+  import('../analytics/analytics').then((m) => m.Analytics),
 )
 export type Video = {
   id: string
@@ -1181,7 +1180,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           </div>
         </section>
         {view === 'calendar' && (
-          <Suspense fallback={null}>
+          <Late underway={uploading || sending}>
             <Calendar
               jobs={jobs}
               loaded={loaded && sorted}
@@ -1208,7 +1207,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                 })
               }
             />
-          </Suspense>
+          </Late>
         )}
         {view === 'scheduled' && (
           <Posts
@@ -1271,7 +1270,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           </section>
         )}
         {view === 'analytics' && (
-          <Suspense fallback={null}>
+          <Late underway={uploading || sending}>
             <Analytics
               // Starts over with the accounts it's about.
               key={shown}
@@ -1280,7 +1279,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               pending={until(!!accounts, <OverviewLoading />)}
               plan={compose}
             />
-          </Suspense>
+          </Late>
         )}
         {view === 'connections' && (
           <section className={page}>

@@ -10,6 +10,8 @@ const offline = () => ({
 })
 
 const app = document.querySelector<HTMLElement>('#app')!
+// From here on, whoever asks for a file knows what to do without it.
+removeEventListener('error', missed, true)
 // Only crawlers and browsers without JavaScript need the text in index.html.
 app.replaceChildren()
 
@@ -65,7 +67,7 @@ async function renderAuth(
   })
 }
 
-function renderUnavailable() {
+function renderUnavailable(retry: () => void) {
   app.innerHTML = `
     <section class="mx-auto flex min-h-svh w-[min(100%-36px,440px)] flex-col items-center justify-center py-9.5 text-center">
       ${wordmark}
@@ -78,7 +80,7 @@ function renderUnavailable() {
   `
   app
     .querySelector<HTMLButtonElement>('.primary')!
-    .addEventListener('click', route)
+    .addEventListener('click', retry)
 }
 
 function hasSessionHint() {
@@ -126,7 +128,7 @@ async function route() {
       const { mountLanding } = await (landingMod ?? import('./landing/landing'))
       return mountLanding(app)
     }
-    return renderUnavailable()
+    return renderUnavailable(start)
   }
   if (data?.user) {
     setSessionHint(true)
@@ -154,6 +156,15 @@ async function route() {
   mountLanding(app)
 }
 
+// A part of the app that didn't load may load with the page.
+function start() {
+  route().catch((e) => {
+    if (renew()) return
+    renderUnavailable(() => location.reload())
+    reportError(e)
+  })
+}
+
 // Safari shows a focus ring on what a dialog or a page focuses by itself, even
 // after a tap. style.css hides rings until someone uses the keyboard.
 const root = document.documentElement
@@ -176,7 +187,7 @@ addEventListener(
 // Made-up data for finding layout problems. The live site leaves it out.
 if (import.meta.env.DEV || import.meta.env.PREVIEW)
   (await import('./worst')).start()
-void route()
+start()
 
 // A restored snapshot may predate a sign-out in a different tab.
 window.addEventListener('pageshow', (event) => {

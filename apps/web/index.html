@@ -18,12 +18,45 @@
           theme = 'light'
       } catch {}
       document.documentElement.dataset.theme = theme
+
+      // An update can remove a file that this page still names. Loading the page
+      // again gets the new names. Only once, or a file that stays away would keep
+      // it going. The app calls this too, for the files it loads later.
+      let renewing = false
+      function renew(leave) {
+        if (renewing) return true
+        try {
+          const last = Number(sessionStorage.getItem('postdrop-renewed'))
+          if (Date.now() - last < 60000) return false
+          sessionStorage.setItem('postdrop-renewed', String(Date.now()))
+        } catch {
+          return false
+        }
+        renewing = true
+        leave?.()
+        location.reload()
+        return true
+      }
+      // The files below, not what a browser extension adds.
+      function missed({ target }) {
+        const script = target.localName === 'script'
+        if (!script && target.rel !== 'stylesheet') return
+        if (!(target.src ?? target.href).startsWith(location.origin)) return
+        if (!renew() && script) document.documentElement.dataset.stuck = ''
+      }
+      addEventListener('error', missed, true)
     </script>
     <style>
       /* The script above ran, so the app will draw the page. Without this, the
          text for crawlers would flash first on every page. */
-      [data-theme] .crawlable {
+      [data-theme] .crawlable,
+      .stuck {
         display: none;
+      }
+      [data-stuck] .stuck {
+        display: block;
+        margin: 40vh 24px 0;
+        text-align: center;
       }
     </style>
     <title>PostDrop • Schedule Instagram Reels and YouTube Shorts</title>
@@ -147,6 +180,10 @@
   </head>
   <body>
     <main id="app">
+      <p class="stuck">
+        PostDrop didn’t load. Check your connection, then
+        <a href="">try again</a>.
+      </p>
       <div class="crawlable">
         <header>
           <a href="/">PostDrop</a>

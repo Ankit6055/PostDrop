@@ -17,11 +17,11 @@ registerHooks({
         }
       : next(name, context),
 })
-// Every route the app has, as it adds them.
+// Every route the app has, as it adds them. The last one is for pages.
 const routes = new Set()
 const { add } = SmartRouter.prototype
 SmartRouter.prototype.add = function (method, path, handler) {
-  if (method !== 'ALL' && path !== '/api/auth/*') routes.add(method + ' ' + path)
+  if (method !== 'ALL' && !['/*', '/api/auth/*'].includes(path)) routes.add(method + ' ' + path)
   return add.call(this, method, path, handler)
 }
 const { default: worker } = await import('../src/index.ts')
@@ -462,4 +462,26 @@ test('a profile photo fits, but only for someone signed in', async (t) => {
   assert.equal(db.prepare("SELECT length(image) n FROM user WHERE id='owner'").get().n, 50023)
   assert.equal((await save('owner', 65536)).status, 413)
   assert.equal((await save(null, 50000)).status, 401)
+})
+test('a page gets the app, and a file that is gone never does', async (t) => {
+  const asked = []
+  const ASSETS = {
+    fetch: async (request) => {
+      asked.push(new URL(request.url).pathname)
+      return new Response('the app')
+    },
+  }
+  const { call } = world(t, { ASSETS })
+  for (const path of ['/sign-in', '/privacy', '/home', '/what.ever/page'])
+    assert.equal((await call(null, 'GET ' + path)).text, 'the app', path)
+  assert.deepEqual(asked, ['/', '/', '/', '/'])
+  // A browser that keeps the page as a script stays blank.
+  for (const path of ['/static/index-old.js', '/assets/index-old.css', '/old.webp', '/.env']) {
+    const { status, headers, text } = await call(null, 'GET ' + path)
+    assert.deepEqual([status, text], [404, 'Not found'], path)
+    assert.equal(headers.get('cache-control'), 'no-store')
+  }
+  assert.equal((await call('owner', 'GET /api/nothing')).status, 404)
+  assert.equal((await call(null, 'POST /sign-in', {})).status, 404)
+  assert.equal(asked.length, 4)
 })
