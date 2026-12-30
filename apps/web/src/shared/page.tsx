@@ -147,7 +147,8 @@ export function Head({
       className="head sticky top-0 z-3 -mx-6 mb-6 flex min-h-13 flex-wrap items-center gap-2 border-b border-line bg-main px-[max(24px,calc(50%-var(--content)/2+24px))] py-2 max-md:-mx-4 max-md:mb-4 max-md:px-4 max-md:in-[.planning~section]:static max-md:in-[.planning~section]:mb-3 max-md:in-[.planning~section]:min-h-0 max-md:in-[.planning~section]:border-0 max-md:in-[.planning~section]:pt-3 max-md:in-[.planning~section]:pb-0"
     >
       <h1
-        className="mr-auto wrap-normal max-md:in-[.planning~section]:absolute max-md:in-[.planning~section]:size-px max-md:in-[.planning~section]:overflow-hidden max-md:in-[.planning~section]:[clip-path:inset(50%)]"
+        // Only code moves the focus here, so a ring would look like a mistake.
+        className="mr-auto wrap-normal outline-none max-md:in-[.planning~section]:absolute max-md:in-[.planning~section]:size-px max-md:in-[.planning~section]:overflow-hidden max-md:in-[.planning~section]:[clip-path:inset(50%)]"
         tabIndex={-1}
       >{title}</h1>
       {children}

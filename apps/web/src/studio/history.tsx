@@ -187,47 +187,45 @@ function Stop({ job: j, day }: { job: Job; day: number }) {
         <span className="sr-only">{platformName[j.provider]} </span>
         <bdi>{account}</bdi>
       </span>
-      <span className="col-start-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 @min-[48rem]:col-start-auto">
+      {/* What happened opens right below the status it explains. */}
+      <button
+        type="button"
+        className="group/toggle col-start-2 min-h-6 flex-wrap justify-start justify-self-start gap-x-2.5 gap-y-1 rounded-sm text-left text-muted hover:text-ink @min-[48rem]:col-start-3"
+        aria-expanded={opened}
+        onClick={() => open(!opened)}
+      >
+        <span className="sr-only">Attempts: </span>
         <strong className={'status ' + j.status}>{status(j)}</strong>
-        <time
-          className="text-caption text-muted"
-          dateTime={new Date(j.updated).toISOString()}
-          title={when(j.updated)}
-        >
-          {moment(j.updated, day)}
-        </time>
-      </span>
-      <span className="col-start-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption @min-[48rem]:col-start-auto @min-[48rem]:justify-end">
-        <button
-          type="button"
-          className="min-h-6 gap-1 rounded-sm font-[480] text-muted"
-          aria-expanded={opened}
-          onClick={() => open(!opened)}
-        >
-          Attempts
-          <ChevronDown
-            className={'size-3.5 transition-transform ' + (opened ? 'rotate-180' : '')}
-          />
-        </button>
-        {j.link && (
-          <a
-            className="min-h-6 gap-0.5 rounded-sm font-[520] underline-offset-3 hover:underline"
-            href={j.link}
-            target="_blank"
-            rel="noreferrer"
+        <span className="flex items-center gap-1 text-caption font-normal whitespace-nowrap">
+          <time
+            dateTime={new Date(j.updated).toISOString()}
+            title={when(j.updated)}
           >
-            View post
-            <ArrowUpRight className="size-3.5 text-muted" />
-          </a>
-        )}
-      </span>
+            {moment(j.updated, day)}
+          </time>
+          <ChevronDown className="size-3.5 transition-transform group-aria-expanded/toggle:rotate-180 motion-reduce:transition-none" />
+        </span>
+      </button>
       {j.reason && (
-        <small className="col-[2/-1] max-w-[75ch]">{j.reason}</small>
+        <small className="col-start-2 max-w-[75ch] self-start @min-[48rem]:row-start-2">
+          {j.reason}
+        </small>
       )}
       {opened && (
-        <div className="col-[2/-1]">
+        <div className="col-start-2 self-start @min-[48rem]:col-[3/-1] @min-[48rem]:row-start-2">
           <Attempts job={j} />
         </div>
+      )}
+      {j.link && (
+        <a
+          className="col-start-2 min-h-6 gap-0.5 justify-self-start rounded-sm text-caption font-[520] underline-offset-3 hover:underline @min-[48rem]:col-start-4 @min-[48rem]:row-start-1 @min-[48rem]:justify-self-end"
+          href={j.link}
+          target="_blank"
+          rel="noreferrer"
+        >
+          View post
+          <ArrowUpRight className="size-3.5 text-muted" />
+        </a>
       )}
     </li>
   )
