@@ -10,7 +10,7 @@ import {
   type Snapshot,
   type Text,
 } from '../compose/draft'
-import { api } from '../shared/api'
+import { api, isLost } from '../shared/api'
 import { openDialog } from '../shared/dialog'
 import { capitalize, when } from '../shared/page'
 import type { Target } from './progress'
@@ -232,7 +232,13 @@ export function Publishing({
   // the message the callback resolves to, or how the targets are doing.
   submit: (
     fn: (fail: (t: Target, problem: string) => void) => Promise<string>,
-    how?: { asSaved?: boolean; keepTime?: boolean; targets?: Target[] },
+    how?: {
+      asSaved?: boolean
+      // What to say didn't happen when the draft couldn't be saved.
+      unsent?: string
+      keepTime?: boolean
+      targets?: Target[]
+    },
   ) => void
   // Shows how a post that's on its way is doing.
   watch: (t: Target) => void
@@ -323,8 +329,12 @@ export function Publishing({
         // One account's failure must not hold back the others.
         for (const [i, r] of review.rows.entries())
           await send(r).catch((e) => {
-            problems.push(r.label + ': ' + e.message)
-            fail(targets[i], e.message)
+            // Only the answer may have been lost.
+            const problem = isLost(e)
+              ? 'Can’t reach PostDrop, so this may have gone through. Check its status before you try again.'
+              : e.message
+            problems.push(r.label + ': ' + problem)
+            fail(targets[i], problem)
           })
         const done = review.rows.length - problems.length
         if (!done) throw Error(problems.join(' '))
@@ -342,6 +352,12 @@ export function Publishing({
       },
       {
         asSaved: action === 'cancel' || action === 'resume',
+        unsent:
+          action === 'publish'
+            ? 'Nothing was posted.'
+            : review.rows.some((r) => r.job?.status === 'scheduled')
+              ? 'Your schedule wasn’t changed.'
+              : 'Nothing was scheduled.',
         keepTime: unmoved || !['publish', 'schedule'].includes(action),
         targets: ['publish', 'resume'].includes(action) ? targets : undefined,
       },
