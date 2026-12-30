@@ -88,7 +88,7 @@ function describe(scope: Scope, accounts: Account[]) {
 }
 
 const row =
-  'flex w-full min-w-0 items-center rounded-lg hover:bg-soft has-[button:focus-visible]:bg-soft '
+  'flex w-full min-w-0 items-center rounded-lg hover:bg-soft in-[:root:not([data-pointer])]:has-[button:focus-visible]:bg-soft '
 const press =
   'min-h-9 min-w-0 flex-1 justify-start gap-2.5 rounded-lg py-1.5 pl-2.25 text-left text-sm leading-[1.4] font-[450] focus-visible:-outline-offset-2 aria-[current=true]:font-[550] pointer-coarse:min-h-11 '
 const end = 'grid size-9 flex-none place-items-center pointer-coarse:size-11 '

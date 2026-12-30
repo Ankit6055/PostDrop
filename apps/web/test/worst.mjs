@@ -276,6 +276,13 @@ async function sweep(views, state, { large = false, only } = {}) {
           if (text.length > 5 && box.width < 40 && box.height > 60)
             found.add('one letter per line: ' + name)
         }
+        // What it was before is beside every number of an account, or below all.
+        for (const row of large ? [] : document.querySelectorAll('.channel-row dl')) {
+          const places = [...row.querySelectorAll('.change')].map(
+            (el) => el.offsetTop - el.closest('div').offsetTop > 30,
+          )
+          if (new Set(places).size > 1) found.add('uneven: ' + row.textContent)
+        }
         const text = document.querySelector('.view').innerText
         for (const x of text.match(/(?<![\d.,])\b1 (people|[a-z]{3,}s)\b/g) ?? [])
           found.add('more than one: ' + x)
@@ -331,6 +338,60 @@ async function names() {
     if ((await name.innerText()) !== short)
       problems.push(`A file name stays open in ${view}`)
   }
+  await p.close()
+}
+// An account in Analytics lights up under a mouse, but not after a touch.
+async function touched() {
+  for (const hasTouch of [false, true]) {
+    const p = await b.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch,
+      isMobile: hasTouch,
+    })
+    await p.goto('http://localhost:5199/?data=demo#analytics')
+    const row = p.locator('.channel-row').first()
+    await row.locator('dl').waitFor()
+    const color = () => row.evaluate((el) => getComputedStyle(el).backgroundColor)
+    const before = await color()
+    await row.hover()
+    const lit = (await color()) !== before
+    if (lit === hasTouch)
+      problems.push(`An account ${hasTouch ? 'stays lit after a touch' : 'doesn’t light up under a mouse'}`)
+    await p.close()
+  }
+}
+// What a dialog or a page focuses by itself has a ring only for the keyboard,
+// even in browsers that show one after a tap, and a tap leaves nothing lit.
+async function unlit() {
+  const p = await b.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  p.setDefaultTimeout(15000)
+  await p.goto('http://localhost:5199/?data=demo#calendar')
+  const press = (name) => p.getByRole('button', { name, exact: true }).first().tap()
+  await press('Month')
+  const next = p.getByRole('button', { name: 'Next month', exact: true })
+  const image = () => next.evaluate((el) => getComputedStyle(el).backgroundImage)
+  const before = await image()
+  await next.hover()
+  if ((await image()) !== before) problems.push('A button stays lit after a touch')
+  await press(/\d posts?$/)
+  const dialog = p.getByRole('dialog', { name: 'Posts on this day' })
+  await dialog.waitFor()
+  if (!(await dialog.evaluate((el) => el === document.activeElement)))
+    problems.push('Something in a dialog is selected as it opens')
+  const ring = () =>
+    dialog.getByRole('button', { name: 'Close', exact: true }).evaluate((el) => {
+      el.focus({ focusVisible: true })
+      return [el.matches(':focus-visible'), getComputedStyle(el).outlineStyle].join()
+    })
+  const tapped = await ring()
+  if (tapped !== 'true,none') problems.push(`After a tap, Close has ${tapped}`)
+  await p.keyboard.press('Tab')
+  const typed = await ring()
+  if (typed !== 'true,solid') problems.push(`After Tab, Close has ${typed}`)
   await p.close()
 }
 // On a low screen, every theme can be chosen without scrolling first.
@@ -423,6 +484,8 @@ try {
     names(),
     usernames(),
     themes(),
+    touched(),
+    unlit(),
     ends('demo'),
     ends('worst'),
     outside('/'),

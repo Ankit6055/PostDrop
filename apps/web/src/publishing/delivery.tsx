@@ -11,6 +11,7 @@ import {
   type Text,
 } from '../compose/draft'
 import { api } from '../shared/api'
+import { openDialog } from '../shared/dialog'
 import { capitalize, when } from '../shared/page'
 import type { Target } from './progress'
 import { MomentField } from '../shared/moment'
@@ -267,7 +268,7 @@ export function Publishing({
   function ask(action: Action, rows: Row[], time?: number) {
     if (time) setTime(local(time))
     setReview({ action, rows })
-    dialog.current?.showModal()
+    openDialog(dialog.current)
   }
   function send({ job, provider, external, key }: Row) {
     if (action === 'cancel' || action === 'resume')
@@ -613,7 +614,7 @@ export function Publishing({
           </div>
         )}
       </div>
-      <dialog className="review" ref={dialog} aria-label={title}>
+      <dialog className="review" tabIndex={-1} ref={dialog} aria-label={title}>
         <h2>{title}?</h2>
         {demo && <small>Demo · No live publishing</small>}
         {action === 'cancel' && (

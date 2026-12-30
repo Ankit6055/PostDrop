@@ -161,7 +161,8 @@ function Row({
   return (
     <div
       className={
-        'channel-row relative hover:bg-soft ' +
+        // A touch would leave it lit, as if it were chosen.
+        'channel-row relative mouse:hover:bg-soft ' +
         accountRow +
         (waiting ? fading : '')
       }
@@ -197,7 +198,7 @@ function Row({
             {firstMetrics[a.provider].map((key) => (
               <div key={key}>
                 <dt className={term}>{labelOf(key, a)}</dt>
-                <dd className={value}>
+                <dd className={value + ' max-md:[&>.change]:flex'}>
                   {amount(data.totals[key]?.now, metrics[key].kind)}{' '}
                   <Change account={a} total={data.totals[key]} metric={key} />
                 </dd>

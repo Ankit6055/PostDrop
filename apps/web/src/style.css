@@ -202,8 +202,14 @@
 /* Where there's a mouse to point with. */
 @custom-variant mouse (@media (hover: hover));
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
-/* Touch screens show it too, as they always did here. */
-@custom-variant hover (&:hover);
+/* Not on touch screens, where what was tapped last would stay lit. */
+@custom-variant hover {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+}
 /* Where the home page changes shape. Later ones win over earlier ones. */
 @custom-variant stacked {
   @media (max-width: 940px), (max-aspect-ratio: 11/10) {
@@ -364,9 +370,13 @@
     opacity: 0.5;
     cursor: not-allowed;
   }
-  :where(button:hover:enabled, a:hover),
   .link {
     color: var(--accent);
+  }
+  @variant mouse {
+    :where(button:hover:enabled, a:hover) {
+      color: var(--accent);
+    }
   }
   :where(:focus-visible, .picker:focus-within) {
     outline: 3px solid var(--accent);
@@ -396,11 +406,15 @@
   }
   .menu {
     @apply size-9.5 rounded-full text-muted;
-    &:hover {
-      @apply bg-soft;
+    @variant mouse {
+      &:hover {
+        @apply bg-soft;
+      }
     }
-    &:hover:enabled {
-      @apply text-accent;
+    @variant mouse {
+      &:hover:enabled {
+        @apply text-accent;
+      }
     }
   }
   .primary,
@@ -420,11 +434,13 @@
       inset 0 -2px 1px var(--rim);
   }
   /* Only outside the studio, where buttons stay in place. */
-  .primary:where(:not(.studio *)):hover:enabled,
-  a.primary:where(:not(.studio *)):hover {
-    color: white;
-    box-shadow: 0 6px 18px #de582939;
-    transform: translateY(-2px);
+  @variant mouse {
+    .primary:where(:not(.studio *)):hover:enabled,
+    a.primary:where(:not(.studio *)):hover {
+      color: white;
+      box-shadow: 0 6px 18px #de582939;
+      transform: translateY(-2px);
+    }
   }
   .platform {
     @apply size-7.5 flex-none;
@@ -459,8 +475,10 @@
   }
 
   /* Studio */
-  .studio :where(button:hover:enabled, a:hover) {
-    color: var(--ink);
+  @variant mouse {
+    .studio :where(button:hover:enabled, a:hover) {
+      color: var(--ink);
+    }
   }
   .studio :where(:focus-visible, .picker:focus-within) {
     outline: 2px solid var(--accent);
@@ -488,9 +506,11 @@
       var(--lift),
       inset 0 0 0 1px #00000014,
       inset 0 1px 0 #ffffff2e;
-    &:hover:not(:disabled) {
-      color: #fff;
-      background: var(--press);
+    @variant mouse {
+      &:hover:not(:disabled) {
+        color: #fff;
+        background: var(--press);
+      }
     }
     &:disabled {
       opacity: 1;
@@ -501,36 +521,50 @@
     &.danger:enabled {
       background: var(--color-alarm);
     }
-    &.danger:hover:enabled {
-      background: color-mix(in srgb, var(--color-alarm) 86%, black);
+    @variant mouse {
+      &.danger:hover:enabled {
+        background: color-mix(in srgb, var(--color-alarm) 86%, black);
+      }
     }
   }
   .studio .secondary {
     @apply border border-line bg-control text-ink shadow-lift;
-    &:hover:not(:disabled),
     &[aria-pressed='true'] {
       background-image: linear-gradient(var(--soft), var(--soft));
+    }
+    @variant mouse {
+      &:hover:not(:disabled) {
+        background-image: linear-gradient(var(--soft), var(--soft));
+      }
     }
   }
   .studio .quiet {
     @apply text-muted;
-    &:hover:enabled {
-      @apply bg-soft text-ink;
+    @variant mouse {
+      &:hover:enabled {
+        @apply bg-soft text-ink;
+      }
     }
   }
   .studio .menu {
     @apply size-8 rounded-control;
-    &:hover:enabled {
-      @apply text-ink;
+    @variant mouse {
+      &:hover:enabled {
+        @apply text-ink;
+      }
     }
-    &:hover:disabled {
-      @apply bg-transparent;
+    @variant mouse {
+      &:hover:disabled {
+        @apply bg-transparent;
+      }
     }
   }
   .studio .link {
     @apply font-[520] text-accent;
-    &:hover {
-      @apply text-accent underline underline-offset-3;
+    @variant mouse {
+      &:hover {
+        @apply text-accent underline underline-offset-3;
+      }
     }
   }
   .studio :is(.error, [role='alert']) {
@@ -590,6 +624,10 @@
   /* Dialogs. The last bar in one has its buttons. */
   .review {
     @apply m-auto w-[min(440px,calc(100%-32px))] scroll-pb-[6rem] rounded-card bg-surface p-5 wrap-anywhere text-ink shadow-float;
+    /* It only holds the focus until a control has it. */
+    &:focus {
+      outline: none;
+    }
     &::backdrop {
       background: #00000059;
     }
@@ -678,4 +716,11 @@
 }
 @position-try --theme-above {
   inset: auto anchor(right) anchor(top) auto;
+}
+
+/* After a mouse or a finger, nothing looks selected only because it got the
+   focus. main.ts takes this away once a key is pressed. No layer, so that it
+   comes before every utility. */
+[data-pointer] :is(:focus-visible, .picker:focus-within) {
+  outline: none;
 }

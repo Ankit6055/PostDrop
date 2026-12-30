@@ -7,6 +7,7 @@ import { Calendar } from '../calendar/calendar'
 import { Analytics } from '../analytics/analytics'
 import { Profile } from './profile'
 import { brief } from '../shared/brief'
+import { openDialog } from '../shared/dialog'
 import { FileName } from '../shared/file-name'
 import { Empty, Head, page, toHeading, when } from '../shared/page'
 import { DraftRow } from '../compose/drafts'
@@ -446,7 +447,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const [question, setQuestion] = useState<Question>()
   function put(q: Question) {
     setQuestion(q)
-    dialog.current?.showModal()
+    openDialog(dialog.current)
   }
   const settleConflict = (title: string) =>
     put({
@@ -1175,7 +1176,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           </section>
         )}
       </div>
-      <dialog className="review" ref={dialog} aria-label={question?.name}>
+      <dialog className="review" tabIndex={-1} ref={dialog} aria-label={question?.name}>
         <h2>{question?.title}</h2>
         {question?.text.map((line) => (
           <p key={line}>{line}</p>

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { api, endSession } from '../shared/api'
+import { openDialog } from '../shared/dialog'
 import { Email } from '../shared/email'
 import { PolicyLinks } from '../shared/page'
 
@@ -76,7 +77,7 @@ export function AccountPage({
           onClick={() => {
             type('')
             setProblem('')
-            dialog.current?.showModal()
+            openDialog(dialog.current)
           }}
         >
           Delete account
@@ -85,7 +86,7 @@ export function AccountPage({
       <small className="block px-4 pb-3.5 [&_a]:inline">
         Read PostDrop’s <PolicyLinks />.
       </small>
-      <dialog className="review" ref={dialog} aria-label="Delete account">
+      <dialog className="review" tabIndex={-1} ref={dialog} aria-label="Delete account">
         <h2>Delete your account?</h2>
         <p>
           This permanently deletes your PostDrop account, drafts, videos,

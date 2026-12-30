@@ -117,6 +117,18 @@ async function route() {
   mountLanding(app)
 }
 
+// Safari shows a focus ring on what a dialog or a page focuses by itself, even
+// after a tap. style.css hides rings until someone uses the keyboard.
+const root = document.documentElement
+addEventListener('pointerdown', () => (root.dataset.pointer = ''), true)
+addEventListener(
+  'keydown',
+  (e) => {
+    if (!e.metaKey && !e.ctrlKey && !e.altKey) delete root.dataset.pointer
+  },
+  true,
+)
+
 // Made-up data for finding layout problems. The live site leaves it out.
 if (import.meta.env.DEV || import.meta.env.PREVIEW)
   (await import('./worst')).start()
