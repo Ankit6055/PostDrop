@@ -147,8 +147,6 @@ export function Channel({
     return (
       <div className="grid grid-cols-1 gap-4">
         {top}
-        {/* Unless both failed, which is worth saying once. */}
-        {(!error || latest.data) && now}
         {error ? (
           <div className="card">
             <Problem error={error} account={a} retry={retry} />
@@ -156,6 +154,8 @@ export function Channel({
         ) : (
           <ChannelLoading ig={ig} brief={days === '1'} />
         )}
+        {/* Unless both failed, which is worth saying once. */}
+        {(!error || latest.data) && now}
       </div>
     )
   // What is wrong with all of it is said once, at the top.
@@ -233,7 +233,6 @@ export function Channel({
       {data.sample && !error && (
         <Notice>Demo · These numbers are made up.</Notice>
       )}
-      {now}
       <h2 className="mt-2 -mb-1">
         {`Last ${lasting(period)}`}{' '}
         <small className="font-[420]">
@@ -490,7 +489,8 @@ export function Channel({
         opened={opened('list')}
         open={open('list')}
       />
-      {/* Last, since people come for their newest posts. */}
+      {/* The period comes first, then this moment. */}
+      {now}
       {ig && <Stories account={a} known={stuck} />}
       {!ig && !a.extras?.includes('revenue') && (
         <Allow account={a} extra="revenue" title="See your estimated revenue">

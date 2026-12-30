@@ -555,11 +555,11 @@ try {
   // This moment, the stories that are up, and who follows it.
   await p.getByText('Last 24 hours').waitFor()
   await p.locator('.stories li').nth(2).waitFor()
-  // The newest posts come first, and the stories after all the others.
+  // The period comes first, then this moment, and the stories last.
   const shows = await p.locator('.view h2:visible, .view h3:visible').allInnerTexts()
   assert.deepEqual(
-    [...shows.slice(1, 4), shows.at(-1)],
-    ['Right now', 'Your newest posts', 'Last 24 hours', 'Stories that are up now'],
+    [shows[1].slice(0, 12), ...shows.slice(-5)],
+    ['Last 30 days', 'Posts from this period', 'Right now', 'Your newest posts', 'Last 24 hours', 'Stories that are up now'],
   )
   await p.getByText('Instagram shows numbers once at least five people').waitFor()
   await click('Show 3 earlier stories')
