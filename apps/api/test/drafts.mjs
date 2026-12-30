@@ -47,13 +47,21 @@ test('a draft is done once every platform it goes to has it', () => {
     false,
     true,
   ])
-  // Ticked, but without an account yet.
-  assert.deepEqual(see(make({ channels: [a] }), [sent(d, a)]), [
+  assert.deepEqual(see(make({ channels: undefined }), []), ['', false, false])
+})
+test('a platform without an account is not waited for', () => {
+  const d = make({ channels: [a] })
+  assert.deepEqual(see(d, [], new Set(['a'])), ['', false, false])
+  assert.deepEqual(see(d, [sent(d, a)], new Set(['a'])), ['youtube', false, true])
+  // Connecting one later doesn't bring the post back, until it's chosen.
+  assert.deepEqual(see(d, [sent(d, a)]), ['youtube', false, true])
+  assert.deepEqual(see(make(), [sent(d, a)]), ['youtube', false, false])
+  // Changes made since still do.
+  assert.deepEqual(see({ ...d, title: 'Better' }, [sent(d, a)]), [
     'youtube',
     false,
     false,
   ])
-  assert.deepEqual(see(make({ channels: undefined }), []), ['', false, false])
 })
 test('every account of a platform counts', () => {
   const d = make({ instagram: false, channels: [a, b] })
