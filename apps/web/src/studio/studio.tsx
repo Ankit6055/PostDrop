@@ -83,6 +83,7 @@ import {
 } from '../shared/api'
 import {
   AccountsLoading,
+  draftGrid,
   DraftsLoading,
   HistoryLoading,
   PostsLoading,
@@ -1175,10 +1176,11 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             <Head title="Drafts" />
             {until(listed, <DraftsLoading />) ??
               (drafts.length ? (
-                <div className="card list">
+                <div className={draftGrid}>
                   {drafts.map((p) => (
                     <DraftRow
                       key={p.id}
+                      scope={scope}
                       post={p}
                       open={() => reopen(p.id)}
                       {...removal(p)}

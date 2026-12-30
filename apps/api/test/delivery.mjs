@@ -435,6 +435,16 @@ test('a large YouTube video moves several chunks a step and never times out on p
   await w.tick()
   assert.equal(w.job().checkpoint.video, 'v')
 })
+test('the scheduled preview follows the confirmed video and caption after draft edits', async (t) => {
+  const w = await world(t, 'instagram')
+  w.add({ status: 'scheduled' })
+  w.db.prepare('UPDATE posts SET draft=?').run(JSON.stringify({ ...text, caption: 'Later' }))
+  const [job] = (await w.call('/jobs', undefined, 'GET')).body
+  assert.equal(job.video, video)
+  assert.equal(job.excerpt, 'Hi')
+  assert.equal(job.outdated, true)
+})
+
 test('the list says how much of a video is sent, and never where to', async (t) => {
   const w = await world(t, 'youtube', { size: 40 * mb })
   const again = Date.now() + 60000

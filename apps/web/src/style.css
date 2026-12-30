@@ -228,6 +228,8 @@
 @custom-variant slim (@media (max-width: 360px));
 @custom-variant sideways (@media (max-height: 560px) and (orientation: landscape));
 
+@custom-variant folding (&:where(.folding, .folding *));
+
 /* A window too low for the whole sidebar, such as a phone on its side. */
 @custom-variant short (@media (max-height: 560px));
 
@@ -481,7 +483,7 @@
     }
   }
   .studio :where(:focus-visible, .picker:focus-within) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--muted);
     outline-offset: 2px;
   }
   .studio
@@ -586,7 +588,7 @@
   .check {
     @apply flex items-center gap-2 text-muted;
     input {
-      @apply m-0 size-3.75 flex-none accent-action max-md:size-4.5;
+      @apply m-0 size-3.75 flex-none accent-ink max-md:size-4.5;
     }
   }
   .card {
