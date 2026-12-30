@@ -83,19 +83,17 @@ function isDue(path: string, stands: number) {
 
 // What is on the page, and for how long each answer stands.
 const shown = new Map<string, number>()
-// Asks for everything on the page again that says something about these
-// accounts. Who the audience is changes too slowly for that, and so do posts
-// beyond the newest ones, unless something is missing.
-export const renew = (accounts: string[]) =>
+// Asks for everything on the page again that says something about this account.
+// Who the audience is changes too slowly for that, and so do posts beyond the
+// newest ones, unless something is missing.
+export const renew = (account: string) =>
   Promise.all(
     [...shown]
       .filter(
         ([path, stands]) =>
           stands <= lasts.reports || entries.get(path)?.data?.missing,
       )
-      .filter(([path]) =>
-        accounts.some((id) => path.startsWith('/analytics/' + id)),
-      )
+      .filter(([path]) => path.startsWith('/analytics/' + account))
       .map(([path]) => load(path, true)),
   )
 
@@ -154,15 +152,6 @@ export function useStats<T>(
     error: entry?.error,
     retry: () => void load(path, true),
   }
-}
-// The same for several accounts at once.
-export function useAll<T>(accounts: string[], rest: string, stands: number) {
-  const paths = accounts.map((id) => `/analytics/${id}${rest}`)
-  useFresh(paths, stands)
-  return paths.map((path) => ({
-    data: entries.get(path)?.data as (T & Extra) | undefined,
-    error: entries.get(path)?.error,
-  }))
 }
 
 // The posts of a period. Instagram's come in parts, and only all of them tell

@@ -1,6 +1,6 @@
-import { ChartColumn, ChevronRight } from '../shared/icons'
+import { ChartColumn, ChevronDown, ChevronRight } from '../shared/icons'
 import { useState, type ReactNode } from 'react'
-import type { Overview, Post } from '../../../api/src/insights/statistics'
+import type { Overview } from '../../../api/src/insights/statistics'
 import type { Account } from '../accounts/accounts'
 import { Mark, usePictures } from '../accounts/picture'
 import { PlatformIcon } from '../shared/brand'
@@ -10,7 +10,6 @@ import { platformName, platforms } from '../compose/draft'
 import { AccountChoice } from '../shared/choice'
 import { Empty, Head, page, Segments, useSaved } from '../shared/page'
 import { Channel } from './channel'
-import { NewestPosts } from './latest'
 import { ago, metrics, labelOf, amount, type Extra } from './metrics'
 import { Problem, Change, isOld, renews } from './parts'
 import { NumbersLoading } from './skeleton'
@@ -46,8 +45,6 @@ export function Analytics({
   const [chosen, choose] = useState('')
   // The account that was opened from its row. The focus follows it in and out.
   const [visited, visit] = useState('')
-  // A post that was opened from the newest ones, together with its account.
-  const [first, start] = useState<Post>()
   const accounts = known ?? []
   const pictures = usePictures(accounts.map((a) => a.id).join())
   const account =
@@ -75,7 +72,6 @@ export function Analytics({
             choose={(id) => {
               choose(id)
               visit('')
-              start(undefined)
             }}
           />
         )}
@@ -106,7 +102,6 @@ export function Analytics({
           days={days}
           plan={plan}
           focused={visited === account.id}
-          first={first}
           back={
             accounts.length > 1
               ? () => {
@@ -119,29 +114,23 @@ export function Analytics({
       ) : (
         accounts.length > 0 && (
           <div className="grid grid-cols-1 gap-4">
-            <NewestPosts
-              accounts={accounts}
-              open={(a, post) => {
-                start(post)
-                choose(a.id)
-                visit(a.id)
-              }}
-            />
             {platforms.map((p) => {
               const mine = accounts.filter((a) => a.provider === p)
               return (
                 mine.length > 0 && (
-                  <div key={p} className="card">
-                    <div className="strip">
-                      <PlatformIcon name={p} />
-                      <h2>{platformName[p]}</h2>
-                    </div>
+                  <Group
+                    key={p}
+                    name={p}
+                    count={mine.length}
+                    focused={mine.some((a) => a.id === visited)}
+                    toggled={() => visit('')}
+                  >
                     {p === 'youtube' && days === '1' ? (
                       <p className="p-4">
                         YouTube takes up to three days to count views, so it
-                        has no last 24 hours. Your newest videos are above, with
-                        what they have right now. Choose 7 days to see your
-                        channels.
+                        has no last 24 hours. Choose 7 days to see your
+                        channels, and open one for what its newest videos have
+                        right now.
                       </p>
                     ) : (
                       <div className="list">
@@ -153,7 +142,6 @@ export function Analytics({
                             days={days}
                             focused={visited === a.id}
                             open={() => {
-                              start(undefined)
                               choose(a.id)
                               visit(a.id)
                             }}
@@ -161,7 +149,7 @@ export function Analytics({
                         ))}
                       </div>
                     )}
-                  </div>
+                  </Group>
                 )
               )
             })}
@@ -175,6 +163,62 @@ export function Analytics({
         )
       )}
     </section>
+  )
+}
+
+// The accounts of one platform. Its heading folds them away, and they stay that
+// way on the next visit. Folded ones aren't asked for either.
+function Group({
+  name,
+  count,
+  focused,
+  toggled,
+  children,
+}: {
+  name: Account['provider']
+  count: number
+  // Whether one of these was open just now.
+  focused: boolean
+  toggled: () => void
+  children: ReactNode
+}) {
+  const [state, setState] = useSaved(
+    `postdrop-${name}-accounts`,
+    ['shown', 'hidden'],
+    'shown',
+  )
+  const shown = state === 'shown'
+  return (
+    <div className="card">
+      <div className="strip relative">
+        <PlatformIcon name={name} />
+        <h2>{platformName[name]}</h2>
+        {!shown && (
+          <small>
+            {count} {count === 1 ? 'account' : 'accounts'}
+          </small>
+        )}
+        <button
+          type="button"
+          // The whole heading works, and the arrow is above those of the rows.
+          className="menu -my-0.5 -mr-2 ml-auto flex-none after:absolute after:inset-0"
+          aria-label={platformName[name] + ' accounts'}
+          aria-expanded={shown}
+          title={shown ? 'Hide accounts' : 'Show accounts'}
+          // Its row has the focus otherwise.
+          autoFocus={focused && !shown}
+          onClick={() => {
+            setState(shown ? 'hidden' : 'shown')
+            toggled()
+          }}
+        >
+          <ChevronDown
+            className={'transition-transform ' + (shown ? 'rotate-180' : '')}
+          />
+        </button>
+      </div>
+      {shown && children}
+    </div>
   )
 }
 

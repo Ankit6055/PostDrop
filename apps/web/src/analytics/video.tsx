@@ -219,7 +219,7 @@ function Totals({
     <Panel
       title={ig ? 'Since it was posted' : 'Right now'}
       wide
-      tools={<Fresh at={data.at} accounts={[a.id]} />}
+      tools={<Fresh at={data.at} account={a.id} />}
     >
       <Figures
         account={a}

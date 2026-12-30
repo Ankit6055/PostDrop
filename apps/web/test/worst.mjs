@@ -105,9 +105,7 @@ async function sweep(views, state, { large = false, only } = {}) {
       view === 'analytics' &&
       !['empty', 'one', 'slow', 'numbers'].includes(state)
     )
-      await Promise.all(
-        ['.channel-row dl', '.newest'].map((x) => p.locator(x).first().waitFor()),
-      )
+      await p.locator('.channel-row dl').first().waitFor()
     // Each account has its picture, in the list and once it's opened.
     if (view === 'analytics' && state === 'demo')
       await p.locator('.channel-row .mark img').nth(1).waitFor()
