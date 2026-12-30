@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { User } from './account'
 import { authClient } from '../lib/auth-client'
+import { openDialog } from '../shared/dialog'
 import { Email, hideEmails, useEmailsHidden } from '../shared/email'
 import { initial } from '../shared/page'
 import { Photo } from '../shared/photo'
@@ -207,7 +208,7 @@ export function Profile({
               disabled={saving}
               onClick={() => {
                 close()
-                removal.current?.showModal()
+                openDialog(removal.current)
               }}
             >
               <Trash2 className="text-muted" />
@@ -305,7 +306,7 @@ export function Profile({
           </button>
         </div>
       </div>
-      <dialog className="review" ref={removal} aria-label="Remove photo">
+      <dialog className="review" tabIndex={-1} ref={removal} aria-label="Remove photo">
         <h2>Remove your photo?</h2>
         <p>Your initial will show instead. You can add a photo again anytime.</p>
         <div className="bar">

@@ -300,7 +300,7 @@ export function Calendar({
                   }}
                 >
                   <Plus />
-                  {over ? 'Add a post today' : 'Add a post'}
+                  {over ? 'Post today' : 'Add a post'}
                 </button>
               </div>
             </>

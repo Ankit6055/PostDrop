@@ -616,6 +616,10 @@ try {
     await cell.click()
   }
   await openDay()
+  // Nothing in it is highlighted until someone uses the keyboard.
+  assert.equal(await focused(), 'Posts on this day')
+  assert.equal(await dialog.locator(':focus-visible').count(), 0)
+  assert.equal(await dialog.evaluate((el) => getComputedStyle(el).outlineStyle), 'none')
   // From the day to one of its posts, and back to the day.
   await dialog.getByRole('button', { name: /^My trail/ }).click()
   await dialog.getByText('@sample.creator').waitFor()
@@ -645,7 +649,7 @@ try {
   await click('Previous month')
   await p.locator('.month button').nth(10).click()
   await dialog.getByText('This day is over, so a new post goes on today.').waitFor()
-  await click('Add a post today')
+  await click('Post today')
   await dialog.getByRole('heading', { name: 'Plan a post' }).waitFor()
   const offered = new Date(await dialog.locator('input').inputValue())
   // Close to midnight, today can end while this runs.

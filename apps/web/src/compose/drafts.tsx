@@ -3,6 +3,7 @@ import { FileVideo, Trash2 } from 'lucide-react'
 import { PlatformIcon } from '../shared/brand'
 import { platformName, platforms, type Post } from './draft'
 import { brief } from '../shared/brief'
+import { openDialog } from '../shared/dialog'
 import { isActive, type Job } from '../publishing/delivery'
 import { when } from '../shared/page'
 
@@ -95,11 +96,11 @@ export function DeleteDraft({
         className="menu hover:enabled:text-danger max-md:size-10"
         aria-label={'Delete ' + title}
         disabled={busy}
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => openDialog(dialog.current)}
       >
         <Trash2 />
       </button>
-      <dialog className="review" ref={dialog} aria-label="Delete draft">
+      <dialog className="review" tabIndex={-1} ref={dialog} aria-label="Delete draft">
         <b dir="auto">{title}</b>
         <h2>{inUse ? 'This draft is in use' : 'Delete this draft?'}</h2>
         <p>
