@@ -75,6 +75,7 @@ import { attention, stopped, troubled } from './attention'
 import {
   api,
   endSession,
+  isLost,
   patiently,
   upload,
   type Step,
@@ -917,7 +918,10 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                         open: true,
                       })
                     }
-                    submit={(fn, { asSaved, keepTime, targets } = {}) => {
+                    submit={(
+                      fn,
+                      { asSaved, unsent, keepTime, targets } = {},
+                    ) => {
                       if (targets)
                         watch({ post: id, targets, sent: false, open: true })
                       const fail = (target: Target, problem: string) =>
@@ -933,14 +937,20 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                       return run(async () => {
                         let done = ''
                         try {
-                          if (!asSaved) await save()
+                          if (!asSaved)
+                            await save().catch((e) => {
+                              throw isLost(e) && unsent
+                                ? Error(
+                                    `Can’t reach PostDrop. ${unsent} Check your connection, then try again.`,
+                                  )
+                                : e
+                            })
                           try {
                             done = await fn(fail)
                           } finally {
-                            await reload().catch((e) => {
-                              // It's on its way, and is asked about again soon.
-                              if (!targets || !done) throw e
-                            })
+                            // It's asked about again soon, and must not hide
+                            // how sending went.
+                            await reload().catch(() => {})
                           }
                         } catch (e) {
                           // Nothing went out, which the message explains.

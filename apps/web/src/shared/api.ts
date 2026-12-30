@@ -29,6 +29,10 @@ export async function endSession(end: () => Promise<string | undefined>) {
   location.replace('/')
 }
 
+// Whether nothing answered, so that a change may or may not have been made.
+const lost = 'Can’t reach PostDrop. Check your connection, then try again.'
+export const isLost = (e: unknown) => e instanceof Error && e.message === lost
+
 export async function api(
   path: string,
   body?: unknown,
@@ -41,7 +45,7 @@ export async function api(
     },
     body: body instanceof Blob ? body : JSON.stringify(body),
   }).catch(() => {
-    throw Error('Can’t reach PostDrop. Check your connection, then try again.')
+    throw Error(lost)
   })
   if (res.status === 401 && !ending) {
     release()
