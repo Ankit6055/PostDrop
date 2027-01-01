@@ -1,7 +1,7 @@
 import type { Hono } from 'hono'
 import { and, desc, eq, isNull } from 'drizzle-orm'
 import type { AppEnv } from '../index'
-import { mode } from '../accounts/accounts'
+import { mode, provider, type Provider } from '../accounts/accounts'
 import { createDb } from '../db'
 import { assets, posts } from '../db/schema'
 import { contentFor, coverOf, type Content, type Draft } from '../media/media'
@@ -31,6 +31,12 @@ export function same(p: string, a: Content, b: Content) {
       )
     )
   }
+  if (p === 'linkedin')
+    return (
+      a.original === b.original &&
+      (a.commentary ?? '') === (b.commentary ?? '') &&
+      (a.viewers ?? 'public') === (b.viewers ?? 'public')
+    )
   if (
     a.original !== b.original ||
     a.title !== b.title ||
@@ -57,16 +63,15 @@ type Sent = {
   // Missing when the account it went to is no longer connected.
   account: string | null
 }
-const platforms = ['instagram', 'youtube'] as const
 // Where a draft was published. It's done once every account it goes to has it,
 // as it is now: changes made since would otherwise be out of sight. Once it's out
 // somewhere, a platform it has no account for isn't waited for.
 export function outcome(d: Draft, sent: Sent[], connected: Set<string>) {
-  const published: ('instagram' | 'youtube')[] = []
+  const published: Provider[] = []
   let partly = false
   let anyGot = false
   let allDone = true
-  for (const p of platforms) {
+  for (const p of provider.options) {
     if (!d[p]) continue
     const picks = (d.channels ?? []).filter((c) => c.provider === p)
     const pickIds = new Set(picks.map((c) => c.id))

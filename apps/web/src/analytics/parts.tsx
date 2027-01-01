@@ -305,7 +305,7 @@ export const lostIn = (data: Extra) => (name: string) =>
     : data.problem
       ? 'This couldn’t be read just now. PostDrop tries again in a few minutes.'
       : // Instagram has one error for an outage and for what it doesn't have.
-        'Instagram didn’t send this, and may not have it for this account. PostDrop asks again later.'
+        'The platform didn’t send this, and may not have it for this account. PostDrop asks again later.'
 export function Breakdown({
   rows,
   whole,

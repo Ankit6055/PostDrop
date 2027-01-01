@@ -48,6 +48,7 @@ test('usual exports pass, for both platforms', async (t) => {
     const { instagram, youtube, advice, facts } = await check(t, make(options))
     assert.deepEqual([instagram, youtube, advice], ['', '', ''])
     assert.deepEqual([facts.chroma, facts.interlaced, facts.front], ['4:2:0', false, true])
+    assert.equal(facts.mov, options.type === 'mov')
   }
 })
 test('what Instagram refuses is named, and YouTube can still have it', async (t) => {

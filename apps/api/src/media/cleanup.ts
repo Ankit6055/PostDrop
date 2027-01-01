@@ -11,7 +11,7 @@ export const reserve = `UPDATE media_assets SET status='removing' WHERE id IN (
  AND NOT (a.fingerprint LIKE 'image:%' AND (
  EXISTS(SELECT 1 FROM posts p WHERE p.owner=a.owner AND p.deleted IS NULL AND instr(p.draft,a.id))
  OR EXISTS(SELECT 1 FROM publish_jobs j JOIN posts p ON p.id=j.post WHERE j.owner=a.owner AND p.deleted IS NULL AND j.status NOT IN ('published','canceled')
- AND a.id IN (json_extract(j.metadata,'$.cover.id'),json_extract(j.metadata,'$.thumbnail.id')))))
+ AND a.id IN (json_extract(j.metadata,'$.cover.id'),json_extract(j.metadata,'$.thumbnail.id'),json_extract(j.metadata,'$.still.id')))))
  AND NOT EXISTS(SELECT 1 FROM publish_jobs j JOIN posts p ON p.id=j.post WHERE j.asset=a.id AND p.deleted IS NULL AND j.status NOT IN ('published','canceled'))
  ORDER BY a.updated LIMIT ${most}) RETURNING id,upload`
 // Looking for an image takes reading its owner's drafts, so one that is in use

@@ -6,7 +6,14 @@ import { and, desc, eq, inArray } from 'drizzle-orm'
 import { createDb } from '../db'
 import { attempts, jobs } from '../db/schema'
 import type { AppEnv } from '../index'
-import { mode, provider, connection, access } from '../accounts/accounts'
+import {
+  mode,
+  platformName,
+  provider,
+  connection,
+  access,
+  type Provider,
+} from '../accounts/accounts'
 import {
   asset,
   checkImages,
@@ -37,6 +44,7 @@ import {
   revoked,
   uncertain,
   unprepared,
+  unready,
   type Checkpoint,
   type Job,
   type Outcome,
@@ -50,7 +58,7 @@ type Row = Pick<Job, 'id' | 'provider'> & {
 }
 const day = 86400000
 // Posts one creator may start per day, so that one can't use up the others'.
-export const daily = { instagram: 50, youtube: 20 }
+export const daily = { instagram: 50, youtube: 20, linkedin: 20 }
 // A retry isn't a new post, but Google counts each upload it refuses. So this is
 // how many a creator can see fail in a day before they have to wait.
 export const failures = 30
@@ -72,7 +80,7 @@ type Limit = { sql: string; args: (string | number)[]; message: string }
 function limitsOn(
   e: Env,
   owner: string,
-  p: 'instagram' | 'youtube',
+  p: Provider,
   external: string,
   start: number,
   id = '',
@@ -89,7 +97,7 @@ function limitsOn(
     {
       sql: `(${taken} AND owner=? AND due>=? AND due<?)<?`,
       args: [...args, owner, from, to, daily[p]],
-      message: `You can start up to ${daily[p]} ${p === 'youtube' ? 'YouTube' : 'Instagram'} posts a day. Choose another day.`,
+      message: `You can start up to ${daily[p]} ${platformName[p]} posts a day. Choose another day.`,
     },
   ]
   if (mode(e) === 'demo') return list
@@ -115,7 +123,7 @@ function limitsOn(
           'PostDrop has used all the uploads YouTube allows it today, for all creators together. Choose another day, or try again after midnight Pacific time.',
       },
     )
-  else
+  if (p === 'instagram')
     list.push({
       // Every stretch of 24 hours that this post would be part of ends with it
       // or with one of the posts in the day after it.
@@ -302,11 +310,16 @@ export async function tick(e: Env, id: string, version: number) {
     (!!cp.video && !before.video)
   const tries = further ? 0 : j.tries + 1
   const reel = j.provider === 'instagram'
+  const linkedin = j.provider === 'linkedin'
   if (
     tries >= (reel ? looks : checks) &&
     (result.status === 'processing' || result.status === 'uploading')
   )
-    result = !reel
+    result = linkedin
+      ? cp.container
+        ? unready
+        : halted(cp, 'LinkedIn isn’t responding. Nothing was posted.')
+      : !reel
       ? halted(cp, 'This is taking longer than expected.')
       : cp.sending
         ? uncertain
@@ -356,12 +369,12 @@ export async function tick(e: Env, id: string, version: number) {
 }
 // Why a platform wouldn't take a video, or nothing.
 const unfit = (v: Awaited<ReturnType<typeof verdict>>, p: string) =>
-  v ? v[p as 'instagram' | 'youtube'] : 'Replace the video'
+  v ? v[p as Provider] : 'Replace the video'
 async function validate(
   e: Env,
   owner: string,
   post: string,
-  p: 'instagram' | 'youtube',
+  p: Provider,
   external: string,
 ) {
   const [draftRes, acctRes] = await Promise.allSettled([
@@ -395,6 +408,8 @@ async function validate(
       !crowded(d.caption),
       'Instagram allows up to 30 hashtags and 20 mentions in a caption.',
     )
+  if (p === 'linkedin')
+    check(d.commentary?.trim(), 'Write something for your LinkedIn post.')
   if (p === 'youtube' && d.short)
     check(
       fitsTags(d.short.tags),
@@ -419,7 +434,7 @@ async function validate(
 async function handOver(
   e: Env,
   job: Job,
-  to: { provider: 'instagram' | 'youtube'; external: string },
+  to: { provider: Provider; external: string },
   snapshot: Draft | undefined,
   due: number,
 ) {
@@ -527,10 +542,10 @@ export function jobRoutes(app: Hono<AppEnv>) {
       `SELECT j.id,j.post,j.provider,j.external,j.label,j.status,j.version,j.due,j.reason,j.fix,j.remote,j.link,j.updated,p.deleted IS NOT NULL AS gone,
  CASE WHEN j.status='uploading' THEN json_extract(j.checkpoint,'$.at')*100/a.size END AS uploaded,
  CASE WHEN j.status='uploading' THEN json_extract(j.checkpoint,'$.again') END AS again,
- CASE WHEN j.provider='youtube' THEN json_extract(j.metadata,'$.title') ELSE a.name END AS title,
- json_extract(j.metadata,CASE WHEN j.provider='youtube' THEN '$.thumbnail.id' ELSE '$.cover.id' END) AS cover,
+ CASE j.provider WHEN 'youtube' THEN json_extract(j.metadata,'$.title') ELSE a.name END AS title,
+ json_extract(j.metadata,CASE j.provider WHEN 'youtube' THEN '$.thumbnail.id' WHEN 'linkedin' THEN '$.still.id' ELSE '$.cover.id' END) AS cover,
  CASE WHEN j.status IN ('scheduled','uploading','processing') THEN j.asset END AS video,
- CASE WHEN j.status IN ('scheduled','uploading','processing') THEN substr(json_extract(j.metadata,CASE WHEN j.provider='youtube' THEN '$.description' ELSE '$.caption' END),1,180) END AS excerpt,
+ CASE WHEN j.status IN ('scheduled','uploading','processing') THEN substr(json_extract(j.metadata,CASE j.provider WHEN 'youtube' THEN '$.description' WHEN 'linkedin' THEN '$.commentary' ELSE '$.caption' END),1,180) END AS excerpt,
  CASE WHEN j.status='scheduled' THEN j.metadata END AS metadata,CASE WHEN j.status='scheduled' THEN p.draft END AS draft,c.id AS account
  FROM publish_jobs j JOIN media_assets a ON a.id=j.asset JOIN posts p ON p.id=j.post
  LEFT JOIN connected_accounts c ON c.owner=j.owner AND c.provider=j.provider AND c.mode=j.mode AND c.external=j.external

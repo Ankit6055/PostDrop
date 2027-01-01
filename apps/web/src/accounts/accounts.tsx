@@ -14,7 +14,7 @@ import { covers, has, type Scope } from '../studio/scope'
 import { Elsewhere } from '../studio/switcher'
 import { usePictures } from './picture'
 import { AccountRow, Identity } from './row'
-export type Platform = 'instagram' | 'youtube'
+export type Platform = 'instagram' | 'youtube' | 'linkedin'
 export type Account = {
   id: string
   provider: Platform
@@ -27,6 +27,8 @@ export type Account = {
   problem?: string
   // Whether its statistics may be read.
   insights?: boolean
+  // PostDrop can't read the statistics of this platform yet, whatever is allowed.
+  posting?: boolean
   // What else it lets PostDrop do. Only YouTube has these.
   extras?: Extra[]
 }
@@ -46,11 +48,12 @@ export type Accounts = {
 }
 // YouTube access renews itself.
 export const expired = (a: Account) =>
-  !!a.problem || (a.provider === 'instagram' && a.expires < Date.now())
+  !!a.problem || (a.provider !== 'youtube' && a.expires < Date.now())
 
-// Instagram access normally has no end. Meta's settings can give it one.
+// Instagram access normally has no end. Meta's settings can give it one. That of
+// LinkedIn ends after two months, unless PostDrop may renew it.
 export const ending = (a: Account) =>
-  a.provider === 'instagram' &&
+  a.provider !== 'youtube' &&
   !expired(a) &&
   a.expires < Date.now() + 7 * 86400000
 
@@ -77,6 +80,11 @@ const intro: Record<Platform, { offer: string; needs: string }> = {
       'Publish Shorts now or on a schedule, and see their views and watch time.',
     needs: 'Choose the Google account that has your channel.',
   },
+  linkedin: {
+    offer: 'Post videos to your profile now or on a schedule.',
+    needs:
+      'This is for your personal profile. Company Pages can’t be connected yet.',
+  },
 }
 
 const problems: Record<string, string> = {
@@ -90,8 +98,8 @@ const problems: Record<string, string> = {
   channel:
     'That Google account doesn’t have exactly one YouTube channel. Choose another one.',
   setup:
-    'Google isn’t accepting PostDrop’s requests right now. Your account is fine. Try again later.',
-  unavailable: 'Instagram or Google isn’t responding. Try again in a few minutes.',
+    'This platform isn’t accepting PostDrop’s requests right now. Your account is fine. Try again later.',
+  unavailable: 'Instagram, Google or LinkedIn isn’t responding. Try again in a few minutes.',
 }
 // Why the last connection failed. Shown once, so it leaves the address.
 function takeProblem() {
@@ -102,7 +110,7 @@ function takeProblem() {
     ? problems[code]
     : 'The account couldn’t be connected. Try again.'
 }
-const provider = { instagram: 'Instagram', youtube: 'Google' }
+const provider = { instagram: 'Instagram', youtube: 'Google', linkedin: 'LinkedIn' }
 
 // What tells accounts with the same name apart.
 const Which = ({ account: a }: { account: Account | Pending }) => (
@@ -161,7 +169,7 @@ function Renewal({ account: a, demo }: { account: Account; demo: boolean }) {
           : `You’ll go to ${provider[a.provider]} to allow access again. Choose the same account there.`}{' '}
         Back here, you confirm before anything changes.
       </p>
-      {!demo && a.insights === false && (
+      {!demo && a.insights === false && !a.posting && (
         <p>Allow statistics too if you want to see its analytics.</p>
       )}
       <p>Its drafts and scheduled posts stay as they are.</p>
@@ -537,6 +545,11 @@ export function Connections({
                     ? 'Any other channel here that you connected with the same Google account has to be reconnected, and its scheduled posts won’t publish until then. '
                     : ''}
                   Signing in to PostDrop with it may ask for permission again.
+                </p>
+              ) : leaving.provider === 'linkedin' ? (
+                <p>
+                  LinkedIn may still list PostDrop under Permitted services in
+                  your settings. You can remove it there.
                 </p>
               ) : (
                 <p>

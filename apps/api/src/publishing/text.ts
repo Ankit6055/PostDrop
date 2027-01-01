@@ -60,3 +60,20 @@ export const tagLength = (tags: string[]) => {
   }
   return len
 }
+
+// What LinkedIn takes as the text of a post.
+export const longestPost = 3000
+// A word with a letter in it, which isn't part of a link or another word.
+const topicRe = /(?<![\p{L}\p{N}_/&=?.])#([\p{N}_]*\p{L}[\p{L}\p{M}\p{N}_]*)/gu
+const reservedRe = /[\\|{}@[\]()<>#*_~]/g
+const plain = (text: string) => text.replace(reservedRe, '\\$&')
+// LinkedIn reads these signs as markup, and cuts a text off where it's wrong.
+export function little(text: string) {
+  let out = ''
+  let at = 0
+  for (const m of text.matchAll(topicRe)) {
+    out += plain(text.slice(at, m.index)) + `{hashtag|\\#|${plain(m[1])}}`
+    at = m.index + m[0].length
+  }
+  return out + plain(text.slice(at))
+}

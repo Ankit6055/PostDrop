@@ -46,6 +46,8 @@ export const metrics: Record<string, Metric> = {
   visits: { label: 'Profile visits', unit: 'profile visits' },
   clicks: { label: 'Link taps', unit: 'link taps' },
   taps: { label: 'Contact taps', unit: 'contact taps' },
+  plays: { label: 'Video plays', unit: 'plays' },
+  sends: { label: 'Sent in messages', unit: 'sends' },
   viewers: { label: 'Viewers', unit: 'people' },
   watching: { label: 'Watching now', unit: 'people' },
   // During a live stream.
@@ -67,13 +69,21 @@ const onYouTube: Record<string, string> = {
   gained: 'New subscribers',
   lost: 'Unsubscribed',
 }
+const onLinkedIn: Record<string, string> = {
+  views: 'Impressions',
+  likes: 'Reactions',
+  shares: 'Reposts',
+}
 export const labelOf = (key: string, a: Account) =>
+  (a.provider === 'linkedin' && onLinkedIn[key]) ||
   (a.provider === 'youtube' && onYouTube[key]) || metrics[key].label
 export const unitOf = (key: string, a: Account, n: number) => {
   const unit =
     key === 'gained' && a.provider === 'youtube'
       ? 'new subscribers'
-      : metrics[key].unit
+      : a.provider === 'linkedin' && onLinkedIn[key]
+        ? onLinkedIn[key].toLowerCase()
+        : metrics[key].unit
   return n === 1
     ? unit
         .replace('people', 'person')

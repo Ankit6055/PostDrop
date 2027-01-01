@@ -1,11 +1,14 @@
 import type { jobs } from '../db/schema'
+import { api, headersFor, linkTo, misused, postUrn } from '../linkedin'
+import { little } from './text'
 import { graph, seal, unseal } from '../accounts/accounts'
 import { coverOf, signed, type Asset, type Content } from '../media/media'
 import { report } from '../shared'
 
 export type Job = typeof jobs.$inferSelect
 export type Checkpoint = {
-  // Instagram: the prepared Reel, and when its publish call was sent.
+  // Instagram: the prepared Reel, and when its publish call was sent. LinkedIn:
+  // the uploaded video, and when the post itself was sent.
   container?: string
   sending?: number | boolean
   // YouTube: the upload address, the bytes received, and whether the last ones
@@ -13,6 +16,8 @@ export type Checkpoint = {
   session?: string
   at?: number
   last?: boolean
+  // LinkedIn: what it calls each part it has received, in order.
+  parts?: string[]
   // How many requests to start the upload were sent, and when the next one may
   // be. Saved before each, so a crash can't add tries or skip a wait.
   starts?: number
@@ -243,6 +248,287 @@ async function wait(r: Response): Promise<Outcome & { unclear?: boolean }> {
     return revoked
   return failed
 }
+export const unready: Outcome = {
+  status: 'attention',
+  fix: 'resume',
+  reason:
+    'LinkedIn hasn’t finished preparing this video, so nothing is posted yet. Check again in a few minutes to continue.',
+}
+// LinkedIn has no way to look for a post, so nothing here can settle it. That's
+// why there's no fix: sending it again might post it twice.
+const unconfirmed: Outcome = {
+  status: 'attention',
+  reason:
+    'LinkedIn didn’t confirm this post, so it may or may not be out. Look at your LinkedIn profile. If it isn’t there, create a new post.',
+}
+const unreadable: Outcome = {
+  status: 'failed',
+  reason:
+    'LinkedIn couldn’t process this video, so nothing was posted. Export it again as an MP4 with H.264 and AAC, then retry.',
+}
+const throttled: Outcome = {
+  status: 'failed',
+  reason:
+    'LinkedIn isn’t taking more requests for now, so nothing was posted. Its limits start over at midnight UTC. Retry after that.',
+}
+const unsupported: Outcome = {
+  status: 'failed',
+  reason:
+    'LinkedIn isn’t accepting PostDrop’s requests right now. Nothing was posted and your account is fine. Retry later.',
+}
+const reuploads = 3
+const notReadyRe = /WAITING_UPLOAD|STILL_PROCESSING|NOT_READY/
+async function refusedByLinkedIn(
+  r: Response,
+): Promise<Outcome & { unclear?: boolean }> {
+  const error = await r.json<any>().catch(() => null)
+  const code = String(error?.code ?? '')
+  const inside: string[] = (error?.errorDetails?.inputErrors ?? []).map(
+    (x: any) => String(x?.code),
+  )
+  const codes = [code, ...inside].join(' ')
+  report('provider', 'HTTP ' + r.status, { code, inside })
+  if (r.status === 408 || r.status >= 500) return { ...processing, unclear: true }
+  if (r.status === 429) {
+    const asked = pause(r)
+    // Without a time, it's the day's limit.
+    return asked && asked <= longest
+      ? { ...processing, after: Math.max(asked, 60000) }
+      : throttled
+  }
+  // Two writes met, and LinkedIn says to send it again.
+  if (r.status === 409 || notReadyRe.test(codes))
+    return { ...processing, after: 60000 }
+  if (misused(r, error)) return unsupported
+  if (r.status === 401 || r.status === 403) return revoked
+  if (codes.includes('PROCESSING_FAILED')) return unreadable
+  if (codes.includes('FIELD_LENGTH_TOO_LONG'))
+    return {
+      status: 'failed',
+      reason: 'This text is too long for LinkedIn. Shorten it, then retry.',
+    }
+  return failed
+}
+type Upload = {
+  video: string
+  token: string
+  ends: number
+  parts: { url: string; first: number; last: number }[]
+}
+const videoUrn = /^urn:li:video:[\w-]+$/
+const linkedinHost = /^https:\/\/([\w-]+\.)*linkedin\.com\//
+// The parts have to cover the file exactly, or the video would be broken.
+function uploadOf(value: any, size: number): Upload | undefined {
+  const parts = (value?.uploadInstructions ?? []).map((x: any) => ({
+    url: String(x.uploadUrl),
+    first: Number(x.firstByte),
+    // Its own example names the end of a whole part, beyond the file's.
+    last: Math.min(Number(x.lastByte), size - 1),
+  })) as Upload['parts']
+  let next = 0
+  for (const { url, first, last } of parts) {
+    if (!linkedinHost.test(url) || first !== next || !(last >= first)) return
+    // Held in memory one at a time.
+    if (last - first >= 32 * 1024 ** 2) return
+    next = last + 1
+  }
+  if (next !== size || !videoUrn.test(value.video)) return
+  return {
+    video: value.video,
+    token: String(value.uploadToken ?? ''),
+    ends: Number(value.uploadUrlsExpireAt) || Infinity,
+    parts,
+  }
+}
+// Posts a video on LinkedIn: upload its parts, wait until it's processed, then
+// create the post. Until that last call, nobody can see anything.
+async function update(
+  e: CloudflareBindings,
+  j: Job,
+  a: Asset,
+  token: string,
+  cp: Checkpoint,
+  save: () => Promise<void>,
+  d: Content,
+): Promise<Outcome> {
+  const owner = 'urn:li:person:' + j.external
+  const cover = coverOf(j.provider, d)
+  const call = (path: string, body?: object) =>
+    fetch(api + path, {
+      method: body ? 'POST' : 'GET',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        ...headersFor(e),
+        ...(body && { 'Content-Type': 'application/json' }),
+      },
+      body: body && JSON.stringify(body),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(60000),
+    })
+  // These addresses carry their own permission, so they get no token.
+  const put = (url: string, body: ArrayBuffer, headers = {}) =>
+    fetch(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': fileType, ...headers },
+      body,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(120000),
+    })
+  // A crash came right after LinkedIn's answer was saved.
+  if (cp.video)
+    return { status: 'published', remote: cp.video, link: linkTo(cp.video) }
+  if (cp.sending)
+    // Another run may still be waiting for the answer.
+    return Date.now() - Number(cp.sending) < grace ? processing : unconfirmed
+  if (cp.container) {
+    const r = await call('videos/' + encodeURIComponent(cp.container))
+    if (r.ok) {
+      const { status } = await data(r)
+      if (status === 'PROCESSING_FAILED') return unreadable
+      if (status !== 'AVAILABLE') return processing
+    } else if (r.status !== 403) {
+      const o = await refusedByLinkedIn(r)
+      return o === failed ? unreadable : o
+    } else if (j.tries < 5)
+      // An app that may only post can't always look at its videos. So this gives
+      // LinkedIn about a minute, and then lets the post itself find out.
+      return processing
+    // Persist intent before the only call that can't be repeated.
+    cp.sending = Date.now()
+    await save()
+    const sent = await call('posts', {
+      author: owner,
+      commentary: little(d.commentary ?? ''),
+      visibility: d.viewers === 'connections' ? 'CONNECTIONS' : 'PUBLIC',
+      distribution: {
+        feedDistribution: 'MAIN_FEED',
+        targetEntities: [],
+        thirdPartyDistributionChannels: [],
+      },
+      content: { media: { id: cp.container } },
+      lifecycleState: 'PUBLISHED',
+      isReshareDisabledByAuthor: false,
+    }).catch((error) => report('provider', error, { job: j.id }))
+    if (!sent) return unconfirmed
+    if (!sent.ok) {
+      const o = await refusedByLinkedIn(sent)
+      if (o.unclear || sent.status < 400) return unconfirmed
+      // Refused, so nothing was posted and it can be sent again.
+      delete cp.sending
+      await save()
+      return o
+    }
+    const urn = sent.headers.get('x-restli-id') ?? ''
+    // It's out either way, only without a link or statistics.
+    if (!postUrn.test(urn)) return { status: 'published' }
+    cp.video = urn
+    await save()
+    return { status: 'published', remote: urn, link: linkTo(urn) }
+  }
+  const again = async () => {
+    delete cp.session
+    delete cp.parts
+    delete cp.at
+    delete cp.last
+    await save()
+    return uploading
+  }
+  if (!cp.session) {
+    if ((cp.starts ?? 0) >= reuploads)
+      return {
+        status: 'failed',
+        reason:
+          'This video couldn’t be uploaded to LinkedIn. Nothing was posted, so it’s safe to retry.',
+      }
+    const r = await call('videos?action=initializeUpload', {
+      initializeUploadRequest: {
+        owner,
+        fileSizeBytes: a.size,
+        uploadCaptions: false,
+        uploadThumbnail: !!cover,
+      },
+    })
+    if (!r.ok) {
+      const o = await refusedByLinkedIn(r)
+      return o.status === 'processing' ? { ...uploading, after: o.after } : o
+    }
+    const { value } = await data(r)
+    const upload = uploadOf(value, a.size)
+    if (!upload) return failed
+    const imageUrl = String(value.thumbnailUploadUrl ?? '')
+    if (cover && linkedinHost.test(imageUrl)) {
+      const image = await e.MEDIA.get(cover)
+      const set =
+        image &&
+        (await put(imageUrl, await image.arrayBuffer(), {
+          'media-type-family': 'STILLIMAGE',
+        }))
+      // LinkedIn would wait for it forever, so the post would hang.
+      if (!set?.ok) {
+        report('provider', 'Cover refused', { job: j.id, status: set?.status })
+        return {
+          status: 'failed',
+          reason:
+            'LinkedIn didn’t take the cover, so nothing was posted. Choose another one, or none, then retry.',
+        }
+      }
+    }
+    cp.session = await seal(e, j.id, upload)
+    cp.parts = []
+    cp.at = 0
+    cp.starts = (cp.starts ?? 0) + 1
+    await save()
+    return uploading
+  }
+  const upload: Upload = await unseal(e, j.id, cp.session)
+  const done = (cp.parts ??= [])
+  // About 32 MB per step, like YouTube.
+  for (let n = 0; n < 8 && done.length < upload.parts.length; n++) {
+    if (Date.now() > upload.ends - 60000) return again()
+    const { url, first, last } = upload.parts[done.length]
+    const length = last - first + 1
+    const part = await e.MEDIA.get(a.id, { range: { offset: first, length } })
+    if (!part) return failed
+    const r = await put(url, await part.arrayBuffer())
+    if (!r.ok) {
+      const o = await refusedByLinkedIn(r)
+      if (o.status === 'processing') return { ...uploading, after: o.after }
+      // The address is no longer good, and nothing was posted yet.
+      return o === throttled ? o : again()
+    }
+    // It's only quoted on the way, and LinkedIn asks for what is inside.
+    const tag = r.headers.get('etag')?.replace(/^"|"$/g, '')
+    if (!tag) return again()
+    done.push(tag)
+    cp.at = last + 1
+    await save()
+  }
+  if (done.length < upload.parts.length) return uploading
+  // An earlier try whose answer was lost may have worked.
+  const repeated = cp.last
+  cp.last = true
+  if (!repeated) await save()
+  const r = await call('videos?action=finalizeUpload', {
+    finalizeUploadRequest: {
+      video: upload.video,
+      uploadToken: upload.token,
+      uploadedPartIds: done,
+    },
+  })
+  if (!r.ok) {
+    const o = await refusedByLinkedIn(r)
+    if (o === revoked) return o
+    if (o.status === 'processing') return { ...uploading, after: o.after }
+    if (!repeated) return o
+  }
+  cp.container = upload.video
+  delete cp.session
+  delete cp.parts
+  delete cp.at
+  delete cp.last
+  await save()
+  return processing
+}
 const data = async (r: Response) => await r.json<any>()
 const igLinkRe = /^https:\/\/(www\.)?instagram\.com\//
 const ytLocationRe = /^https:\/\/(www|youtube)\.googleapis\.com\//
@@ -260,6 +546,7 @@ export async function advance(
   parsed?: Content,
 ): Promise<Outcome> {
   const d: Content = parsed ?? JSON.parse(j.metadata)
+  if (j.provider === 'linkedin') return update(e, j, a, token, cp, save, d)
   const cover = coverOf(j.provider, d)
   const headers = { Authorization: 'Bearer ' + token }
   const get = (

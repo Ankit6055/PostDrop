@@ -21,6 +21,10 @@ export type Short = {
 }
 export type Text = {
   caption: string
+  // LinkedIn's text and who sees it. Drafts from before LinkedIn have neither.
+  commentary?: string
+  viewers?: 'public' | 'connections'
+  still?: Cover | null
   // Instagram's still image, and YouTube's. Drafts from before have neither.
   cover?: Cover | null
   thumbnail?: Cover | null
@@ -41,6 +45,8 @@ export type Channel = {
 export type Draft = Text & {
   instagram: boolean
   youtube: boolean
+  // Missing from drafts saved before LinkedIn was added.
+  linkedin?: boolean
   channels: Channel[]
 }
 export type Snapshot = Draft & { original: string; alternate: string | null }
@@ -60,6 +66,7 @@ export type Post = {
 export const empty: Draft = {
   instagram: true,
   youtube: true,
+  linkedin: true,
   caption: '',
   cover: null,
   thumbnail: null,
@@ -67,15 +74,28 @@ export const empty: Draft = {
   description: '',
   privacy: '',
   audience: '',
+  commentary: '',
   channels: [],
 }
-export const platforms: Platform[] = ['instagram', 'youtube']
-export const platformName = { instagram: 'Instagram', youtube: 'YouTube' }
+export const platforms: Platform[] = ['instagram', 'youtube', 'linkedin']
+export const platformName = {
+  instagram: 'Instagram',
+  youtube: 'YouTube',
+  linkedin: 'LinkedIn',
+}
+// What a video is called there.
+export const formatName = {
+  instagram: 'Instagram Reel',
+  youtube: 'YouTube Short',
+  linkedin: 'LinkedIn post',
+}
 
 export const sharedText = (d: Text, p: Platform): Partial<Text> =>
   p === 'instagram'
     ? { caption: d.caption, cover: d.cover, reel: d.reel }
-    : {
+    : p === 'linkedin'
+      ? { commentary: d.commentary, viewers: d.viewers, still: d.still }
+      : {
         title: d.title,
         description: d.description,
         privacy: d.privacy,
@@ -88,6 +108,8 @@ export const sharedText = (d: Text, p: Platform): Partial<Text> =>
 const bare = {
   cover: undefined,
   thumbnail: undefined,
+  still: undefined,
+  viewers: undefined,
   reel: undefined,
   short: undefined,
 }
@@ -142,6 +164,7 @@ export function currentFrames(d: Draft, videos: (string | undefined)[]): Draft {
     ...t,
     ...(stale(t.cover) && { cover: null }),
     ...(stale(t.thumbnail) && { thumbnail: null }),
+    ...(stale(t.still) && { still: null }),
   })
   return {
     ...clean(d),

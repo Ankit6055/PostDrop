@@ -1,6 +1,6 @@
 import { lostAccess, Refusal, report } from '../shared'
 
-// Everything the statistics ask Instagram and YouTube goes through here.
+// Everything the statistics ask the platforms goes through here.
 export const denied = () =>
   new Refusal(
     'statistics',
@@ -52,12 +52,13 @@ const limitedCodes = new Set([4, 17, 32, 613, 80002])
 const passingCodes = new Set([-1, 1, 2])
 const deniedCodes = new Set([10, 200])
 const fewViewersRe = /not enough viewers/i
-export function asker(token: string): Ask {
+export function asker(token: string, more: Record<string, string> = {}): Ask {
   let calls = 0
   let open = 0
   let slow = 0
   let unclear = 0
-  const headers = { Authorization: 'Bearer ' + token }
+  const headers = { Authorization: 'Bearer ' + token, ...more }
+  const linkedin = 'LinkedIn-Version' in more
   const waiting: (() => void)[] = []
   async function inTurn(url: string) {
     if (open < atOnce) open++
@@ -90,7 +91,8 @@ export function asker(token: string): Ask {
       else if (again) return ask(url, true)
       throw outage()
     }
-    const error = (await r.json<any>().catch(() => null))?.error
+    const answer = await r.json<any>().catch(() => null)
+    const error = linkedin ? { message: answer?.message } : answer?.error
     const reasons: string[] = (error?.errors ?? []).map((x: any) => x.reason)
     const text = String(error?.message ?? '')
     // The text says which part of a question was wrong, which no code does.
@@ -100,6 +102,9 @@ export function asker(token: string): Ask {
       reasons,
       about: about(url),
     })
+    if (linkedin && r.status === 403) throw denied()
+    if (linkedin && r.status === 404)
+      throw new Refusal('gone', 'This isn’t on LinkedIn anymore.', 404)
     const has = (...list: string[]) => reasons.some((x) => list.includes(x))
     if (has('quotaExceeded', 'dailyLimitExceeded'))
       throw new Limited(
@@ -196,7 +201,7 @@ export const partly = (e?: Error) =>
 // What was asked, for the log. Never whose numbers they are.
 function about(url: string) {
   const q = new URL(url).searchParams
-  return ['dimensions', 'metrics', 'metric', 'breakdown', 'sort']
+  return ['dimensions', 'metrics', 'metric', 'breakdown', 'sort', 'queryType']
     .map((name) => q.get(name))
     .filter(Boolean)
     .join(' ')

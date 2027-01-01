@@ -50,6 +50,14 @@ export function Summary({
           },
         ]
       : []),
+    ...(p === 'linkedin'
+      ? [
+          {
+            label: 'Who can see it',
+            value: text.viewers === 'connections' ? 'Connections only' : 'Anyone',
+          },
+        ]
+      : []),
     ...(cover ? [{ label: coverName[p], value: origin(cover) }] : []),
     ...chosenOptions(p, text),
   ]
@@ -77,6 +85,10 @@ export function Summary({
                 <Long label="Description">{text.description}</Long>
               )}
             </>
+          ) : p === 'linkedin' ? (
+            <Long label="Text" className="text-ink">
+              {text.commentary?.trim() ?? ''}
+            </Long>
           ) : (
             <Long label="Caption" className={text.caption.trim() && 'text-ink'}>
               {text.caption.trim() || 'No caption'}

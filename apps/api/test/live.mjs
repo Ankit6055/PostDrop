@@ -3,12 +3,12 @@ import { HTTPException } from 'hono/http-exception'
 import { database } from './d1.mjs'
 import { accountRoutes, seal } from '../src/accounts/accounts.ts'
 import { jobRoutes } from '../src/publishing/jobs.ts'
-import { mediaRoutes } from '../src/media/media.ts'
+import { draft as saved, mediaRoutes } from '../src/media/media.ts'
 
 export const day = 86400000
 export const video = '22222222-2222-4222-8222-222222222222'
 export const facts = {
-  measured: 2,
+  measured: 3,
   width: 180,
   height: 320,
   duration: 4,
@@ -47,6 +47,9 @@ export function live(t) {
     IG_CLIENT_SECRET: 'dummy',
     YT_CLIENT_ID: 'id',
     YT_CLIENT_SECRET: 'dummy',
+    LI_CLIENT_ID: 'id',
+    LI_CLIENT_SECRET: 'dummy',
+    LI_VERSION: '202611',
     BETTER_AUTH_URL: 'https://example.org',
     R2_ACCOUNT_ID: 'x',
     R2_ACCESS_KEY_ID: 'x',
@@ -83,11 +86,11 @@ export function live(t) {
   // A saved draft that posts to these accounts.
   const post = (channels, extra = {}) => {
     const id = uuid(++n)
-    const draft = {
+    const draft = saved.parse({
       ...text,
       channels: channels.map(([provider, id]) => ({ provider, id, custom: null })),
       ...extra,
-    }
+    })
     db.prepare(
       "INSERT INTO posts(id,owner,updated,draft,original) VALUES(?,'u',1,?,?)",
     ).run(id, JSON.stringify(draft), video)

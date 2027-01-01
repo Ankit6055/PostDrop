@@ -240,8 +240,10 @@ test('a frame of a video that is gone is gone everywhere, and nothing else is', 
 test('each platform’s text is its own, and together they are all of it', async () => {
   const ig = Object.keys(sharedText(empty, 'instagram'))
   const yt = Object.keys(sharedText(empty, 'youtube'))
-  assert.deepEqual(ig.filter((k) => yt.includes(k)), [])
-  const all = new Set([...ig, ...yt, 'instagram', 'youtube', 'channels'])
+  const li = Object.keys(sharedText(empty, 'linkedin'))
+  const all = new Set([...ig, ...yt, ...li])
+  assert.equal(all.size, ig.length + yt.length + li.length)
+  for (const key of ['instagram', 'youtube', 'linkedin', 'channels']) all.add(key)
   for (const key of Object.keys(empty)) assert.ok(all.has(key), key)
 })
 test('the operator’s details can’t add anything to the policies but text', async () => {

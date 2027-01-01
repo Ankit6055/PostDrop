@@ -2,10 +2,10 @@ import { sweep } from './cleanup'
 import { AwsClient } from 'aws4fetch'
 import { CustomSource, Input, MP4, QTFF } from 'mediabunny'
 import { z } from 'zod'
-import { mode } from '../accounts/accounts'
+import { mode, type Provider } from '../accounts/accounts'
 import type { Hono } from 'hono'
 import type { AppEnv } from '../index'
-import { byteLength } from '../publishing/text'
+import { byteLength, longestPost } from '../publishing/text'
 import { check, input, report } from '../shared'
 import { indexFirst, judge, maxReel, measured, picture, type Facts } from './video'
 import { and, eq, isNull } from 'drizzle-orm'
@@ -58,6 +58,13 @@ const short = z.object({
   thumbnail: image,
   short: shortOptions,
 })
+// Drafts saved before LinkedIn was added have none of this. Filling it in would
+// make them differ from what was saved.
+const update = z.object({
+  commentary: z.string().max(longestPost).optional(),
+  viewers: z.enum(['public', 'connections']).optional(),
+  still: image,
+})
 // A channel without its own text uses the text shared by its platform.
 const channels = z
   .array(
@@ -72,6 +79,11 @@ const channels = z
         id: z.uuid(),
         custom: short.nullable(),
       }),
+      z.object({
+        provider: z.literal('linkedin'),
+        id: z.uuid(),
+        custom: update.nullable(),
+      }),
     ]),
   )
   .max(50)
@@ -82,19 +94,23 @@ export const draft = z
     alternate: z.uuid().nullable(),
     instagram: z.boolean(),
     youtube: z.boolean(),
+    linkedin: z.boolean().optional(),
     ...reel.shape,
     ...short.shape,
+    ...update.shape,
     // Drafts saved before several accounts could be connected have none.
     channels: channels.default([]),
   })
-  .refine((d) => d.instagram || d.youtube)
+  .refine((d) => d.instagram || d.youtube || d.linkedin)
 export type Draft = z.infer<typeof draft>
 export type Content = Omit<Draft, 'channels'>
 const bare = {
   cover: undefined,
   thumbnail: undefined,
+  still: undefined,
   reel: undefined,
   short: undefined,
+  viewers: undefined,
 }
 // What one channel receives. Jobs freeze this when they are confirmed.
 export function contentFor(d: Draft, id?: string): Content {
@@ -104,25 +120,25 @@ export function contentFor(d: Draft, id?: string): Content {
   return custom ? { ...shared, ...bare, ...custom } : shared
 }
 // The image one platform gets, if the creator chose one.
-export const coverOf = (p: string, d: Pick<Content, 'cover' | 'thumbnail'>) =>
-  (p === 'instagram' ? d.cover : d.thumbnail)?.id ?? null
+const imageKeys = {
+  instagram: 'cover',
+  youtube: 'thumbnail',
+  linkedin: 'still',
+} as const
+type Images = (typeof imageKeys)[Provider]
+export const coverOf = (p: string, d: Pick<Content, Images>) =>
+  d[imageKeys[p as Provider]]?.id ?? null
 const isImage = (a: Pick<Asset, 'fingerprint'>) =>
   a.fingerprint.startsWith('image:')
 // Every image a draft uses per platform, once each.
 function draftImages(d: Draft) {
-  const covers = new Set<string>()
-  const thumbnails = new Set<string>()
-  const add = (t: Partial<Content>) => {
-    if (t.cover?.id) covers.add(t.cover.id)
-    if (t.thumbnail?.id) thumbnails.add(t.thumbnail.id)
-  }
-  add(d)
-  for (const c of d.channels) if (c.custom) add(c.custom)
-  const coverList = [...covers]
-  const thumbList = [...thumbnails]
-  const all = new Set(coverList)
-  for (const id of thumbList) all.add(id)
-  return { covers: coverList, thumbnails: thumbList, images: [...all] }
+  const texts: Partial<Content>[] = [d]
+  for (const c of d.channels) if (c.custom) texts.push(c.custom)
+  const per = Object.entries(imageKeys).map(([p, key]) => ({
+    p,
+    ids: [...new Set(texts.flatMap((t) => t[key]?.id ?? []))],
+  }))
+  return { per, images: [...new Set(per.flatMap((x) => x.ids))] }
 }
 // Counts which of these images an owner can use.
 const usable = `(SELECT count(*) FROM json_each(?) j JOIN media_assets a ON a.id=j.value WHERE a.owner=? AND a.status='ready' AND a.fingerprint LIKE 'image:%')`
@@ -136,10 +152,15 @@ export async function checkImages(
   const n = await env.DB.prepare(`SELECT ${usable} AS n`)
     .bind(JSON.stringify(ids), owner)
     .first<number>('n')
+  const names: Record<string, string> = {
+    instagram: 'Instagram cover',
+    youtube: 'YouTube thumbnail',
+    linkedin: 'LinkedIn cover',
+  }
   // Says which, since that platform may be unticked right now.
   check(
     n === ids.length,
-    `The ${p === 'instagram' ? 'Instagram cover' : 'YouTube thumbnail'} is no longer available. Choose it again.`,
+    `The ${names[p]} is no longer available. Choose it again.`,
   )
 }
 const partSize = (a: Pick<Asset, 'size'>, part: number) =>
@@ -259,7 +280,7 @@ async function measure(
     // The whole file can't be under the limit while its picture is over it, so
     // only a dense one is added up. Files too large for a Reel don't matter.
     const dense = (a.size * 8) / duration > 25e6 && a.size <= maxReel
-    const [stats, decoderConfig, audioInfo, front] = await Promise.all([
+    const [stats, decoderConfig, audioInfo, front, format] = await Promise.all([
       v.computePacketStats(100),
       v.getDecoderConfig(),
       audio
@@ -274,6 +295,7 @@ async function measure(
           }))
         : null,
       indexFirst(a.size, read),
+      file.getFormat(),
     ])
     const header = decoderConfig?.description
     return {
@@ -287,6 +309,7 @@ async function measure(
       bitrate: dense ? (await v.computePacketStats()).averageBitrate : undefined,
       ...picture(codec, header && octets(header)),
       front,
+      mov: format === QTFF,
     }
   } finally {
     file.dispose()
@@ -689,7 +712,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
     const now = Date.now(),
       raw = JSON.stringify(d),
       fits = [most.drafts, byteLength(raw), most.text, owner, id]
-    const { covers, thumbnails, images } = draftImages(d)
+    const { per, images } = draftImages(d)
     const result = await c.env.DB.prepare(
       `INSERT INTO posts(id,updated,owner,draft,original,alternate)
  SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM media_assets WHERE id=? AND owner=? AND status='ready' AND fingerprint NOT LIKE 'image:%')
@@ -724,8 +747,7 @@ export function mediaRoutes(app: Hono<AppEnv>) {
           const a = await asset(c.env, owner, key)
           check(a.status === 'ready' && !isImage(a), 'Finish uploading first')
         }
-      await checkImages(c.env, owner, 'instagram', covers)
-      await checkImages(c.env, owner, 'youtube', thumbnails)
+      for (const { p, ids } of per) await checkImages(c.env, owner, p, ids)
       check(
         await c.env.DB.prepare(`SELECT ${room} AS ok`)
           .bind(...fits)

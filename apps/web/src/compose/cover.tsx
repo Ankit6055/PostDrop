@@ -12,21 +12,27 @@ import { Segments } from '../shared/page'
 import { platformName, type Cover, type Text } from './draft'
 
 // What each platform calls the still image it shows for a video.
-export const coverName = { instagram: 'Cover', youtube: 'Thumbnail' } as const
+export const coverName = { instagram: 'Cover', youtube: 'Thumbnail', linkedin: 'Cover' } as const
 export const coverOf = (p: Platform, t: Partial<Text>) =>
-  p === 'instagram' ? t.cover : t.thumbnail
+  p === 'instagram' ? t.cover : p === 'linkedin' ? t.still : t.thumbnail
 export const coverText = (p: Platform, cover: Cover | null) =>
-  p === 'instagram' ? { cover } : { thumbnail: cover }
+  p === 'instagram'
+    ? { cover }
+    : p === 'linkedin'
+      ? { still: cover }
+      : { thumbnail: cover }
 
 const about = {
   instagram:
     'Shown before your Reel plays. Without one, Instagram uses the first frame.',
   youtube:
     'Shown before your Short plays, if your channel can use custom thumbnails. Otherwise, YouTube picks a frame.',
+  linkedin: 'Shown before your video plays. Without one, LinkedIn picks a frame.',
 }
 const automatic = {
   instagram: 'Instagram shows the first frame.',
   youtube: 'YouTube picks a frame.',
+  linkedin: 'LinkedIn picks a frame.',
 }
 function stamp(time: number) {
   const tenths = Math.round(time * 10)

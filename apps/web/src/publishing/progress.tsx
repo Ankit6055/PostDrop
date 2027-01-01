@@ -71,7 +71,9 @@ function about({ target, job }: Item) {
   if (job?.status === 'processing')
     return target.provider === 'youtube'
       ? 'YouTube has your video and is processing it. This often takes a few minutes.'
-      : 'Instagram is preparing your Reel. This often takes a few minutes.'
+      : target.provider === 'linkedin'
+        ? 'LinkedIn is processing your video, and PostDrop posts it once that’s done. This often takes a few minutes.'
+        : 'Instagram is preparing your Reel. This often takes a few minutes.'
   if (job?.status !== 'uploading') return 'Getting your post ready.'
   // It's also set for the moment that the first request takes.
   if (job.again && job.again > Date.now() && job.updated < Date.now() - 10000)

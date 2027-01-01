@@ -1,7 +1,7 @@
 # PostDrop
 
 **The site runs in live mode with YouTube only, and publishing is on (`ALLOW_PUBLISH` in `wrangler.jsonc`).
-Instagram shows as coming soon until its keys are set.** The verification log below tracks each phase, and
+Instagram and LinkedIn show as coming soon until their keys are set.** The verification log below tracks each phase, and
 where it says "hosted demo", it describes the site before 2026-12-29.
 
 | Folder      | What                                   |
@@ -21,7 +21,7 @@ next to `db` and `lib`.
 [Open the Cloudflare demo](https://postdrop.stream)
 
 The hosted demo uses real sessions, D1, private R2 and Cloudflare Workflows.
-Instagram and YouTube use sample accounts and simulated responses. With
+Instagram, YouTube and LinkedIn use sample accounts and simulated responses. With
 `MODE=demo` and no R2 signing keys, the authenticated API streams parts into
 the private bucket. With signing keys, browsers send parts straight to R2. Either
 way the hosted demo allows 64 MB per file, 256 MB per creator and 1 GB in total,
@@ -188,7 +188,7 @@ Shorts to every channel.
 Local typecheck, build and tests cover two demo identities, confirmation
 ownership, replay, replacement, disconnect and secret omission. Start with
 MODE=demo. In an isolated live environment, set the values in .dev.vars.example
-and register `{BETTER_AUTH_URL}/api/connect/{instagram|youtube}/callback`
+and register `{BETTER_AUTH_URL}/api/connect/{instagram|youtube|linkedin}/callback`
 for each provider. Use Google offline upload plus read-only access for channel and processing
 checks. Tokens are encrypted with a separate AES-GCM key. Keep that key stable.
 Disconnecting YouTube also ends the access at Google (see below). Instagram has to be
@@ -209,6 +209,26 @@ token never expires, so nothing renews it. If one is set to expire, its account 
 be reconnected. `IG_CLIENT_SECRET` is the Meta app's secret, not an Instagram one, and
 Instagram stays "coming soon" until it is set. One sign-in can share several accounts,
 and each is confirmed by itself. All of this has only run against mocks.
+
+LinkedIn is for personal profiles. Company Pages need other permissions and aren't there yet.
+`LI_CLIENT_ID` and `LI_CLIENT_SECRET` are secrets, set like the others, and there are two kinds of
+app they can belong to:
+
+- **Posting only.** Add the products *Share on LinkedIn* and *Sign In with LinkedIn using OpenID
+  Connect* to an app. Both are granted at once. It asks for `openid profile w_member_social`.
+- **Posting and statistics.** LinkedIn has to approve the app for its
+  [Community Management API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management-app-review),
+  which has to be a new app's only product. Then set `LI_ANALYTICS` to `true`. It asks for
+  `r_basicprofile w_member_social r_member_postAnalytics r_member_profileAnalytics`. Until
+  LinkedIn upgrades it, the app gets 500 calls a day, and 100 for each member. Opening Analytics
+  can take over 80 of those, so numbers are kept for three hours, and a post that finds none left
+  fails until midnight UTC.
+
+Changing from one app to the other means that every profile has to be reconnected. Access lasts
+60 days. Only approved partners get a token to renew it, so other accounts ask to be reconnected
+in the last week. `LI_VERSION` is the month of LinkedIn's API, which LinkedIn turns off about a
+year later. Posts then fail with `setup` in the log, and the version has to be raised.
+All of this has only run against mocks (`linkedin.mjs`).
 
 Unverified gates — confirm exact professional handle and owned channel with
 app testers, reject personal Instagram accounts and denied scopes, revoke and
@@ -414,7 +434,9 @@ are more.
 
 #### Analytics
 One account at a time, under `/api/analytics/:account` (`insights.ts`). `instagram.ts` and
-`youtube.ts` ask the platforms, through `ask.ts`.
+`youtube.ts` ask the platforms, through `ask.ts`, and so does `linkedin.ts`. LinkedIn doesn't let
+apps list a member's posts, so only those published with PostDrop are shown. Its terms allow
+keeping numbers for 48 hours, so they're deleted after one day and growth isn't tracked.
 
 | Route | What it has | Kept for |
 | --- | --- | --- |
@@ -552,8 +574,10 @@ collaborators and carry the AI label. YouTube Shorts can have tags and the label
 altered or synthetic content. An account with its own text has its own options.
 These have only run against mocked providers too.
 
+LinkedIn posts have their own text, a cover, and a choice between everyone and connections only.
+
 #### Limits, recovery and unsaved work
-A creator can start 50 Instagram and 20 YouTube posts a day (`daily` in `jobs.ts`). In
+A creator can start 50 Instagram, 20 YouTube and 20 LinkedIn posts a day (`daily` in `jobs.ts`). In
 live mode all creators together share 100 YouTube uploads a day, Google's default for a
 project. Set `YT_DAILY_UPLOADS` when Google grants another number. An Instagram account
 gets 50 posts in any 24 hours; Meta's pages say 50 in one place and 100 in another. YouTube
@@ -589,6 +613,12 @@ and a thumbnail takes 50. With the quota used up, it's looked at once an hour. A
 YouTube forgot starts over by itself, but only while no run has sent its end. Instagram access is extended by the cron
 during its last 30 days.
 
+A LinkedIn video goes up in the parts LinkedIn names, one or more per step, and the post follows
+once the video is processed. An app that may only post can be refused the look at a video, and
+then posts without it. LinkedIn has no way to look for a post, so when its answer to the post
+itself is lost, the job needs attention without a `fix`: nothing is ever sent a second time, and
+the creator is told to look on LinkedIn.
+
 The composer keeps unsaved work in the tab's session storage. Saving sends the
 version the edit started from, so a draft changed elsewhere is never overwritten.
 Apply migration 0009 before deploying this code. Provider behavior is still only
@@ -599,7 +629,8 @@ The facts about a video are stored when it is uploaded, and judged by `video.ts`
 they are used: when a draft opens, when a post is confirmed and before it starts. Facts
 from an older version are measured again first. Instagram gets at most 300,000,000 bytes,
 H.264 or HEVC, 4:2:0, progressive, 25 Mbps on average, and AAC in mono or stereo at 48 kHz
-or less. YouTube can use a larger original while Instagram gets its own export.
+or less. YouTube can use a larger original while Instagram gets its own export. LinkedIn gets
+the original, which has to be an MP4, from 75 KB to 500 MB and from 3 seconds to 30 minutes.
 
 An index at the end of the file only leads to a note, since cameras write files that way.
 Left to Meta: edit lists, closed GOPs, peak bitrate and the 128 kbps for sound.

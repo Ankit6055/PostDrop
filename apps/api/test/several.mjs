@@ -279,7 +279,7 @@ test('one consent for several accounts asks about each, the meant one first', as
 test('a platform without keys is coming soon, and can’t be connected', async (t) => {
   const w = live(t)
   const { soon } = await w.call('/api/accounts', null, 'GET')
-  assert.deepEqual(soon, ['youtube'])
+  assert.deepEqual(soon, ['youtube', 'linkedin'])
   const refused = await w.call('/api/connect/youtube', {})
   assert.deepEqual(refused, { error: 'YouTube is coming soon.' })
   assert.match((await w.call('/api/connect/instagram', {})).url, /^https:\/\/www\.facebook\.com\/dialog\/oauth\?/)

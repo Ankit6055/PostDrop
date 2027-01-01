@@ -2,7 +2,7 @@
 // are stored, the verdict isn't, so a changed rule covers older videos too.
 
 // Goes up when `measure` learns something new. Older facts are measured again.
-export const measured = 2
+export const measured = 3
 export type Facts = {
   measured?: number
   width: number
@@ -19,6 +19,8 @@ export type Facts = {
   interlaced?: boolean
   // Whether the index comes before the video itself.
   front?: boolean
+  // Whether it's a QuickTime file, and not an MP4.
+  mov?: boolean
 }
 // Meta's reference for Reels says 300 MB, its Postman collection 1 GB.
 export const maxReel = 300_000_000
@@ -121,9 +123,30 @@ function shortProblem(f: Facts) {
     )
   return found.join(' ')
 }
+// LinkedIn's page for its Videos API. It names no codecs.
+const maxUpdate = 500_000_000
+function updateProblem(f: Facts, size: number) {
+  const found: string[] = []
+  if (f.mov)
+    found.push('This is a MOV file. LinkedIn needs an MP4.')
+  if (size > maxUpdate)
+    found.push(`This video is ${weight(size)}. LinkedIn takes up to 500 MB.`)
+  if (size < 75_000)
+    found.push('This file is too small for LinkedIn, which needs at least 75 KB.')
+  if (f.duration < 3)
+    found.push(
+      `This video is ${under(f.duration)} seconds long. LinkedIn needs at least 3.`,
+    )
+  if (f.duration > 1800)
+    found.push(
+      `This video is ${time(f.duration)} long. LinkedIn takes up to 30 minutes.`,
+    )
+  return found.join(' ')
+}
 export const judge = (f: Facts, size: number) => ({
   instagram: reelProblem(f, size),
   youtube: shortProblem(f),
+  linkedin: updateProblem(f, size),
   // Cameras often write files this way, and Instagram may well take them.
   advice:
     f.front === false

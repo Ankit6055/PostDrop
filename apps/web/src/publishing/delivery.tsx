@@ -158,6 +158,7 @@ function missing(p: Platform, t: Text) {
     return crowded(t.caption)
       ? 'Use up to 30 hashtags and 20 mentions in the caption.'
       : ''
+  if (p === 'linkedin') return t.commentary?.trim() ? '' : 'Add some text first.'
   const parts = [
     !t.title.trim() && 'a title',
     !t.privacy && 'the visibility',
@@ -723,7 +724,7 @@ export function Publishing({
                       <div className={acts}>
                         <button
                           type="button"
-                          className="secondary"
+                          className="secondary max-w-full whitespace-normal"
                           onClick={() => manage(p)}
                         >
                           <Plus />

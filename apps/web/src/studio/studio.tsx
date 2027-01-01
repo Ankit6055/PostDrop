@@ -110,6 +110,7 @@ export type Video = {
   duration: number
   instagram: string
   youtube: string
+  linkedin: string
   advice?: string
 }
 // Tells whether the composer still matches what was opened or saved.
@@ -249,7 +250,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   // Files picked since the page opened keep playing from here once uploaded.
   const [local, setLocal] = useState<Record<string, string>>({})
   const [look, setLook] = useState<Look>({
-    p: d.instagram || !d.youtube ? 'instagram' : 'youtube',
+    p: platforms.find((x) => d[x]) ?? 'instagram',
   })
   const [video, setVideo] = useState(restored?.video ?? null),
     [extra, setExtra] = useState(restored?.extra ?? null)
@@ -378,7 +379,9 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   }
   async function open(key?: string) {
     const p = key ? await api('/posts/' + key) : null
-    const saved: Draft = { ...empty, ...p?.draft }
+    // One from before LinkedIn was added doesn't go there by itself.
+    const since = p && { linkedin: undefined, commentary: undefined }
+    const saved: Draft = { ...empty, ...since, ...p?.draft }
     // A saved draft only gets accounts that are shown, and a post that was sent
     // stays as it was.
     const next =
@@ -478,7 +481,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const unsent = others.map(jobFor).some((j) => !j || j.status === 'canceled')
   const tidy = settle(draft, offered)
   async function save(key = id, from = base) {
-    if (!video || (!draft.instagram && !draft.youtube))
+    if (!video || !platforms.some((p) => draft[p]))
       throw Error('Choose a video and at least one destination.')
     conflicted.current = true
     const { updated } = await api(
@@ -680,10 +683,12 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const image = coverOf(target.p, target.text)
   // A frame of the video that is being replaced isn't one of the new video.
   const cover = fresh && image?.frame ? null : image
-  const alike = !target.own && draft.cover?.id === draft.thumbnail?.id
+  // LinkedIn's is always its own.
+  const pair = target.p !== 'linkedin'
+  const alike = pair && !target.own && draft.cover?.id === draft.thumbnail?.id
   const opposite = target.p === 'instagram' ? 'youtube' : 'instagram'
   const shares =
-    !target.own && draft[opposite] && !allOwn(draft, opposite, offered ?? [])
+    pair && !target.own && !!draft[opposite] && !allOwn(draft, opposite, offered ?? [])
   function setCover(next: Cover | null, same: boolean) {
     const change = coverText(target.p, next)
     if (!target.own)
@@ -702,8 +707,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const editing = (p: Platform) => (next: Partial<Draft>, id?: string) => {
     if (next.channels) learn(user.id, p, draft.channels, next.channels)
     edit(next)
-    const other = p === 'instagram' ? 'youtube' : 'instagram'
-    setLook({ p: next[p] === false && draft[other] ? other : p, id })
+    const other = platforms.find((x) => x !== p && draft[x])
+    setLook({ p: (next[p] === false && other) || p, id })
   }
   function picker(alt = false, urgent = false) {
     const current = alt ? extra : video
@@ -1041,6 +1046,18 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     busy={busy}
                   />
                 )}
+                {offers.includes('linkedin') && (
+                  <ChannelCard
+                    key={id + 'linkedin'}
+                    p="linkedin"
+                    d={draft}
+                    edit={editing('linkedin')}
+                    accounts={offered ?? []}
+                    problem={video?.linkedin}
+                    footage={footage(video)}
+                    busy={busy}
+                  />
+                )}
               </fieldset>
               {accounts && offered && video && (
                 <fieldset className="publishing min-w-0" disabled={busy}>
@@ -1059,6 +1076,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                     problems={{
                       instagram: (extra || video).instagram,
                       youtube: video.youtube,
+                      linkedin: video.linkedin,
                     }}
                     demo={accounts.mode === 'demo'}
                     paused={accounts.paused}

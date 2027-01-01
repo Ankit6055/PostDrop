@@ -117,7 +117,7 @@ try {
   await p.getByLabel('Title').fill('My trail')
   await pick(dropdown(p, 'Visibility'), 'Public')
   await pick(dropdown(p, 'Made for kids?'), 'No')
-  const [reel, short] = [p.locator('.channel').first(), p.locator('.channel').last()]
+  const [reel, short] = [p.locator('.channel').first(), p.locator('.channel').nth(1)]
   await reel.getByText('More options').click()
   const people = reel.getByLabel('Collaborators')
   await people.fill('@Second.Creator, not a name')

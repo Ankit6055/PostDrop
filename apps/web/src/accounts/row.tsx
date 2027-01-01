@@ -112,7 +112,10 @@ function warning(a: Account, scheduled: Job[]) {
 const profile = (a: Account) =>
   a.provider === 'instagram'
     ? 'https://www.instagram.com/' + encodeURIComponent(a.label.trim().slice(1))
-    : 'https://www.youtube.com/channel/' + encodeURIComponent(a.external)
+    : a.provider === 'linkedin'
+      ? // LinkedIn's name for a member has no page, so this opens their own.
+        'https://www.linkedin.com/in/me/'
+      : 'https://www.youtube.com/channel/' + encodeURIComponent(a.external)
 
 function Options({
   account: a,
@@ -229,7 +232,9 @@ export function AccountRow({
       ),
       note:
         !over &&
-        (a.insights === false ? (
+        (a.posting ? (
+          'Posting only.'
+        ) : a.insights === false ? (
           <>
             Posting only.{' '}
             <button

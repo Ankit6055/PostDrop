@@ -35,7 +35,7 @@ const id = Object.fromEntries(
   ),
 )
 const facts =
-  '{"measured":2,"width":180,"height":320,"duration":4,"codec":"avc","fps":30,"audio":null}'
+  '{"measured":3,"width":180,"height":320,"duration":4,"codec":"avc","fps":30,"audio":null}'
 const draft = {
   original: id.video,
   alternate: null,

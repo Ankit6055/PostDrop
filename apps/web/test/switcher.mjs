@@ -559,7 +559,8 @@ async function choices() {
   await pick(dropdown(p, 'Made for kids?'), 'No')
   await s.upload('chosen.mp4')
   await p.locator('.publishing').waitFor({ timeout: 15000 })
-  assert.deepEqual(await s.rows(), [ig, yt])
+  // LinkedIn has no account here, so its row only leads to connecting one.
+  assert.deepEqual(await s.rows(), [ig, yt, 'LinkedIn'])
   await s.schedule()
   await s.said('Scheduled for 2 accounts.')
   await only(yt)

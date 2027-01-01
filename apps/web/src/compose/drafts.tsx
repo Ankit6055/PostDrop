@@ -60,7 +60,11 @@ export function DraftRow({
     const texts = channels.length ? visible.map((c) => c.custom ?? d) : [d]
     return texts.map((t) => ({
       cover: coverOf(p, t)?.id,
-      excerpt: (p === 'instagram' ? t.caption : t.description)?.trim(),
+      excerpt: {
+        instagram: t.caption,
+        youtube: t.description,
+        linkedin: t.commentary,
+      }[p]?.trim(),
       video: (p === 'instagram' && d.alternate) || d.original,
     }))
   })
@@ -140,7 +144,7 @@ export function DeleteDraft({
         <p>
           {inUse
             ? 'Cancel its scheduled posts, or wait for publishing to finish. Then you can delete it.'
-            : 'This permanently deletes the draft, its video and its covers from PostDrop. Anything already published stays on Instagram and YouTube.'}
+            : 'This permanently deletes the draft, its video and its covers from PostDrop. Anything already published stays on the platforms.'}
         </p>
         {inUse
           ? !active.every(shows) && (
