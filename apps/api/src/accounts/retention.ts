@@ -52,10 +52,10 @@ export async function retain(e: Env) {
     // Statistics nobody looked at for a week. They're read again when needed.
     e.DB.prepare('DELETE FROM account_insights WHERE at<?').bind(now - 7 * day),
     // LinkedIn allows 48 hours for what members did. An answer can hold numbers
-    // that were a day old already.
+    // that were a day old already, and this runs every five minutes.
     e.DB.prepare(
       "DELETE FROM account_insights WHERE at<? AND account IN (SELECT id FROM connected_accounts WHERE provider='linkedin')",
-    ).bind(now - day),
+    ).bind(now - 0.9 * day),
     // Only today's count matters. A week of them helps when something is off.
     e.DB.prepare('DELETE FROM youtube_uploads WHERE day<?').bind(
       dayOf(now - 7 * day),
