@@ -314,6 +314,16 @@ real account. Each needs four, in `apps/web/public/changelog/`, so that it fits 
 and screen: `<name>-light.webp` and `<name>-dark.webp` at 1800 × 1125, and the same of the phone
 layout as `<name>-light-phone.webp` and `<name>-dark-phone.webp` at 780 × 1280. Guides are in `guides.ts` next to it. New ones also go in `llms.txt`.
 
+#### Search engines and AI assistants
+ChatGPT, Claude and Perplexity find the site with crawlers of their own, and `robots.txt` lets all of
+them in. Its `Content-Signal` line also allows training; change `ai-train` to `no` to stop that.
+An address that isn't a page gets a real 404, and `_headers` keeps the copies of the site at
+workers.dev out of search results. A new page of the app has to be added to `shown` in
+`apps/api/src/index.ts`, or it gets that 404 too.
+
+After a deploy that adds or changes a page, run `pnpm indexnow`. It tells Bing and the other search
+engines in IndexNow right away. Google doesn't take part: use Search Console for it.
+
 #### Account deletion and YouTube retention
 `DELETE /api/users/:id` erases the signed-in creator's records, sessions and R2
 objects. It is refused while a post is uploading or processing, and a failed

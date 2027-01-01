@@ -10,6 +10,7 @@
     "typecheck": "tsc -p apps/web && tsc -p apps/api",
     "build": "pnpm typecheck && vite build",
     "deploy": "pnpm build && wrangler deploy",
+    "indexnow": "node apps/web/indexnow.mjs",
     "cf-typegen": "wrangler types apps/api/worker-configuration.d.ts --env-interface CloudflareBindings",
     "auth:generate": "auth generate --config apps/api/src/lib/auth-cli.ts --output apps/api/src/db/auth-schema.ts --yes",
     "db:generate": "drizzle-kit generate",

@@ -14,8 +14,8 @@ type Page = {
   path: string
   title: string
   description: string
-  // For the sitemap.
-  date: string
+  // For the sitemap, which leaves out a page without one. So do search engines.
+  date?: string
   body: string
   // What search engines may show about an article.
   article?: boolean
@@ -92,6 +92,15 @@ function pages(operator: Operator): Page[] {
       date,
       body: policy(terms),
     },
+    {
+      // What the API sends, with that status, for an address that isn't one.
+      path: '/404',
+      title: 'Page not found',
+      description: 'There’s no page at this address.',
+      body: `
+<h1>There’s no page here</h1>
+<p>The address may be mistyped, or the page may have moved. Try the <a href="/">home page</a> or the <a href="/changelog">changelog</a>.</p>`,
+    },
   ]
 }
 
@@ -109,6 +118,7 @@ function render(page: Page, home: string, styles: string) {
     headline: page.title,
     description: page.description,
     datePublished: page.date,
+    dateModified: page.date,
     image: image && site + image,
     mainEntityOfPage: url,
     author: { '@type': 'Organization', name: 'PostDrop', url: site + '/' },
@@ -123,7 +133,7 @@ function render(page: Page, home: string, styles: string) {
     ${script}
     <title>${title} • PostDrop</title>
     <meta name="description" content="${description}" />
-    <link rel="canonical" href="${url}" />
+    ${page.date ? `<link rel="canonical" href="${url}" />` : '<meta name="robots" content="noindex" />'}
     <meta property="og:type" content="${page.article ? 'article' : 'website'}" />
     <meta property="og:site_name" content="PostDrop" />
     <meta property="og:title" content="${title}" />
@@ -158,7 +168,10 @@ function render(page: Page, home: string, styles: string) {
 const sitemap = (list: Page[]) => `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${site}/</loc></url>
-${list.map((p) => `  <url><loc>${site + p.path}</loc><lastmod>${p.date}</lastmod></url>`).join('\n')}
+${list
+  .filter((p) => p.date)
+  .map((p) => `  <url><loc>${site + p.path}</loc><lastmod>${p.date}</lastmod></url>`)
+  .join('\n')}
 </urlset>
 `
 

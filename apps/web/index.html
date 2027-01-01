@@ -19,6 +19,26 @@
       } catch {}
       document.documentElement.dataset.theme = theme
 
+      // Ask for the home page's largest picture now. The app would only ask once
+      // it draws the page. Keep these in step with the picture in landing.tsx.
+      try {
+        const path = location.pathname
+        const studio =
+          localStorage.getItem('postdrop-signed-in') === '1' ||
+          sessionStorage.getItem('postdrop-signing-in')
+        if (path === '/home' || (path === '/' && !studio))
+          document.head.append(
+            Object.assign(document.createElement('link'), {
+              rel: 'preload',
+              as: 'image',
+              fetchPriority: 'high',
+              imageSizes: '(max-width: 760px) min(66vw, 340px), 28vw',
+              imageSrcset:
+                '/camera-480.webp 480w, /camera-800.webp 800w, /camera.webp 1254w',
+            }),
+          )
+      } catch {}
+
       // An update can remove a file that this page still names. Loading the page
       // again gets the new names. Only once, or a file that stays away would keep
       // it going. The app calls this too, for the files it loads later.
@@ -76,7 +96,11 @@
       content="Upload one video, tailor your Instagram Reel and YouTube Short separately, attach an alternate export for Instagram when needed, and schedule or retry each destination independently."
     />
     <meta property="og:url" content="https://postdrop.stream/" />
-    <meta name="twitter:card" content="summary" />
+    <meta
+      property="og:image"
+      content="https://postdrop.stream/changelog/create-dark.webp"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
       content="PostDrop • Schedule Instagram Reels and YouTube Shorts"

@@ -479,14 +479,21 @@ test('a page gets the app, and a file that is gone never does', async (t) => {
   const asked = []
   const ASSETS = {
     fetch: async (request) => {
-      asked.push(new URL(request.url).pathname)
+      asked.push(new URL(request.url ?? request).pathname)
       return new Response('the app')
     },
   }
   const { call } = world(t, { ASSETS })
-  for (const path of ['/sign-in', '/privacy', '/home', '/what.ever/page'])
+  for (const path of ['/sign-in', '/sign-up/', '/home'])
     assert.equal((await call(null, 'GET ' + path)).text, 'the app', path)
-  assert.deepEqual(asked, ['/', '/', '/', '/'])
+  assert.deepEqual(asked.splice(0), ['/', '/', '/'])
+  // Search engines take a page that isn't one for a copy of the home page.
+  for (const path of ['/nothing', '/home/nothing', '/what.ever/page']) {
+    const { status, headers } = await call(null, 'GET ' + path)
+    assert.equal(status, 404, path)
+    assert.equal(headers.get('cache-control'), 'no-store', path)
+  }
+  assert.deepEqual(asked, ['/404', '/404', '/404'])
   // A browser that keeps the page as a script stays blank.
   for (const path of ['/static/index-old.js', '/assets/index-old.css', '/old.webp', '/.env']) {
     const { status, headers, text } = await call(null, 'GET ' + path)
@@ -495,5 +502,5 @@ test('a page gets the app, and a file that is gone never does', async (t) => {
   }
   assert.equal((await call('owner', 'GET /api/nothing')).status, 404)
   assert.equal((await call(null, 'POST /sign-in', {})).status, 404)
-  assert.equal(asked.length, 4)
+  assert.equal(asked.length, 3)
 })
