@@ -322,7 +322,8 @@ function uploadOf(value: any, size: number): Upload | undefined {
   const parts = (value?.uploadInstructions ?? []).map((x: any) => ({
     url: String(x.uploadUrl),
     first: Number(x.firstByte),
-    last: Number(x.lastByte),
+    // Its own example names the end of a whole part, beyond the file's.
+    last: Math.min(Number(x.lastByte), size - 1),
   })) as Upload['parts']
   let next = 0
   for (const { url, first, last } of parts) {
