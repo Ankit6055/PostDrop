@@ -241,14 +241,14 @@ export function Posts({
                     </div>
                     <PostPicture className={postArt} cover={j.cover} video={j.video} />
                     <div className="grid min-w-0 grid-cols-1 gap-1.5">
-                      <h3 className="text-md leading-snug font-[600] tracking-[-0.01em]" dir="auto">
+                      <h3 className="text-left text-md leading-snug font-[600] tracking-[-0.01em]" dir="auto">
                         <FileName>{j.title || posts.find((p) => p.id === j.post)?.name || 'Video'}</FileName>
                       </h3>
                       {j.excerpt && (
-                        <p className="line-clamp-2 max-w-[65ch] text-sm text-muted" dir="auto">{j.excerpt}</p>
+                        <p className="line-clamp-2 max-w-[65ch] text-left text-sm text-muted" dir="auto">{j.excerpt}</p>
                       )}
-                      <span className="flex items-center gap-1.5 text-caption">
-                        <PlatformIcon name={j.provider} />
+                      <span className="flex gap-1.5 text-caption">
+                        <PlatformIcon name={j.provider} className="on-first-line" />
                         <span className="sr-only">{platformName[j.provider]}</span>
                         <bdi>{j.label || 'Disconnected account'}</bdi>
                       </span>

@@ -63,11 +63,12 @@ export function usePictures(on: unknown) {
   return pictures
 }
 
-// The first letter of the name shows until there's a picture.
+// The first letter of the name shows until there's a picture. It stays at the top
+// of a name with several lines.
 export const Mark = ({ label, picture }: { label: string; picture?: string }) => (
   <span
     aria-hidden
-    className="mark grid size-9 flex-none place-items-center overflow-hidden rounded-full bg-soft text-[min(0.875rem,18px)] font-[580]"
+    className="mark grid size-9 flex-none self-start place-items-center overflow-hidden rounded-full bg-soft text-[min(0.875rem,18px)] font-[580]"
   >
     <Photo src={picture}>{initial(label)}</Photo>
   </span>

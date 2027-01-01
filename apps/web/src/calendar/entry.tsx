@@ -8,6 +8,7 @@ import {
 } from '../shared/icons'
 import type { DragEvent } from 'react'
 import { count, status } from '../publishing/delivery'
+import { brief } from '../shared/brief'
 import { when } from '../shared/page'
 import type { Slot } from '../shared/dates'
 import { time, clock } from './time'
@@ -125,7 +126,7 @@ export function Chip({
         className="truncate in-[.agenda]:tabular-nums in-[.day-list]:block in-[.month]:min-w-0 in-[.month]:tabular-nums @max-[5.25rem]:in-[.event_.chip:has(em)]:hidden @max-[4.5rem]:hidden"
         dir="auto"
       >
-        {slot.name}</b>
+        {brief(slot.name)}</b>
     </button>
   )
 }

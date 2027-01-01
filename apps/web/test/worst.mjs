@@ -232,6 +232,9 @@ async function sweep(views, state, { large = false, only } = {}) {
           panel.scrollWidth > panel.clientWidth
         )
           found.add('the page scrolls sideways')
+        // Beside the sidebar, only the view scrolls, never the page around it.
+        if (innerWidth > 740 && document.documentElement.scrollHeight > innerHeight)
+          found.add('empty space below the studio')
         // What a dialog asks can be answered without scrolling first.
         for (const el of document.querySelectorAll('dialog[open] .bar:last-child button'))
           if (!large && el.getBoundingClientRect().bottom > innerHeight)
@@ -297,6 +300,39 @@ async function sweep(views, state, { large = false, only } = {}) {
           const text = el.children.length ? '' : el.textContent.trim()
           if (text.length > 5 && box.width < 40 && box.height > 60)
             found.add('one letter per line: ' + name)
+        }
+        // A label on two lines doesn't push its number below the others.
+        for (const row of document.querySelectorAll('.channel-row dl')) {
+          const tops = [...row.querySelectorAll('dd')].map((el) => el.getBoundingClientRect().top)
+          if (Math.max(...tops) - Math.min(...tops) > 1)
+            found.add('numbers out of line: ' + row.textContent)
+        }
+        // An account's icon is beside the first line of its name.
+        for (const icon of document.querySelectorAll('.record .platform')) {
+          if (!icon.checkVisibility()) continue
+          const name = document.createRange()
+          name.selectNodeContents(icon.parentElement.querySelector('bdi'))
+          const [line] = name.getClientRects()
+          const at = icon.getBoundingClientRect()
+          if (Math.abs(at.top + at.height / 2 - line.top - line.height / 2) > 4)
+            found.add('adrift: the icon of ' + name.toString())
+        }
+        // Titles begin at the same side, whatever language they're in.
+        for (const title of document.querySelectorAll('article h3[dir]')) {
+          if (!title.checkVisibility()) continue
+          const text = document.createRange()
+          text.selectNodeContents(title)
+          if (text.getBoundingClientRect().left > title.getBoundingClientRect().left + 2)
+            found.add('at the other side: ' + title.textContent)
+        }
+        // The sidebar has the same width however large its text is.
+        const logo = document.querySelector('.sidebar:not(.narrow) .brand')?.getBoundingClientRect()
+        const fold = document.querySelector('.sidebar:not(.narrow) .side-top button')?.getBoundingClientRect()
+        if (fold && logo.right > fold.left) found.add('the logo covers the button beside it')
+        for (const badge of document.querySelectorAll('.sidebar .badge')) {
+          const text = document.createRange()
+          text.selectNodeContents(badge)
+          if (text.getClientRects().length > 1) found.add('on two lines: the count ' + badge.textContent)
         }
         // What it was before is beside every number of an account, or below all.
         for (const row of large ? [] : document.querySelectorAll('.channel-row dl')) {

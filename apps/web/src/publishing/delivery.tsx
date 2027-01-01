@@ -199,10 +199,14 @@ function rowsFor(
 
 // By the width of the list, which is beside the preview. In ems, so that large
 // text gets the room it needs.
-const target =
-  'grid min-h-13 grid-cols-[15px_auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5 px-4 py-2.25 @max-[46em]:grid-cols-[18px_auto_minmax(0,1fr)_auto]'
+const target = (boxes: boolean) =>
+  'grid min-h-13 items-center gap-x-3 gap-y-1.5 py-2.25 pr-4 ' +
+  (boxes
+    ? 'grid-cols-[15px_auto_minmax(0,1fr)_auto_auto] pl-4 @max-[46em]:grid-cols-[18px_auto_minmax(0,1fr)_auto]'
+    : // Nothing to tick, so the icons begin where the boxes would.
+      'grid-cols-[0_auto_minmax(0,1fr)_auto_auto] pl-1 @max-[46em]:grid-cols-[0_auto_minmax(0,1fr)_auto]')
 const acts =
-  'acts flex flex-wrap items-center justify-end gap-1 empty:hidden @max-[46em]:col-[3/-1] @max-[46em]:justify-start @max-[46em]:has-[.quiet:first-child]:-ml-3'
+  'acts flex flex-wrap items-center justify-end gap-1 empty:hidden @max-[46em]:col-[3/-1] @max-[46em]:justify-start @max-[46em]:has-[.quiet:first-child]:-ml-3 max-md:@max-[46em]:has-[.quiet:first-child]:-ml-2 max-md:*:[.quiet]:px-2'
 const foot = 'flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5'
 
 export function Publishing({
@@ -273,6 +277,7 @@ export function Publishing({
   const ticked = (r: Row) =>
     open(r) && !r.reason && (picks[box(r)] ?? (!r.job && !away(r)))
   const chosen = rows.filter(ticked)
+  const boxes = rows.some(open)
   const outdated = rows.filter(
     (r) =>
       !away(r) &&
@@ -403,11 +408,11 @@ export function Publishing({
             const stopped = job?.status === 'attention' ? job.fix : null
             const reconnect = stopped === 'reconnect'
             return (
-              <div key={r.key} className={target}>
+              <div key={r.key} className={target(boxes)}>
                 {open(r) ? (
                   <input
                     type="checkbox"
-                    className="m-0 size-3.75 accent-ink max-md:size-4.5"
+                    className="m-0 size-3.75 accent-ink max-md:size-4.5 @max-[32em]:mt-[calc((1lh-15px)/2)] @max-[32em]:self-start @max-[32em]:max-md:mt-[calc((1lh-18px)/2)]"
                     aria-label={'Include ' + r.label}
                     checked={ticked(r)}
                     disabled={!!r.reason}
@@ -418,7 +423,10 @@ export function Publishing({
                 ) : (
                   <i />
                 )}
-                <PlatformIcon name={r.provider} />
+                <PlatformIcon
+                  name={r.provider}
+                  className="@max-[32em]:on-first-line"
+                />
                 <div className="grid">
                   <b className="min-w-0 wrap-anywhere">
                     <bdi>{r.label}</bdi>
@@ -562,7 +570,7 @@ export function Publishing({
                 snapshot[p] && !rows.some((r) => r.provider === p && r.text),
             )
             .map((p) => (
-              <div key={p} className={target}>
+              <div key={p} className={target(boxes)}>
                 <i />
                 <PlatformIcon name={p} />
                 {accounts.some((a) => a.provider === p) ? (
@@ -614,7 +622,7 @@ export function Publishing({
             </button>
           </div>
         )}
-        {rows.some(open) && (
+        {boxes && (
           <div className={foot}>
             <small className="mr-auto @max-[46em]:w-full">
               {paused
