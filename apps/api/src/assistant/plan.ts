@@ -40,9 +40,17 @@ export type Plan = z.infer<typeof plan>
 // What the model fills in. Limits are checked afterwards, so that it's told what
 // to change instead of failing.
 export const proposal = z.object({
+  // What was understood, which settlePlan holds the destinations to.
+  named: z
+    .array(z.enum(['instagram', 'youtube', 'account', 'other']))
+    .describe('Everything the creator names to post to in this message: each platform, other for a platform PostDrop doesn’t have, and account only if they write the name of an account, as in @name. Empty if nothing.'),
+  removed: z
+    .array(z.string())
+    .describe('Accounts of the current plan that the creator asks to take out, as in a1. Usually empty.'),
   destinations: z.array(
     z.object({
       account: z.string().describe('From Accounts, as in a1'),
+      today: z.boolean().describe('Whether the creator’s message says today or tonight for it'),
       at: z.string().nullable().describe('Local time, YYYY-MM-DDTHH:MM'),
     }),
   ),
@@ -81,32 +89,57 @@ const exists = (at: string) => {
   const d = new Date(at + 'Z')
   return !Number.isNaN(+d) && d.toISOString().startsWith(at)
 }
+// An account by the name the model has for it.
+type Known = { id: string; provider: string }
 // Turns what the model filled in into a plan, or says what's wrong with it.
 export function settlePlan(
-  { note: _, destinations, ...rest }: z.infer<typeof proposal>,
-  accounts: Map<string, string>,
+  { note: _, named, removed, destinations, ...rest }: z.infer<typeof proposal>,
+  accounts: Map<string, Known>,
   now: string,
-  // The times on the card, by account. A post that is out keeps its own, which
-  // must not hold back a change to the others.
-  kept = new Map<string, string | null>(),
+  // The card as it is now, if there is one.
+  current: Pick<Plan, 'destinations'> | null = null,
 ): Plan {
   const refuse = (why: string): never => {
     throw Error(why)
   }
-  if (!destinations.length) refuse('Choose at least one account.')
+  const find = (ref: string) =>
+    accounts.get(ref) ?? refuse(`There is no account ${ref}.`)
+  const kept = new Map(current?.destinations.map((d) => [d.account, d.at]))
   const seen = new Set<string>()
-  const list = destinations.map(({ account, at }) => {
-    const id = accounts.get(account) ?? refuse(`There is no account ${account}.`)
+  let list = destinations.map(({ account, today, at }) => {
+    const { id, provider } = find(account)
     if (seen.has(id)) refuse(`${account} is listed twice. Each account gets a post once.`)
     seen.add(id)
+    const place = { provider, account: id }
     if (at !== null && !(momentRe.test(at) && exists(at)))
       refuse(`${at} isn’t a time. Write YYYY-MM-DDTHH:MM.`)
+    if (at === null && today && !current)
+      refuse('The creator said today. Give their time if it’s still ahead. If it has passed, or they gave none, ask for one in text and don’t plan.')
+    // A post that is out keeps its time, which must not hold back a change to
+    // the others.
+    if (at === null || kept.get(id) === at) return { ...place, at }
     // This very minute means right away.
-    if (at === now) return { account: id, at: null }
-    if (at !== null && at < now && kept.get(id) !== at)
+    if (at === now) return { ...place, at: null }
+    if (at < now)
       refuse(`${at} has passed. It is ${now}. If you worked it out wrong, correct it. If the creator named that day, ask for another time and don’t plan.`)
-    return { account: id, at }
+    if (today && !current && at.slice(0, 10) !== now.slice(0, 10))
+      refuse(`The creator said today, and ${at} isn’t. If that time has passed today, ask for another time in text and don’t plan.`)
+    return { ...place, at }
   })
+  if (current) {
+    // What nobody asked to take out stays, since leaving it out would cancel it.
+    const out = new Set(removed.map((ref) => accounts.get(ref)?.id))
+    for (const { id, provider } of accounts.values())
+      if (kept.has(id) && !seen.has(id) && !out.has(id))
+        list.push({ provider, account: id, at: kept.get(id)! })
+    list = list.filter((d) => !out.has(d.account))
+  } else if (!named.includes('account')) {
+    // The defaults are only for posts that name nothing.
+    const asked = new Set<string>(named)
+    const wanted = list.filter((d) => asked.has(d.provider))
+    if (wanted.length) list = wanted
+  }
+  if (!list.length) refuse('Choose at least one account.')
   const collaborators = [
     ...new Set(rest.collaborators.map((x) => x.trim().replace(/^@/, '').toLowerCase())),
   ]
@@ -124,5 +157,10 @@ export function settlePlan(
   if (collaborators.length > 3) refuse('Instagram allows up to 3 collaborators.')
   if (!collaborators.every((x) => handleRe.test(x)))
     refuse('A collaborator isn’t an Instagram username.')
-  return { ...rest, destinations: list, tags, collaborators }
+  return {
+    ...rest,
+    destinations: list.map(({ account, at }) => ({ account, at })),
+    tags,
+    collaborators,
+  }
 }

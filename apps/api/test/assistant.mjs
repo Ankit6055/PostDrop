@@ -126,8 +126,11 @@ function world(t, answers = [], extra = {}) {
   }
   return { db, env, logs, sent, call, chat, told }
 }
+const to = (account, at, today = false) => ({ account, today, at })
 const proposed = (rest = {}) => ({
-  destinations: [{ account: 'a1', at: '2999-01-02T22:00' }, { account: 'a2', at: '2999-01-02T23:00' }],
+  named: [],
+  removed: [],
+  destinations: [to('a1', '2999-01-02T22:00'), to('a2', '2999-01-02T23:00')],
   caption: 'Chai',
   title: 'Chai',
   description: '',
@@ -172,7 +175,7 @@ test('a message becomes a plan for the creator’s own accounts, and nothing els
 })
 test('a plan that can’t be is sent back with the reason', async (t) => {
   const w = world(t, [
-    answer(['plan_post', proposed({ destinations: [{ account: 'a1', at: '2020-01-01T09:00' }] })]),
+    answer(['plan_post', proposed({ destinations: [to('a1', '2020-01-01T09:00')] })]),
     answer('What time instead?'),
   ])
   const { outputs, text, errors } = await w.chat('instagram on January 1st 2020 at 9')
@@ -183,18 +186,20 @@ test('a plan that can’t be is sent back with the reason', async (t) => {
   assert.ok(errors.every((e) => !/has passed/.test(e)))
 })
 test('every limit of the platforms holds for a plan', () => {
-  const accounts = new Map([['a1', ig], ['a2', yt]])
+  const accounts = new Map([['a1', { id: ig, provider: 'instagram' }], ['a2', { id: yt, provider: 'youtube' }]])
   const now = '2027-01-02T14:10'
   const settle = (rest) => settlePlan(proposed(rest), accounts, now)
-  const to = (at, account = 'a1') => ({ destinations: [{ account, at }] })
+  const only = (at, account = 'a1') => ({ destinations: [to(account, at)] })
   for (const [rest, why] of [
     [{ destinations: [] }, /at least one/],
-    [to(null, 'a9'), /no account a9/],
-    [{ destinations: [{ account: 'a1', at: null }, { account: 'a1', at: null }] }, /twice/],
-    [to('tomorrow'), /isn’t a time/],
-    [to('2027-02-30T10:00'), /isn’t a time/],
-    [to('2027-01-02T25:00'), /isn’t a time/],
-    [to('2027-01-02T14:09'), /has passed/],
+    [only(null, 'a9'), /no account a9/],
+    [{ destinations: [to('a1', null), to('a1', null)] }, /twice/],
+    [{ destinations: [to('a1', '2027-01-03T09:00', true)] }, /said today/],
+    [{ destinations: [to('a1', null, true)] }, /said today/],
+    [only('tomorrow'), /isn’t a time/],
+    [only('2027-02-30T10:00'), /isn’t a time/],
+    [only('2027-01-02T25:00'), /isn’t a time/],
+    [only('2027-01-02T14:09'), /has passed/],
     [{ caption: 'a'.repeat(2201) }, /2200/],
     [{ caption: '#a '.repeat(31) }, /30 hashtags/],
     [{ title: 'a'.repeat(101) }, /100 characters/],
@@ -206,15 +211,34 @@ test('every limit of the platforms holds for a plan', () => {
   ])
     assert.throws(() => settle(rest), why)
   // This minute means right away.
-  assert.equal(settle(to(now)).destinations[0].at, null)
-  assert.equal(settle(to('2027-01-02T14:11')).destinations[0].at, '2027-01-02T14:11')
+  assert.equal(settle(only(now)).destinations[0].at, null)
+  assert.equal(settle(only('2027-01-02T14:11')).destinations[0].at, '2027-01-02T14:11')
   const tidy = settle({ tags: ['#chai', ' chai ', ''], collaborators: ['@Second.Creator'] })
   assert.deepEqual([tidy.tags, tidy.collaborators], [['chai'], ['second.creator']])
 })
+test('a new plan goes where the creator said, and a changed one keeps the rest', () => {
+  const accounts = new Map([['a1', { id: ig, provider: 'instagram' }], ['a2', { id: yt, provider: 'youtube' }]])
+  const settle = (rest, current) =>
+    settlePlan(proposed(rest), accounts, '2027-01-02T14:10', current).destinations
+  const [first, second] = [{ account: ig, at: '2999-01-02T22:00' }, { account: yt, at: '2999-01-02T23:00' }]
+  assert.deepEqual(settle({}), [first, second])
+  assert.deepEqual(settle({ named: ['other', 'instagram'] }), [first])
+  // Only the destinations tell which account was named.
+  assert.deepEqual(settle({ named: ['account', 'youtube'] }), [first, second])
+  assert.deepEqual(settle({ named: ['other'] }), [first, second])
+  const later = to('a2', '2999-01-03T00:00')
+  const moved = { account: yt, at: later.at }
+  // Already out, and left out by the model.
+  const old = { destinations: [{ account: ig, at: '2020-01-01T09:00' }, second] }
+  assert.deepEqual(settle({ named: ['youtube'], destinations: [later] }, old), [moved, old.destinations[0]])
+  assert.deepEqual(settle({ removed: ['a1'], destinations: [later] }, old), [moved])
+  assert.deepEqual(settle({ removed: ['a1'] }, { destinations: [first, second] }), [second])
+  assert.throws(() => settle({ removed: ['a1', 'a2'] }, old), /at least one/)
+})
 test('a post that is out keeps its time while another one moves', async (t) => {
-  const out = { account: 'a1', at: '2020-01-01T09:00' }
-  const moved = { account: 'a2', at: '2999-01-02T23:30' }
-  const { note: _, ...plan } = proposed()
+  const out = to('a1', '2020-01-01T09:00')
+  const moved = to('a2', '2999-01-02T23:30')
+  const { note: _, named: __, removed: ___, ...plan } = proposed()
   const w = world(t, [answer(['plan_post', proposed({ destinations: [out, moved] })])])
   const { outputs } = await w.chat('youtube at 11:30', {
     plan: { ...plan, destinations: [{ account: ig, at: out.at }, { account: yt, at: '2999-01-02T23:00' }] },
@@ -273,7 +297,7 @@ test('memories have a limit, and need something in them', async (t) => {
 })
 test('the plan on the card goes along, with the edits made by hand', async (t) => {
   const w = world(t, [answer(['plan_post', proposed()])])
-  const { note: _, ...plan } = proposed({ title: 'Edited by hand' })
+  const { note: _, named: __, removed: ___, ...plan } = proposed({ title: 'Edited by hand' })
   await w.chat('an hour later', {
     messages: [
       { role: 'user', text: 'youtube at 11' },

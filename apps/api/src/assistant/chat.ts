@@ -18,7 +18,7 @@ import { asset, verdict } from '../media/media'
 import type { Facts } from '../media/video'
 import { check, input, report } from '../shared'
 import { forget, longest, memoriesOf, remember, rewrite } from './memories'
-import { plan, proposal, settlePlan } from './plan'
+import { plan, proposal, settlePlan, type Plan } from './plan'
 import { clock, describe, instructions } from './prompt'
 
 type Env = CloudflareBindings
@@ -102,16 +102,16 @@ function toolsFor(
   e: Env,
   owner: string,
   now: string,
-  accounts: Map<string, string>,
+  accounts: Parameters<typeof settlePlan>[1],
   saved: Map<string, string>,
-  kept: Map<string, string | null>,
+  current: Plan | null,
 ) {
   return {
     plan_post: tool({
       description: 'Shows the creator a plan to review. Publishes nothing.',
       inputSchema: proposal,
       execute: (asked) => ({
-        plan: settlePlan(asked, accounts, now, kept),
+        plan: settlePlan(asked, accounts, now, current),
         note: asked.note.trim(),
       }),
     }),
@@ -208,9 +208,9 @@ export function chatRoutes(app: Hono<AppEnv>) {
         e,
         owner,
         now,
-        new Map(accounts.map((a) => [a.ref, a.id])),
+        new Map(accounts.map((a) => [a.ref, a])),
         new Map(memories.map((m) => [m.ref, m.id])),
-        new Map(asked.plan?.destinations.map((d) => [d.account, d.at])),
+        asked.plan,
       ),
       // A plan that was accepted says everything, so no more is paid for.
       stopWhen: [
