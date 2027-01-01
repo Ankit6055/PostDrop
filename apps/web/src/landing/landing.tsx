@@ -702,7 +702,8 @@ function Landing({ signedIn }: { signedIn: boolean }) {
       </section>
       <footer className={wrap + 'bar border-t border-line py-10'}>
         <Brand className="min-h-10" />
-        <nav className="actions">
+        <nav className="actions flex-wrap">
+          <a href="/changelog">Changelog</a>
           <a href="/privacy">Privacy</a>
           <a href="/terms">Terms</a>
         </nav>
