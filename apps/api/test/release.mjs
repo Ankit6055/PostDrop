@@ -4,7 +4,7 @@ import { day, facts, live, text } from './live.mjs'
 import { claim, daily, failures, perAccount, rechecks, tick, uploads } from '../src/publishing/jobs.ts'
 import { retain } from '../src/accounts/retention.ts'
 import { run } from '../src/publishing/run.ts'
-import { midnight } from '../src/insights/statistics.ts'
+import { dayOf, midnight } from '../src/insights/statistics.ts'
 
 // Runs a job to its end as the workflow does, and returns its waits.
 async function finish(w, id) {
@@ -105,27 +105,50 @@ test('two requests at once can’t both take a creator’s last place', async (t
       200,
     )
 })
-test('all creators share what YouTube allows the app', async (t) => {
+test('posts that wait for a day don’t take what YouTube allows the app', async (t) => {
   for (const limit of [undefined, '30']) {
     const w = live(t)
     if (limit) w.env.YT_DAILY_UPLOADS = limit
     const all = Number(limit ?? uploads)
     const account = await w.connect('u', 'youtube', 'E1')
     const start = pacific(3)
-    for (let i = 0; i < all - 1; i++) {
-      const owner = 'o' + Math.floor(i / 20)
-      if (i % 20 === 0) w.user(owner)
-      w.job({ owner, due: start + i })
+    // More creators than it takes to fill the day, each with a channel of their own.
+    for (let i = 0; i < all + daily.youtube; i++) {
+      const owner = 'o' + Math.floor(i / daily.youtube)
+      if (i % daily.youtube === 0) w.user(owner)
+      w.job({ owner, external: 'C' + owner, due: start + i })
     }
-    const both = await Promise.all(
-      [0, 1].map((i) => w.send(w.post([['youtube', account]]), 'youtube', 'E1', { due: start + 5000 + i })),
-    )
-    assert.deepEqual(statuses(both), [200, 409])
-    assert.match(both.find((r) => r.status === 409).body.error, /for all creators together/)
-    assert.equal(count(w, '1'), all)
-    const next = await w.send(w.post([['youtube', account]]), 'youtube', 'E1', { due: start + 26 * 3600000 })
-    assert.equal(next.status, 200)
+    const mine = await w.send(w.post([['youtube', account]]), 'youtube', 'E1', { due: start + 5000 })
+    assert.equal(mine.status, 200)
+    // Only uploads that started do.
+    w.db.prepare('INSERT INTO youtube_uploads(day,used) VALUES(?,?)').run(dayOf(Date.now()), all)
+    const now = await w.send(w.post([['youtube', account]]), 'youtube', 'E1')
+    assert.equal(now.status, 409)
+    assert.match(now.body.error, /for all creators together/)
   }
+})
+test('a channel connected to many creators gets one creator’s posts a day', async (t) => {
+  const w = live(t)
+  const start = pacific(3)
+  const inDay = `due>=${start} AND due<${start + day}`
+  for (let i = 0; i < 5; i++) w.user('m' + i)
+  fill(w, daily.youtube - 1, { owner: 'm0', external: 'E1', due: start })
+  const account = await w.connect('u', 'youtube', 'E1')
+  const post = () => w.post([['youtube', account]])
+  const both = await Promise.all(
+    [0, 1].map((i) => w.send(post(), 'youtube', 'E1', { due: start + 5000 + i })),
+  )
+  assert.deepEqual(statuses(both), [200, 409])
+  assert.match(both.find((r) => r.status === 409).body.error, /This YouTube channel can get up to 20 posts a day/)
+  assert.equal(count(w, `external='E1' AND ` + inDay), daily.youtube)
+  // Moving into that day competes for the channel’s places too.
+  const id = w.job({ owner: 'u', post: post().id, due: start + 2 * day })
+  const moved = await w.call('/jobs/' + id, { action: 'move', version: 1, due: start + 9000 }, 'PATCH')
+  assert.equal(moved.status, 409)
+  assert.match(moved.body.error, /This YouTube channel/)
+  // Another channel of the same creator still has its own.
+  const other = await w.connect('u', 'youtube', 'E2')
+  assert.equal((await w.send(w.post([['youtube', other]]), 'youtube', 'E2', { due: start + 7000 })).status, 200)
 })
 test('Instagram’s limit counts any 24 hours, for each account', async (t) => {
   const w = live(t)
