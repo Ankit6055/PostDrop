@@ -25,7 +25,7 @@ const section = 'scroll-mt-6 py-[clamp(68px,7vw,110px)] '
 const title =
   'text-[clamp(32px,3.65vw,52px)] font-[620] tracking-[-0.05em] '
 const tile =
-  'flex min-w-0 items-center gap-3.25 rounded-[17px] border border-line bg-surface p-3.75 shadow-[0_8px_18px_#470e000a] max-[1081px]:gap-2.5 max-[1081px]:p-3 '
+  'flex min-w-0 items-center gap-3.25 rounded-[17px] border border-line bg-surface p-3.75 shadow-lift max-[1081px]:gap-2.5 max-[1081px]:p-3 '
 const tileName =
   'block text-[0.94rem] font-[720] tracking-[-0.025em] max-[1081px]:text-[0.87rem] '
 const tileNote =
@@ -157,7 +157,7 @@ function ClipPreview({
     },
   ] as const
   return (
-    <div className="@container relative isolate aspect-[1.13] w-full before:absolute before:inset-[1%_-8%_0] before:[background:radial-gradient(circle,var(--action)_1px,transparent_1.3px)_50%_50%/6px_6px] before:[mask-image:radial-gradient(ellipse_closest-side,black_20%,transparent_100%)] before:opacity-52 max-sm:aspect-square">
+    <div className="@container relative isolate aspect-[1.13] w-full before:absolute before:inset-[1%_-8%_0] before:[background:radial-gradient(circle,var(--accent)_1px,transparent_1.3px)_50%_50%/6px_6px] before:[mask-image:radial-gradient(ellipse_closest-side,black_20%,transparent_100%)] before:opacity-52 max-sm:aspect-square">
       <div role="group" aria-label="Choose a sample video">
         {clips.map((sample, i) => {
           const offset = (i - clip + clips.length) % clips.length
@@ -167,7 +167,7 @@ function ClipPreview({
             <button
               key={sample.place}
               className={
-                'group absolute top-0 left-[29%] block h-[82%] w-[42%] rounded-[4.4cqw] border-[length:max(3px,0.9cqw)] border-paper bg-line bg-size-[300%_auto] shadow-[0_2px_5px_#470e0014,0_14px_30px_#470e001f] transition-transform duration-450 ease-[cubic-bezier(0.2,0.7,0.25,1)] max-sm:h-4/5 still photo' +
+                'group absolute top-0 left-[29%] block h-[82%] w-[42%] rounded-[4.4cqw] border-[length:max(3px,0.9cqw)] border-surface bg-line bg-size-[300%_auto] shadow-[0_2px_5px_#00000014,0_14px_30px_#0000001f] transition-transform duration-450 ease-[cubic-bezier(0.2,0.7,0.25,1)] max-sm:h-4/5 still photo' +
                 i +
                 ' ' +
                 places[offset]
@@ -179,7 +179,7 @@ function ClipPreview({
               <span
                 aria-hidden="true"
                 className={
-                  'absolute top-[2.4cqw] left-[2.4cqw] flex items-center gap-[0.45em] rounded-[32px] bg-[#151310a6] px-[0.74em] py-[0.28em] text-[clamp(11px,2.15cqw,14px)] text-white tabular-nums group-hover:[background:var(--button)] group-focus-visible:[background:var(--button)] ' +
+                  'absolute top-[2.4cqw] left-[2.4cqw] flex items-center gap-[0.45em] rounded-[32px] bg-[#08090aa6] px-[0.74em] py-[0.28em] text-[clamp(11px,2.15cqw,14px)] text-white tabular-nums group-hover:bg-action group-focus-visible:bg-action ' +
                   (offset ? 'invisible' : '')
                 }
               >
@@ -191,7 +191,7 @@ function ClipPreview({
         })}
       </div>
       <div
-        className="absolute bottom-0 left-1/2 z-2 w-[min(90%,max(60%,310px))] -translate-x-1/2 rounded-[clamp(15px,3.3cqw,22px)] bg-surface p-[clamp(16px,3.6cqw,24px)] text-left text-[clamp(15px,2.9cqw,18px)] tracking-[-0.025em] shadow-[0_3px_8px_#470e0009,0_14px_44px_#470e001c] max-sm:w-[min(95%,310px)]"
+        className="absolute bottom-0 left-1/2 z-2 w-[min(90%,max(60%,310px))] -translate-x-1/2 rounded-[clamp(15px,3.3cqw,22px)] bg-surface p-[clamp(16px,3.6cqw,24px)] text-left text-[clamp(15px,2.9cqw,18px)] tracking-[-0.025em] shadow-float max-sm:w-[min(95%,310px)]"
         aria-live="polite"
         aria-atomic="true"
       >
@@ -199,7 +199,7 @@ function ClipPreview({
           {step === 0 ? (
             <>
               <div className="flex items-center gap-[0.55em]">
-                <Clapperboard className="size-[1.35em] text-action" />
+                <Clapperboard className="size-[1.35em] text-accent" />
                 <b>{current.place.toLowerCase().replaceAll(' ', '-')}.mp4</b>
                 <CircleCheck
                   className="ml-auto size-[1.4em] text-accent"
@@ -251,7 +251,7 @@ function Example({ index, clip = 1 }: { index: number; clip?: number }) {
   const c = clips[clip]
   return (
     <div
-      className="my-5.5 flex w-full animate-arrive items-center gap-[5%] rounded-[22px] bg-soft p-[4%] [animation-duration:0.4s] small:rounded-[15px]"
+      className="my-5.5 flex w-full animate-arrive items-center gap-[5%] rounded-[22px] bg-main p-[4%] inset-ring inset-ring-line [animation-duration:0.4s] small:rounded-[15px]"
       key={index}
     >
       <div
@@ -309,7 +309,7 @@ function Tour({ close, clip }: { close: () => void; clip: number }) {
     <dialog
       ref={ref}
       aria-label="Product tour"
-      className="m-auto w-[min(560px,94%)] rounded-[26px] bg-surface text-ink shadow-[0_15px_100px_#31090050] backdrop:bg-[#25080085] backdrop:[backdrop-filter:blur(8px)] dark:backdrop:bg-[#070403a8]"
+      className="m-auto w-[min(560px,94%)] rounded-[26px] bg-surface text-ink shadow-float backdrop:bg-[#00000073] backdrop:[backdrop-filter:blur(8px)] dark:backdrop:bg-[#000000a8]"
       onClose={close}
       onClick={(e) => {
         if (e.target === ref.current) ref.current.close()
@@ -393,14 +393,14 @@ const questions = [
   ],
 ]
 const tab =
-  'rounded-full px-[1.2em] py-[0.66em] font-[440] tracking-[-0.035em] hover:bg-hover max-[1101px]:px-[0.9em] min-[761px]:max-[941px]:px-[0.8em]'
+  'rounded-full px-[1.2em] py-[0.66em] font-[440] tracking-[-0.035em] hover:bg-soft max-[1101px]:px-[0.9em] min-[761px]:max-[941px]:px-[0.8em]'
 const way =
   'rounded-full bg-soft px-[1.34em] py-[0.7em] text-[length:inherit] font-[555] tracking-[-0.03em] max-[1101px]:px-[1em] compact:py-[0.66em] '
 // Beside or under its number, where a line leads on to the next one.
 const stepButton =
   'group relative grid grid-cols-[var(--number)_1fr_auto] items-start gap-[clamp(14px,1.45vw,22px)] rounded-[10px] text-left not-last:before:absolute not-last:before:top-[calc(var(--number)+10px)] not-last:before:bottom-[calc(10px-var(--space))] not-last:before:left-[calc(var(--number)/2)] not-last:before:border-l not-last:before:border-line max-[901px]:flex max-[901px]:min-h-11 max-[901px]:items-center max-[901px]:gap-2.25 max-[901px]:px-1.25 max-[901px]:text-[clamp(13px,3.35vw,16px)] max-[901px]:tracking-[-0.03em] max-[901px]:not-last:before:hidden max-sm:w-[33.333%] max-sm:flex-col max-sm:not-last:before:top-[calc(var(--number)/2)] max-sm:not-last:before:left-[calc(50%+24px)] max-sm:not-last:before:block max-sm:not-last:before:w-[calc(100%-48px)] max-sm:not-last:before:border-t max-sm:not-last:before:border-l-0'
 const picture =
-  'flex min-h-65 flex-col items-center justify-center gap-2.5 rounded-[28px] bg-soft p-[6%]'
+  'flex min-h-65 flex-col items-center justify-center gap-2.5 rounded-[28px] bg-main p-[6%] inset-ring inset-ring-line'
 const file = tile + 'w-[min(100%,280px)]'
 const outcome =
   'ml-auto flex items-center gap-1.5 text-[0.85rem] font-bold '
@@ -441,7 +441,7 @@ function Landing({ signedIn }: { signedIn: boolean }) {
             className={
               'flex items-center rounded-full bg-soft p-1 tracking-[-0.03em] text-muted backdrop-blur-[14px] ' +
               (menu
-                ? 'compact:absolute compact:top-[90%] compact:right-0 compact:grid compact:w-[min(230px,92%)] compact:rounded-[20px] compact:p-2.5 compact:shadow-float'
+                ? 'compact:absolute compact:top-[90%] compact:right-0 compact:grid compact:w-[min(230px,92%)] compact:rounded-[20px] compact:bg-surface compact:p-2.5 compact:shadow-float'
                 : 'compact:hidden')
             }
             onClick={() => toggle(false)}
@@ -489,7 +489,7 @@ function Landing({ signedIn }: { signedIn: boolean }) {
         <section className="hero flex flex-1 flex-col items-center justify-center text-center tracking-[-0.03em]">
           <div className="pitch mt-[clamp(24px,1.75vw,52px)] w-[96%] compact:mt-[clamp(18px,4svh,46px)]">
             <div className="mb-[1.05em] flex items-center justify-center gap-2.25 text-[clamp(14px,1vw,20px)] text-muted stacked:mb-3">
-              <Clapperboard className="size-[1.44em] text-action" />
+              <Clapperboard className="size-[1.44em] text-accent" />
               For short-form creators
             </div>
             <Headline />
@@ -503,14 +503,15 @@ function Landing({ signedIn }: { signedIn: boolean }) {
                 onClick={() => location.assign('/sign-up')}
               >
                 Get started{' '}
-                <span className="grid size-[2.38em] place-items-center rounded-full bg-white text-[#ee570d]">
+                <span className="grid size-[2.38em] place-items-center rounded-full bg-white text-[#cf4218]">
                   <ArrowRight className="size-[1.22em] stroke-3" />
                 </span>
               </button>
               <button
-                className="watch min-h-[3.12em] min-w-0 rounded-full bg-soft px-[1.55em] text-[length:inherit] font-[530] tracking-[-0.028em] hover:bg-hover hover:text-ink small:px-[1.1em]"
+                className="watch min-h-[3.12em] min-w-0 rounded-full bg-soft px-[1.55em] text-[length:inherit] font-[530] tracking-[-0.028em] hover:bg-line hover:text-ink small:px-[1.1em]"
                 onClick={() => show(clip)}
               >
+                <Play className="mr-2 size-[1em]" />
                 Watch demo
               </button>
             </div>
@@ -519,7 +520,7 @@ function Landing({ signedIn }: { signedIn: boolean }) {
             className="artwork pointer-events-none relative -z-1 mt-[max(-10vw,-194px)] mb-[2.2vw] aspect-[100/32] w-full [--camera-width:28%] [--posts-top:12.5vw] [--posts-width:27vw] [--print:url(#light-print)] before:absolute before:inset-0 before:z-1 before:[background:url('/slate.svg')_4%_100%/30%_auto_no-repeat] before:[filter:url(#day-print)] after:relative after:-mt-px after:mr-[3.6%] after:ml-auto after:block after:aspect-[1254/156] after:w-(--camera-width) after:[background:url('/tripod.svg')_center/100%_100%_no-repeat] after:[filter:var(--print)] dark:[--print:url(#night-print)] dark:before:[filter:none] stacked:mt-[1vw] stacked:[--posts-top:3vw] stacked:[--posts-width:34vw] compact:mt-7 compact:mb-px compact:aspect-auto compact:h-[calc(var(--posts-top)+var(--posts-width)*0.8)] compact:[--camera-width:min(66vw,340px)] compact:[--posts-top:calc(var(--camera-width)*0.56)] compact:[--posts-width:min(84vw,430px)] compact:before:hidden compact:after:mx-auto"
             aria-hidden="true"
           >
-            <div className="desk absolute inset-x-0 bottom-[-2vw] -z-2 h-[8vw] border-t border-action [background:radial-gradient(circle,#ff794c_21%,transparent_27%)_0_0/5px_5px,radial-gradient(circle,#ff794c_21%,transparent_27%)_2.5px_2.5px/5px_5px] [mask-image:linear-gradient(black,transparent_96%)] opacity-52 compact:-bottom-8 compact:h-20" />
+            <div className="desk absolute inset-x-0 bottom-[-2vw] -z-2 h-[8vw] border-t border-accent [background:radial-gradient(circle,var(--accent)_21%,transparent_27%)_0_0/5px_5px,radial-gradient(circle,var(--accent)_21%,transparent_27%)_2.5px_2.5px/5px_5px] [mask-image:linear-gradient(black,transparent_96%)] opacity-52 compact:-bottom-8 compact:h-20" />
             <Film />
             <Posts clip={clips[2]} />
             <img
@@ -534,7 +535,7 @@ function Landing({ signedIn }: { signedIn: boolean }) {
         </section>
       </div>
       <section
-        className={section + 'overflow-clip bg-walk max-sm:py-13.5'}
+        className={section + 'overflow-clip border-y border-line bg-main max-sm:py-13.5'}
         id="how"
       >
         <div
@@ -571,7 +572,7 @@ function Landing({ signedIn }: { signedIn: boolean }) {
                     </span>
                   </span>
                   <span className="hidden max-[901px]:block">{label}</span>
-                  <ChevronRight className="h-(--number) w-5.5 text-action opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 group-aria-pressed:opacity-100 max-[901px]:hidden" />
+                  <ChevronRight className="h-(--number) w-5.5 text-accent opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 group-aria-pressed:opacity-100 max-[901px]:hidden" />
                 </button>
               ))}
             </div>
@@ -701,7 +702,8 @@ function Landing({ signedIn }: { signedIn: boolean }) {
       </section>
       <footer className={wrap + 'bar border-t border-line py-10'}>
         <Brand className="min-h-10" />
-        <nav className="actions">
+        <nav className="actions flex-wrap">
+          <a href="/changelog">Changelog</a>
           <a href="/privacy">Privacy</a>
           <a href="/terms">Terms</a>
         </nav>

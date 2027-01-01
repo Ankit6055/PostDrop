@@ -100,14 +100,6 @@ function setSessionHint(signedIn: boolean) {
 }
 
 async function route() {
-  // Policies stay readable without a session or a working API.
-  if (location.pathname === '/privacy' || location.pathname === '/terms') {
-    // index.html names the home page, which would hide these from search.
-    document.querySelector<HTMLLinkElement>('link[rel=canonical]')!.href =
-      'https://postdrop.stream' + location.pathname
-    const { mountLegal } = await import('./legal/legal')
-    return mountLegal(app, location.pathname)
-  }
   const path = location.pathname
   const isAuthPage = path === '/sign-in' || path === '/sign-up'
   // Overlap likely route bundle download with the session check.

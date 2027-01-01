@@ -551,7 +551,10 @@ try {
     ends('worst'),
     outside('/'),
     outside('/sign-in'),
-    outside('/privacy'),
+    // One after another, which leaves the computer to the screens below.
+    outside('/privacy')
+      .then(() => outside('/changelog'))
+      .then(() => outside('/guides/instagram-reel-300-mb-limit')),
     ...views.flatMap((list) => [
       ...['demo', 'worst', 'empty', 'one'].map((state) => sweep(list, state)),
       sweep(list, 'worst', { large: true }),

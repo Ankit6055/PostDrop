@@ -30,6 +30,8 @@ PostDrop (`https://postdrop.stream`) is a short-form video scheduling web applic
 ## Links
 
 - [Home](https://postdrop.stream/): Product overview, workflow, features, and FAQ
+- [Changelog](https://postdrop.stream/changelog): New features and fixes, newest first
+- [How to fix a Reel that’s over 300 MB](https://postdrop.stream/guides/instagram-reel-300-mb-limit): Instagram’s limits for scheduled Reels, a table of bitrates by length, and export steps
 - [Privacy Policy](https://postdrop.stream/privacy): Data storage, YouTube API Services Limited Use compliance, Instagram data handling, retention, and deletion steps
 - [Terms of Service](https://postdrop.stream/terms): Usage rules and platform terms
 - [Source Repository](https://github.com/Ankit6055/PostDrop): Public source code and technical documentation
