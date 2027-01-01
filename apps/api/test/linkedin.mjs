@@ -7,6 +7,7 @@ import { access, seal } from '../src/accounts/accounts.ts'
 import { asker } from '../src/insights/ask.ts'
 import * as statistics from '../src/insights/linkedin.ts'
 import { headersFor } from '../src/linkedin.ts'
+import { retain } from '../src/accounts/retention.ts'
 import { judge } from '../src/media/video.ts'
 import { tick } from '../src/publishing/jobs.ts'
 import { little } from '../src/publishing/text.ts'
@@ -158,6 +159,15 @@ test('what LinkedIn refuses is told apart', async (t) => {
     t.mock.reset()
   }
 })
+test('a last part may end beyond the file', async (t) => {
+  const w = await world(t)
+  const uploadInstructions = [
+    { uploadUrl: 'https://www.linkedin.com/dms-uploads/1', firstByte: 0, lastByte: 4_194_303 },
+  ]
+  w.on(usual({ start: () => Response.json(upload({ uploadInstructions })) }))
+  assert.equal((await w.run(w.start())).status, 'published')
+  assert.deepEqual(w.ranges, [{ offset: 0, length: size }])
+})
 test('addresses that ran out are asked for again', async (t) => {
   const w = await world(t)
   let starts = 0
@@ -240,6 +250,7 @@ test('LinkedIn’s limits on a video', () => {
   const facts = { width: 1080, height: 1920, duration: 10, codec: 'avc', fps: 30, audio: null }
   const say = (extra, size = 1e6) => judge({ ...facts, ...extra }, size).linkedin
   assert.equal(say({}), '')
+  assert.match(say({ mov: true }), /needs an MP4/)
   assert.match(say({}, 600e6), /500 MB/)
   assert.match(say({}, 100), /75 KB/)
   assert.match(say({ duration: 2 }), /at least 3/)
@@ -266,6 +277,21 @@ test('statistics are about the profile, and posts that went out from here', asyn
   const list = await statistics.posts(w.env, a, ask(), 7, Date.now() - 7 * day)
   assert.deepEqual(list.posts.map((p) => [p.id, p.title, p.stats.plays]), [[urn, 'First line', 5]])
   assert.equal((await statistics.latest(w.env, a, ask())).posts.length, 1)
+  // The eighth and ninth newest went out together.
+  const from = Date.now() - 3 * day
+  for (let n = 0; n < 9; n++)
+    w.job({ provider: 'linkedin', external: 'M1', status: 'published', remote: 'urn:li:share:10' + n, metadata, due: from - Math.min(n, 7) * 1000 })
+  const some = (older) => statistics.posts(w.env, a, ask(), 7, Date.now() - 7 * day, older)
+  const first = await some(from + 1)
+  assert.equal(first.posts.length, 7)
+  const next = await some(first.older)
+  assert.equal(next.posts.length, 2)
+  assert.equal(next.more, false)
+  const keep = w.db.prepare("INSERT INTO account_insights VALUES(?,?,?,'{}')")
+  keep.run(a.id, 'old', Date.now() - 0.95 * day)
+  keep.run(a.id, 'new', Date.now() - day / 2)
+  await retain(w.env)
+  assert.deepEqual(w.db.prepare('SELECT * FROM account_insights').all().map((x) => x.at > Date.now() - 0.9 * day), [true])
   const one = await statistics.detail(w.env, a, ask(), 7, urn)
   assert.equal(one.now.minutes, 2)
   assert.equal(await statistics.detail(w.env, a, ask(), 7, 'urn:li:share:88'), null)

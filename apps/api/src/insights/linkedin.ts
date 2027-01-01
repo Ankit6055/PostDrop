@@ -195,8 +195,12 @@ export async function posts(
   )
     .bind(a.owner, a.external, since, older ?? Date.now() + 1)
     .all<Row>()
-  const shown = results.slice(0, page)
   const more = results.length > page
+  const all = results.slice(0, page)
+  // The next page starts before a time, so posts of the same time stay together.
+  const cut = more ? results[page].due : 0
+  const whole = all.filter((r) => r.due !== cut)
+  const shown = whole.length ? whole : all
   return {
     ...period('linkedin', days),
     posts: await measured(ask, shown),
