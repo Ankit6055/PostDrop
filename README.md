@@ -220,7 +220,9 @@ app they can belong to:
   [Community Management API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management-app-review),
   which has to be a new app's only product. Then set `LI_ANALYTICS` to `true`. It asks for
   `r_basicprofile w_member_social r_member_postAnalytics r_member_profileAnalytics`. Until
-  LinkedIn upgrades it, the app gets 500 calls a day, and 100 for each member.
+  LinkedIn upgrades it, the app gets 500 calls a day, and 100 for each member. Opening Analytics
+  can take over 80 of those, so numbers are kept for three hours, and a post that finds none left
+  fails until midnight UTC.
 
 Changing from one app to the other means that every profile has to be reconnected. Access lasts
 60 days. Only approved partners get a token to renew it, so other accounts ask to be reconnected

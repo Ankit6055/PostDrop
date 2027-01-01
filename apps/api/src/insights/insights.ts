@@ -55,7 +55,8 @@ const fresh = {
   people: 6 * 60 * minute,
   // A page takes up to 40 questions, and an app that LinkedIn is still looking
   // at may ask 100 a day about each member.
-  linkedin: 30 * minute,
+  // Posting needs some of them.
+  linkedin: 3 * 60 * minute,
 }
 // Asking by hand gets a newer one, but not over and over. One with gaps is worth
 // another try as soon.

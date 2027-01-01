@@ -522,7 +522,9 @@ export function Phone({
               'bg-[#ffffff40] max-md:in-[.vacant]:hidden ' +
               (target.p === 'youtube'
                 ? 'h-[0.2em]'
-                : 'pointer-events-none absolute inset-x-[1em] bottom-[5.5em] h-[0.15em] overflow-hidden rounded-full')
+                : 'pointer-events-none absolute inset-x-[1em] h-[0.15em] overflow-hidden rounded-full ' +
+                  // LinkedIn's is below its text.
+                  (target.p === 'linkedin' ? 'bottom-[1.8em]' : 'bottom-[5.5em]'))
             }
           >
             <i

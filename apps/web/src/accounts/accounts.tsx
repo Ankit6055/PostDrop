@@ -98,7 +98,7 @@ const problems: Record<string, string> = {
   channel:
     'That Google account doesn’t have exactly one YouTube channel. Choose another one.',
   setup:
-    'Google isn’t accepting PostDrop’s requests right now. Your account is fine. Try again later.',
+    'This platform isn’t accepting PostDrop’s requests right now. Your account is fine. Try again later.',
   unavailable: 'Instagram, Google or LinkedIn isn’t responding. Try again in a few minutes.',
 }
 // Why the last connection failed. Shown once, so it leaves the address.

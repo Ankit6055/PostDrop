@@ -495,7 +495,8 @@ async function update(
       // The address is no longer good, and nothing was posted yet.
       return o === throttled ? o : again()
     }
-    const tag = r.headers.get('etag')
+    // It's only quoted on the way, and LinkedIn asks for what is inside.
+    const tag = r.headers.get('etag')?.replace(/^"|"$/g, '')
     if (!tag) return again()
     done.push(tag)
     cp.at = last + 1

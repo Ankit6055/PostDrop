@@ -149,7 +149,7 @@ export function PostList({
         {usual > 0 && !p.by && (p.stats.views ?? 0) >= 1.5 * usual && (
           <small className="hit inline-flex items-center gap-0.5 text-xs font-[420] text-success">
             <ArrowUpRight className="size-3.25" />
-            {decimal.format(p.stats.views! / usual)}× your usual views
+            {decimal.format(p.stats.views! / usual)}× your usual {labelOf('views', a).toLowerCase()}
           </small>
         )}
       </div>

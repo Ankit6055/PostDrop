@@ -378,22 +378,28 @@ async function exchangeLinkedIn(e: Env, code: string) {
     email: null,
     secret: await seal(e, 'linkedin' + external, {
       access: token.access_token,
-      // Only approved apps get one.
+      // Only approved apps get one. It ends a year after the consent, and
+      // renewing the access doesn't change that.
       refresh: token.refresh_token,
+      ends:
+        token.refresh_token_expires_in &&
+        Date.now() + token.refresh_token_expires_in * 1000,
     }),
     expires: Date.now() + token.expires_in * 1000,
     insights: allowed.includes('r_member_postAnalytics') ? 1 : 0,
     extras: '',
   }
 }
-const renewable = (
+// When an account has to be reconnected, if its access can be renewed until then.
+const renewedUntil = (
   e: Env,
   a: Pick<Account, 'provider' | 'external'>,
   secret: string,
 ) =>
   unseal(e, a.provider + a.external, secret).then(
-    (token) => !!token.refresh,
-    () => false,
+    (token): number | undefined =>
+      token.refresh && (token.ends ?? never()),
+    () => undefined,
   )
 // The accounts a consent gives access to.
 export const exchange = async (e: Env, p: Provider, code: string) =>
@@ -500,7 +506,7 @@ export function accountRoutes(app: Hono<AppEnv>) {
           ...(a.provider === 'linkedin' &&
             mode === 'live' && {
               // What can be renewed has no end that a creator should know of.
-              ...((await renewable(c.env, a, secret)) && { expires: never() }),
+              expires: (await renewedUntil(c.env, a, secret)) ?? a.expires,
               ...(c.env.LI_ANALYTICS !== 'true' && { posting: true }),
             }),
         }),

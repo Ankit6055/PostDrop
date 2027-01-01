@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { day, live, text } from './live.mjs'
-import { access } from '../src/accounts/accounts.ts'
+import { access, seal } from '../src/accounts/accounts.ts'
 import { asker } from '../src/insights/ask.ts'
 import * as statistics from '../src/insights/linkedin.ts'
 import { headersFor } from '../src/linkedin.ts'
@@ -41,7 +41,10 @@ const usual = (other = {}) => (u, init) => {
     other[kind]?.(u, init) ??
     {
       start: () => Response.json(upload()),
-      put: () => new Response(null, { headers: { etag: 'tag' + u.pathname.at(-1) } }),
+      put: () => new Response(null, {
+        // Its pages show both forms.
+        headers: { etag: u.pathname.endsWith('1') ? '"tag1"' : 'tag' + u.pathname.at(-1) },
+      }),
       end: () => new Response(null),
       look: () => Response.json({ status: 'AVAILABLE' }),
       post: () => new Response(null, { status: 201, headers: { 'x-restli-id': urn } }),
@@ -198,6 +201,18 @@ test('access is renewed where LinkedIn lets PostDrop, and otherwise has an end',
   const shown = await list()
   assert.ok(shown.expires > Date.now() + 365 * day)
   assert.equal(shown.posting, true)
+  const ends = Date.now() + 5 * day
+  for (const [token, expires] of [
+    [{ access: 'a', refresh: 'r', ends }, ends],
+    [{ access: 'a' }, w.db.prepare('SELECT expires FROM connected_accounts').get().expires],
+  ]) {
+    const secret = await seal(w.env, 'linkedinM1', token)
+    w.db.prepare('UPDATE connected_accounts SET secret=?').run(secret)
+    assert.equal((await list()).expires, expires)
+  }
+  w.db
+    .prepare('UPDATE connected_accounts SET secret=?')
+    .run(await seal(w.env, 'linkedinM1', { access: 'a', refresh: 'r', ends }))
   assert.equal('secret' in shown, false)
   w.db.exec('UPDATE connected_accounts SET expires=0')
   const account = () => w.db.prepare('SELECT * FROM connected_accounts').get()
