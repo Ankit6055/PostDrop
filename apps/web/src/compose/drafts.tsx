@@ -28,6 +28,12 @@ const reach = ({ published, partly }: Post) =>
       ? 'Partly published'
       : ''
 
+const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+  calendar,
+  dateStyle: 'medium',
+})
+
 type Deletion = {
   post: Post
   // How many accounts it goes to that the studio doesn't show now.
@@ -68,8 +74,8 @@ export function DraftRow({
   const excerpt = picture?.excerpt || versions.find((v) => v.excerpt)?.excerpt
   const updated = new Date(post.updated)
   const edited = sameDay(post.updated, new Date())
-    ? updated.toLocaleTimeString(undefined, { timeStyle: 'short' })
-    : updated.toLocaleDateString(undefined, { calendar, dateStyle: 'medium' })
+    ? timeFormat.format(updated)
+    : dateFormat.format(updated)
   return (
     <div className="draft card @container relative transition-shadow hover:shadow-lift">
       <button

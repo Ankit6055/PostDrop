@@ -1,4 +1,5 @@
 import { forgetAll, release } from './keep'
+import { stopKeeping } from './last'
 
 let ending = false
 // Another tab may have signed out on purpose, rather than the session expiring.
@@ -20,6 +21,7 @@ export async function endSession(end: () => Promise<string | undefined>) {
   }
   forgetAll()
   release()
+  stopKeeping()
   try {
     // Other tabs forget their unsaved work too.
     localStorage.setItem('postdrop-session', 'ended ' + crypto.randomUUID())
@@ -37,6 +39,7 @@ export const isLost = (e: unknown) => e instanceof Error && e.message === lost
 function guard(res: Response) {
   if (res.status !== 401 || ending) return
   release()
+  stopKeeping()
   location.replace(signedOut() ? '/' : '/sign-in?error=session_ended')
 }
 // For an answer that arrives bit by bit. Fails with the same words as api().

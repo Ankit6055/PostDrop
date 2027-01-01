@@ -5,6 +5,8 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark light" />
+    <link rel="manifest" href="/app.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
     <script>
       // Set the palette before the stylesheet or session check can paint.
       let theme = 'dark'
@@ -18,6 +20,14 @@
           theme = 'light'
       } catch {}
       document.documentElement.dataset.theme = theme
+      // The bar with the time and the battery, once it's installed as an app.
+      // theme.tsx has the same colors.
+      document.head.append(
+        Object.assign(document.createElement('meta'), {
+          name: 'theme-color',
+          content: theme === 'dark' ? '#0f1011' : '#f8f8f9',
+        }),
+      )
 
       // Ask for the home page's largest picture now. The app would only ask once
       // it draws the page. Keep these in step with the picture in landing.tsx.

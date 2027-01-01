@@ -103,7 +103,26 @@ provider. Use an isolated database and bucket for any future live test.
 - `repo.mjs` fails when a test file isn't run by any script.
 - `update.mjs` removes files that an open page names, as a deploy does. The page has to
   load again by itself, once, and keep unsaved work.
+- `phone.mjs` opens the studio as an app would: with what it showed last, also without a
+  connection, and with nothing left of it after signing out.
 - `test:worst` also scans every screen, in both themes, for WCAG A and AA problems.
+
+## How it opens at once
+
+- `apps/web/sw.js` is a service worker that keeps the app's own files in the browser.
+  `apps/web/offline.ts` puts their names in during the build. It never touches `/api` or
+  the videos. Opening PostDrop shows the version that is there and gets a new one for the
+  next time. Loading the page again gets it now. So after a deploy, the first visit can
+  still show the version before.
+- To turn it off, deploy an `sw.js` that deletes the caches starting with `app-` and calls
+  `registration.unregister()`. Only removing the file leaves it running in browsers that
+  have it.
+- `shared/last.ts` keeps the accounts, posts and statistics that were shown last in
+  `localStorage`, for up to 7 days or until signing out. The studio starts with them and
+  asks for everything again. The privacy policy says so.
+- `placement` in `wrangler.jsonc` runs the API next to the database in Singapore, since
+  every request asks it at least twice. Change both together. The pages are files of
+  their own, and still come from nearby.
 
 ## Deploying the demo
 

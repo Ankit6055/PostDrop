@@ -1,6 +1,8 @@
 import '@fontsource-variable/dm-sans'
 import './style.css'
 import { forgetAll, release } from './shared/keep'
+import { whenIdle } from './shared/idle'
+import { erase, lastUser, rememberUser, stopKeeping } from './shared/last'
 
 // The auth client rejects when the network drops.
 const offline = () => ({
@@ -51,6 +53,8 @@ async function renderAuth(
 
   const message = failure ? describeError({ code: failure }) : ''
   const { mountSignIn } = await (signInMod ?? import('./sign-in/sign-in'))
+  // While they choose their Google account.
+  settleIn()
   mountSignIn(app, joining, message, async () => {
     sessionStorage.setItem('postdrop-signing-in', '1')
     // On success the client navigates to Google, which returns to '/'.
@@ -83,12 +87,18 @@ function renderUnavailable(retry: () => void) {
     .addEventListener('click', retry)
 }
 
+function isSigningIn() {
+  try {
+    return !!sessionStorage.getItem('postdrop-signing-in')
+  } catch {
+    return false
+  }
+}
 // Whether someone signed in here before, or is on the way back from Google.
 function hasSessionHint() {
   try {
     return (
-      localStorage.getItem('postdrop-signed-in') === '1' ||
-      !!sessionStorage.getItem('postdrop-signing-in')
+      localStorage.getItem('postdrop-signed-in') === '1' || isSigningIn()
     )
   } catch {
     return false
@@ -97,10 +107,35 @@ function hasSessionHint() {
 function setSessionHint(signedIn: boolean) {
   try {
     if (signedIn) localStorage.setItem('postdrop-signed-in', '1')
-    else localStorage.removeItem('postdrop-signed-in')
+    else {
+      localStorage.removeItem('postdrop-signed-in')
+      erase()
+    }
   } catch {
     // Storage may be blocked.
   }
+}
+
+// Keeps the files of the studio here from now on, for the next time it opens.
+function settleIn() {
+  if (!('serviceWorker' in navigator)) return
+  const { serviceWorker } = navigator
+  whenIdle(async () => {
+    try {
+      if (import.meta.env.PROD) await serviceWorker.register('/sw.js')
+      // One of a build that ran at this address would hide later changes.
+      else for (const old of await serviceWorker.getRegistrations()) await old.unregister()
+    } catch {
+      // Without it, the studio opens over the network as before.
+    }
+  })
+}
+
+async function signOut() {
+  const { authClient } = await import('./lib/auth-client.ts')
+  const { error } = await authClient.signOut().catch(offline)
+  if (!error) setSessionHint(false)
+  return error ? describeError(error) : undefined
 }
 
 async function route() {
@@ -122,10 +157,34 @@ async function route() {
       ? (await landingMod).mountLanding(app)
       : undefined
 
+  // Someone who was here before gets the studio as they left it. It asks for
+  // everything again, and leads to signing in if the session is over. What an
+  // address asks for, such as the way back from connecting an account, needs the
+  // new answers.
+  const known =
+    studioMod && path === '/' && !location.search && !isSigningIn()
+      ? lastUser()
+      : undefined
+  const update =
+    known && (await studioMod!).mountStudio(app, known, signOut)
+  if (update) settleIn()
+
   const { authClient } = await import('./lib/auth-client.ts')
   const { data, error } = await authClient
     .getSession()
     .catch(() => ({ data: null, error: true }))
+  if (update) {
+    if (!data?.user) return
+    if (data.user.id === known!.id) {
+      update(data.user)
+      rememberUser(data.user, data.session?.expiresAt)
+      return
+    }
+    // Someone else signed in from another tab.
+    erase()
+    release()
+    return location.reload()
+  }
   if (error) {
     if (early) return
     if (path === '/' || path === '/home') {
@@ -137,6 +196,7 @@ async function route() {
   if (data?.user) {
     early?.unmount()
     setSessionHint(true)
+    rememberUser(data.user, data.session?.expiresAt)
     if (sessionStorage.getItem('postdrop-signing-in')) {
       sessionStorage.removeItem('postdrop-signing-in')
       // Tell other tabs that the session changed.
@@ -149,11 +209,8 @@ async function route() {
     }
     if (path !== '/') history.replaceState(null, '', '/')
     const { mountStudio } = await (studioMod ?? import('./studio/studio'))
-    return mountStudio(app, data.user, async () => {
-      const { error } = await authClient.signOut().catch(offline)
-      if (!error) setSessionHint(false)
-      return error ? describeError(error) : undefined
-    })
+    mountStudio(app, data.user, signOut)
+    return settleIn()
   }
   setSessionHint(false)
   if (early) return
@@ -203,7 +260,10 @@ window.addEventListener('pageshow', (event) => {
 })
 window.addEventListener('storage', (event) => {
   if (event.key !== 'postdrop-session') return
-  if (event.newValue?.startsWith('ended')) forgetAll()
+  if (event.newValue?.startsWith('ended')) {
+    forgetAll()
+    stopKeeping()
+  }
   release()
   location.reload()
 })

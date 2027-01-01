@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type Plugin } from 'vite'
+import { offlineApp } from './apps/web/offline'
 import { staticPages } from './apps/web/pages'
 
 const require = createRequire(import.meta.url)
@@ -127,7 +128,7 @@ export default defineConfig({
   root: 'apps/web',
   // The operator's details may come from .env next to .dev.vars.
   envDir: '../..',
-  plugins: [pruneUiSdkCss(), tailwindcss(), staticPages()],
+  plugins: [pruneUiSdkCss(), tailwindcss(), staticPages(), offlineApp()],
   // Not the usual /assets/, where some browsers still keep a page as a script.
   build: { assetsDir: 'static' },
   define: {

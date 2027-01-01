@@ -27,18 +27,31 @@ export const Late = ({
   </Underway>
 )
 
-// A view in a file of its own, loaded when it's first opened. By then an update
-// may have removed the file, and only loading PostDrop again gets the new one.
-export const lateView = <P extends object>(
+// A view in a file of its own. `fetch` gets the file early, so that it opens at
+// once. By the time it's opened an update may have removed the file, and only
+// loading PostDrop again gets the new one.
+export function lateView<P extends object>(
   title: string,
   load: () => Promise<ComponentType<P>>,
-) =>
-  lazy(() =>
-    load().then(
+) {
+  let there: ComponentType<P> | undefined
+  const get = () => load().then((view) => (there = view))
+  const Later = lazy(() =>
+    get().then(
       (view) => ({ default: view }),
       () => ({ default: (() => <Missing title={title} />) as ComponentType<P> }),
     ),
-  )
+  ) as unknown as ComponentType<P>
+  // Stays the same while it's open, or it would start over.
+  function View(props: P) {
+    const [Shown] = useState(() => there ?? Later)
+    return <Shown {...props} />
+  }
+  return Object.assign(View, {
+    // Opening it asks again, and says so if that fails too.
+    fetch: () => void get().catch(() => {}),
+  })
+}
 
 // Without a connection, loading PostDrop again would only lose what is here.
 const reachable = () =>

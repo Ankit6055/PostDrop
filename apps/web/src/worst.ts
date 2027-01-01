@@ -5,6 +5,7 @@ import type { Account, Accounts } from './accounts/accounts'
 import type { Job } from './publishing/delivery'
 import { empty, type Draft, type Post } from './compose/draft'
 import type { Video } from './studio/studio'
+import { stopKeeping } from './shared/last'
 import * as stats from '../../api/src/insights/sample'
 import type {
   Audience,
@@ -712,6 +713,7 @@ function answer(accounts: Account[], long: boolean) {
 export function start() {
   const chosen = new URLSearchParams(location.search).get('data') ?? ''
   if (!Object.hasOwn(states, chosen)) return
+  stopKeeping()
   const data = make[chosen as State]()
   const video: Video = {
     id: 'video',
