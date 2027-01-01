@@ -310,8 +310,9 @@ read them as they are.
 To add to the changelog, put an entry first in `apps/web/src/pages/changelog.ts`. Once a week is
 plenty: group what people would notice and leave out the rest. Say nothing that isn't live for
 everyone. Screenshots come from the made-up data (`/?data=demo` in development), never from a
-real account, in both palettes, as `apps/web/public/changelog/<name>-light.webp` and `-dark.webp`
-at 1800 × 1125. Guides are in `guides.ts` next to it. New ones also go in `llms.txt`.
+real account. Each needs four, in `apps/web/public/changelog/`, so that it fits the reader's theme
+and screen: `<name>-light.webp` and `<name>-dark.webp` at 1800 × 1125, and the same of the phone
+layout as `<name>-light-phone.webp` and `<name>-dark-phone.webp` at 780 × 1280. Guides are in `guides.ts` next to it. New ones also go in `llms.txt`.
 
 #### Account deletion and YouTube retention
 `DELETE /api/users/:id` erases the signed-in creator's records, sessions and R2

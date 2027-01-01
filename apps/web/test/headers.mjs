@@ -25,6 +25,6 @@ for (const path of ['changelog', 'guides/instagram-reel-300-mb-limit', 'privacy'
   assert.match(html, /<link rel="stylesheet"/, path)
   assert.ok(html.includes(inline[0][0]), path)
   assert.doesNotMatch(html, /type="module"|undefined/, path)
-  for (const [, file] of html.matchAll(/(?:src|href)="\/([^"]+\.\w+)"/g))
+  for (const [, file] of html.matchAll(/(?:src|srcset|href)="\/([^"]+\.\w+)"/g))
     assert.ok(existsSync(new URL('../dist/' + file, import.meta.url)), file)
 }
