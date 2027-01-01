@@ -296,10 +296,11 @@ function Row({
       </button>
       {data ? (
         <>
-          <dl className={'grid grid-cols-3 gap-x-3.5 gap-y-2 max-[361px]:gap-x-2 ' + below}>
+          <dl className={'grid grid-cols-3 gap-x-3.5 max-[361px]:gap-x-2 ' + below}>
             {firstMetrics[a.provider].map((key) => (
-              <div key={key}>
-                <dt className={term}>{labelOf(key, a)}</dt>
+              // A name on two lines doesn't push its number below the others.
+              <div key={key} className="row-span-2 grid grid-rows-subgrid">
+                <dt className={term + 'self-end'}>{labelOf(key, a)}</dt>
                 <dd className={value + ' max-md:[&>.change]:flex'}>
                   {amount(data.totals[key]?.now, metrics[key].kind)}{' '}
                   <Change account={a} total={data.totals[key]} metric={key} />

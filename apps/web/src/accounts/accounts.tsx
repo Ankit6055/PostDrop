@@ -118,7 +118,7 @@ const Which = ({ account: a }: { account: Account | Pending }) => (
 const Who = ({ account: a }: { account: Account | Pending }) => (
   <>
     <b>
-      <PlatformIcon name={a.provider} />
+      <PlatformIcon name={a.provider} className="on-first-line" />
       <bdi>{a.label}</bdi>
     </b>
     <Which account={a} />
@@ -342,7 +342,16 @@ export function Connections({
             {going === '/connect/' + p && !renewing
               ? 'Opening…'
               : every.length
-                ? 'Add account'
+                ? (
+                    <span>
+                      Add
+                      {/* Leaves room for the note beside it on a phone. */}
+                      <span className={broken ? 'max-md:hidden' : ''}>
+                        {' '}
+                        account
+                      </span>
+                    </span>
+                  )
                 : 'Connect'}
           </button>
         )

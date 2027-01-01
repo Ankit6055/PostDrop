@@ -93,7 +93,7 @@ const name =
 // Keep text on one line while the workspace takes its space. Hide it early
 // when closing and wait for room before bringing it back.
 export const sidebarCaption =
-  'whitespace-nowrap md:overflow-hidden folding:transition-[opacity,visibility] folding:in-[.sidebar:not(.narrow)]:delay-75 folding:duration-100 in-[.narrow]:invisible in-[.narrow]:opacity-0'
+  'whitespace-nowrap md:overflow-hidden md:text-ellipsis folding:text-clip folding:transition-[opacity,visibility] folding:in-[.sidebar:not(.narrow)]:delay-75 folding:duration-100 in-[.narrow]:invisible in-[.narrow]:opacity-0'
 // A link in the sidebar, in its rail of icons, and in the tab bar of phones.
 // Five labels have to fit there, however large the text is set. What's behind the
 // bar shines through, so its labels are stronger than muted text. They are solid,
@@ -105,7 +105,7 @@ const side = {
   icon: 'size-5.5 shrink-0 max-md:transition-[scale] max-md:group-active:scale-85',
   name: sidebarCaption,
   badge:
-    'ml-auto max-md:absolute max-md:top-1 max-md:left-[calc(50%+9px)] max-md:m-0 max-md:text-[0.625rem] max-md:sideways:static',
+    'ml-auto flex-none whitespace-nowrap max-md:absolute max-md:top-1 max-md:left-[calc(50%+9px)] max-md:m-0 max-md:text-[0.625rem] max-md:sideways:static',
   // A count would cover its icon, so it's with the name instead.
   count: 'in-[.narrow]:hidden max-md:text-[color-mix(in_oklab,var(--ink)_70%,var(--control))] ',
   alert:
@@ -322,7 +322,12 @@ export function Sidebar({
     >
       {/* As high as the header beside it. */}
       <div className="side-top relative flex h-13 flex-none items-start folding:transition-[height] lg:in-[.narrow]:h-24 lg:short:in-[.narrow]:h-20 max-md:mr-auto max-md:h-auto max-md:pr-0 max-md:pl-1">
-        <a className="brand md:pl-[max(0px,22px-0.56em)] md:h-13 folding:transition-[height] lg:short:in-[.narrow]:h-10 md:min-w-0 md:justify-start md:overflow-hidden [&>img]:shrink-0 max-md:min-h-9 max-md:min-w-9" href="#create" aria-label="PostDrop">
+        <a className={
+            // Ends before the button beside it.
+            (rail ? '' : 'md:max-w-[calc(100%-40px)] ') +
+            'brand md:pl-[max(0px,22px-0.56em)] md:h-13 folding:transition-[height] lg:short:in-[.narrow]:h-10 md:min-w-0 md:justify-start md:overflow-hidden [&>img]:shrink-0 max-md:min-h-9 max-md:min-w-9'
+          }
+          href="#create" aria-label="PostDrop">
           <img width="36" height="36" src="/favicon.svg" alt="" />
           <span
             // Gives its room to the accounts on a phone.

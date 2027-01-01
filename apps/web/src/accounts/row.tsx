@@ -335,7 +335,7 @@ export function AccountRow({
             </div>
           ))}
         </dl>
-        <div className="self-center max-lg:[grid-area:1/2]">
+        <div className="self-center max-lg:self-start max-lg:[grid-area:1/2]">
           <Options {...{ account: a, demo, busy, renew, leave }} />
         </div>
       </div>

@@ -166,12 +166,16 @@ function Stop({ job: j }: { job: Job }) {
   const account = j.label.trim() || 'Disconnected account'
   return (
     <li className={'record ' + stopRow}>
-      <PlatformIcon name={j.provider} />
-      <span className="min-w-0">
+      {/* All on a first line of 24px, like the status, when the name has several. */}
+      <PlatformIcon
+        name={j.provider}
+        className="mt-[max(2px,(1lh-20px)/2)] self-start"
+      />
+      <span className="min-w-0 self-start pt-[max(0px,(24px-1lh)/2)]">
         <span className="sr-only">{platformName[j.provider]} </span>
         <bdi>{account}</bdi>
       </span>
-      <span className="col-start-2 flex min-h-6 flex-wrap items-center gap-x-2.5 gap-y-1 @min-[48rem]:col-start-3">
+      <span className="col-start-2 flex min-h-6 flex-wrap self-start items-center gap-x-2.5 gap-y-1 @min-[48rem]:col-start-3">
         <strong className={'status ' + j.status}>{status(j)}</strong>
         <time
           className="text-caption text-muted tabular-nums"
@@ -181,13 +185,13 @@ function Stop({ job: j }: { job: Job }) {
         </time>
       </span>
       {j.reason && (
-        <small className="col-start-2 max-w-[75ch] self-start @min-[48rem]:row-start-2">
+        <small className="col-[2/-1] max-w-[75ch] self-start @min-[48rem]:row-start-2">
           {j.reason}
         </small>
       )}
       {j.link && (
         <a
-          className="tap col-start-2 min-h-6 gap-0.5 justify-self-start rounded-sm text-caption font-[520] underline-offset-3 hover:underline @min-[48rem]:col-start-4 @min-[48rem]:row-start-1 @min-[48rem]:justify-self-end"
+          className="tap col-start-2 min-h-6 gap-0.5 self-start justify-self-start rounded-sm text-caption font-[520] underline-offset-3 hover:underline @min-[48rem]:col-start-4 @min-[48rem]:row-start-1 @min-[48rem]:justify-self-end"
           href={j.link}
           target="_blank"
           rel="noreferrer"
@@ -224,7 +228,7 @@ function Item({
     <article className={entryRow}>
       <Picture sources={picturesOf(jobs)} />
       <h3
-        className="min-w-0 self-center text-sm leading-[1.4] font-[580] tracking-[-0.01em] @min-[42rem]:text-md @min-[42rem]:max-w-[70ch]"
+        className="min-w-0 self-center text-left text-sm leading-[1.4] font-[580] tracking-[-0.01em] @min-[42rem]:text-md @min-[42rem]:max-w-[70ch]"
         dir="auto"
       >
         <FileName>{title}</FileName>

@@ -243,6 +243,13 @@
 /* A window too low for the whole sidebar, such as a phone on its side. */
 @custom-variant short (@media (max-height: 560px));
 
+/* Puts a platform's icon on the first line of the text beside it, however many
+   lines follow. */
+@utility on-first-line {
+  align-self: flex-start;
+  margin-top: calc((1lh - 20px) / 2);
+}
+
 /* Room for a finger around a control that looks smaller. */
 @utility tap {
   @media (pointer: coarse) {
@@ -671,7 +678,8 @@
     .bar:last-child {
       @apply sticky -bottom-5 mt-1 -mb-5 justify-end gap-2 bg-surface py-4 pb-5;
       button {
-        @apply min-w-0 max-md:flex-1 max-md:whitespace-normal;
+        /* The narrowest phones give a longer label more of the width. */
+        @apply min-w-0 max-md:flex-1 max-md:whitespace-normal tiny:flex-auto;
       }
       span[dir] {
         @apply truncate;

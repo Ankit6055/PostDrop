@@ -21,15 +21,16 @@ export async function checkPlaces(p, url) {
   await p.locator('.composer').waitFor()
   await scroll(300)
   await tab(/^Calendar/)
-  // The one that was chosen last is saved.
-  await p.getByRole('button', { name: 'Week', exact: true }).click()
-  await p.locator('.agenda').waitFor()
+  // The one that was chosen last is saved. Late in a week, its list would be too
+  // short to scroll.
+  await p.getByRole('button', { name: 'Month', exact: true }).click()
+  await p.locator('.month').waitFor()
   await at(0, 'A view that opens for the first time')
-  await scroll(120)
+  await scroll(60)
   await tab(/^Create/)
   await at(300, 'Create, from its tab')
   await tab(/^Calendar/)
-  await at(120, 'The calendar, from its tab')
+  await at(60, 'The calendar, from its tab')
   await tab(/^Calendar/)
   await at(0, 'The calendar, from its own tab')
   await p.evaluate(() => (location.hash = 'create'))

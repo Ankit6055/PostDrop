@@ -7,6 +7,7 @@ import { Stuck } from '../studio/dashboard'
 import { count, local, status } from '../publishing/delivery'
 import type { Post } from '../compose/draft'
 import { MomentField } from '../shared/moment'
+import { brief } from '../shared/brief'
 import { when } from '../shared/page'
 import type { Slot } from '../shared/dates'
 import { isAhead } from './time'
@@ -178,7 +179,7 @@ export function Fill({
                 }}
               >
                 <Drafts className="text-muted" />
-                <span className="truncate" dir="auto">{p.draft.title.trim() || p.name}</span>
+                <span className="truncate" dir="auto">{p.draft.title.trim() || brief(p.name)}</span>
               </button>
             ))}
           </div>
