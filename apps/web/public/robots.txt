@@ -1,63 +1,8 @@
+# Everyone is welcome, which includes the crawlers of search engines and of AI
+# assistants such as ChatGPT, Claude and Perplexity. A crawler that gets a group
+# of its own here ignores this one, so keep to one group.
 User-agent: *
-Allow: /
-Disallow: /api/
-Disallow: /sign-in
-Disallow: /sign-up
-
-# Explicitly welcome AI search, browsing, and grounding crawlers
-User-agent: OAI-SearchBot
-Allow: /
-Disallow: /api/
-
-User-agent: ChatGPT-User
-Allow: /
-Disallow: /api/
-
-User-agent: GPTBot
-Allow: /
-Disallow: /api/
-
-User-agent: PerplexityBot
-Allow: /
-Disallow: /api/
-
-User-agent: Perplexity-User
-Allow: /
-Disallow: /api/
-
-User-agent: ClaudeBot
-Allow: /
-Disallow: /api/
-
-User-agent: Claude-User
-Allow: /
-Disallow: /api/
-
-User-agent: Claude-SearchBot
-Allow: /
-Disallow: /api/
-
-User-agent: Googlebot
-Allow: /
-Disallow: /api/
-
-User-agent: Google-Extended
-Allow: /
-Disallow: /api/
-
-User-agent: Bingbot
-Allow: /
-Disallow: /api/
-
-User-agent: DuckAssistBot
-Allow: /
-Disallow: /api/
-
-User-agent: MistralAI-User
-Allow: /
-Disallow: /api/
-
-User-agent: Applebot
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
 Allow: /
 Disallow: /api/
 
