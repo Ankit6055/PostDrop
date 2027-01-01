@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto'
 import { setImmediate as settled } from 'node:timers/promises'
 import { api, endSession, patiently, upload } from '../src/shared/api.ts'
 import { forget, recall, release, remember } from '../src/shared/keep.ts'
+import { empty } from '../src/compose/draft.ts'
+import { learn, withUsual } from '../src/compose/usual.ts'
 
 const define = (name, value) =>
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
@@ -306,4 +308,37 @@ test('a file is recognized by what is in it, not by its name', async (t) => {
   const sha = (x) => createHash('sha256').update(x).digest()
   const parts = [0, 1, 2].map((i) => sha(bytes.subarray(i * chunk, (i + 1) * chunk)))
   assert.equal(first, sha(Buffer.concat(parts)).toString('hex'))
+})
+
+test('a post starts with the accounts picked last, for the same person', () => {
+  page()
+  const [ig, a, b] = [['instagram', 'ig'], ['youtube', 'a'], ['youtube', 'b']].map(
+    ([provider, id]) => ({ provider, id, custom: null }),
+  )
+  const all = [ig, a, b]
+  const starts = (user = 'me', list = all, d = empty) =>
+    withUsual(d, user, list).channels.map((c) => c.id)
+  assert.deepEqual(starts(), [])
+  learn('me', 'youtube', [], [b])
+  assert.deepEqual(starts(), ['b'])
+  assert.deepEqual(starts('other'), [])
+  // Each platform has its own, and picking none or only writing changes nothing.
+  learn('me', 'instagram', [b], [b, ig])
+  learn('me', 'youtube', [b], [])
+  learn('me', 'youtube', [a], [{ ...a, custom: { title: 'Own' } }])
+  assert.deepEqual(starts(), ['ig', 'b'])
+  learn('me', 'youtube', [b], [b, a])
+  assert.deepEqual(starts(), ['ig', 'a', 'b'])
+  // One that's gone is left out, and what a draft already names stays.
+  assert.deepEqual(starts('me', [ig, b]), ['ig', 'b'])
+  assert.deepEqual(starts('me', all, { ...empty, channels: [b] }), ['b', 'ig'])
+  assert.deepEqual(starts('me', all, { ...empty, channels: undefined }), ['ig', 'a', 'b'])
+  // Anything unreadable, or nowhere to keep it, is the same as no choice.
+  for (const bad of ['{', '"x"', '{"user":"me","youtube":"a"}']) {
+    localStorage.setItem('postdrop-usual', bad)
+    assert.deepEqual(starts(), [])
+  }
+  localStorage.blocked = true
+  learn('me', 'youtube', [], [a])
+  assert.deepEqual(starts(), [])
 })

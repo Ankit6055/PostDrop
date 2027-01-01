@@ -129,7 +129,7 @@ function instagram(u) {
   if (metric === 'reach') return Response.json({ data: [split(metric, { FOLLOWER: 30, NON_FOLLOWER: 70 })] })
   if (metric === 'views' && q.get('breakdown') === 'media_product_type')
     return Response.json({ data: [split(metric, { STORY: 10, REEL: 90, AD: 0 })] })
-  if (metric === 'views' && q.get('breakdown') === 'follower_type')
+  if (metric === 'views' && q.get('breakdown') === 'follow_type')
     return Response.json({ data: [split(metric, { FOLLOWER: 20, NON_FOLLOWER: 80 })] })
   if (metric === 'total_interactions' && q.get('breakdown') === 'follow_type')
     return Response.json({ data: [split(metric, { FOLLOWER: 6, NON_FOLLOWER: 3 })] })
@@ -1319,7 +1319,7 @@ test('what Instagram calls an unknown error can be a number it doesn’t have', 
     return (await w.get(path)).body
   }
   // It has another way to ask for these, and does without the others.
-  refused = /viewers|follower_type|follower_count|metric=total_interactions/
+  refused = /viewers|metric=views&.*follow_type|follower_count|metric=total_interactions/
   const { totals, daily, interacted, subscribed, problem } = await read('ig?days=90')
   assert.deepEqual([totals.visits.now, totals.viewers, problem], [15, undefined, undefined])
   assert.deepEqual([daily.followers, interacted, subscribed], [undefined, [], []])
@@ -1872,17 +1872,40 @@ test('a report YouTube refuses is asked for in another way', async (t) => {
     return youtube(u)
   })
   assert.equal((await w.get('yt/posts')).body.posts[0].format, 'short')
-  refused = (q) => q.get('dimensions') === 'subscribedStatus'
-  assert.deepEqual((await w.get('yt')).body.subscribed, [
-    { key: 'UNSUBSCRIBED', value: 10 },
-    { key: 'SUBSCRIBED', value: 10 },
-  ])
   // What can't be had in any way is left out, and nothing else is.
   refused = (q) => /subscribedStatus|creator/.test(q)
   w.db.exec('DELETE FROM account_insights')
   const { body } = await w.get('yt')
   assert.deepEqual([body.subscribed, body.formats, body.totals.views.now], [[], [], 10])
   assert.equal((await w.get('yt/posts')).body.posts[0].format, undefined)
+})
+test('a channel without numbers by subscription is asked about once a week', async (t) => {
+  let status = 400
+  const split = (u) => u.searchParams.get('dimensions') === 'subscribedStatus'
+  const w = await world(t, (u) =>
+    status && split(u)
+      ? Response.json({ error: { code: status, errors: [{ reason: 'badRequest' }] } }, { status })
+      : youtube(u),
+  )
+  const asked = () => w.calls.filter(split).length
+  const read = async (days) => (await w.get('yt?days=' + days)).body
+  // An outage isn't an answer, so it's asked again.
+  status = 500
+  assert.deepEqual((await read(7)).missing, ['subscribed'])
+  const before = asked()
+  status = 400
+  const { subscribed, missing, problem, sources } = await read(30)
+  assert.deepEqual([subscribed, missing, problem], [[], undefined, undefined])
+  assert.ok(sources.length)
+  assert.equal(asked(), before + 1)
+  // Neither another period nor one of its videos asks again.
+  assert.deepEqual((await read(90)).subscribed, [])
+  await w.get('yt/posts/a?days=30')
+  assert.equal(asked(), before + 1)
+  status = 0
+  w.later(7 * 24 * 60 + 1)
+  assert.equal((await read(30)).subscribed.length, 2)
+  assert.equal(asked(), before + 2)
 })
 test('revenue is only asked for when it was allowed, and may be refused', async (t) => {
   let earning = true
@@ -2039,6 +2062,26 @@ test('how a post grows is kept as often as it’s useful, for four weeks', async
   assert.ok(rows('2').length)
   w.db.exec("DELETE FROM connected_accounts WHERE id='ig'")
   assert.deepEqual(rows('2'), [])
+})
+test('a post Instagram doesn’t have is asked about once a day', async (t) => {
+  let there = false
+  const w = await world(t, (u) =>
+    there || u.pathname.includes('/1/')
+      ? lifetime({ views: 5 })
+      : Response.json({ error: { code: 100, error_subcode: 33 } }, { status: 400 }),
+  )
+  for (const id of ['1', '2']) published(w, 'ig', id, Date.now() - 3600000)
+  const asked = (id) => w.calls.filter((u) => u.pathname.includes(`/${id}/`)).length
+  await track(w.env)
+  assert.deepEqual([asked('1'), asked('2')], [1, 1])
+  w.later(60)
+  await track(w.env)
+  assert.deepEqual([asked('1'), asked('2')], [2, 1])
+  there = true
+  w.later(24 * 60)
+  await track(w.env)
+  assert.equal(asked('2'), 2)
+  assert.equal(w.db.prepare("SELECT max(views) n FROM post_readings WHERE post='2'").get().n, 5)
 })
 test('YouTube’s counters are followed in one call for a whole channel', async (t) => {
   const w = await world(t, channel([video('v1', '2026-12-24T10:00:00Z'), video('v2', '2026-12-24T11:00:00Z')]))

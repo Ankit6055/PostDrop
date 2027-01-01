@@ -1,6 +1,6 @@
 import { access, mode } from '../accounts/accounts'
 import type { connections } from '../db/schema'
-import { report } from '../shared'
+import { Refusal, report } from '../shared'
 import { asker, Limited, part, some } from './ask'
 import { gap, jobs } from './history'
 import { glance as media } from './instagram'
@@ -11,6 +11,9 @@ import type { Stats } from './statistics'
 type Env = CloudflareBindings
 type Account = typeof connections.$inferSelect
 const day = 86400000
+// Instagram says that a post isn't there, also when it may not be read. It's only
+// asked about again after a day.
+const lost = 'gone:'
 
 // Runs with the cron, next to tasks that need calls too. So it's a few posts at
 // a time, beginning with those that were left alone for longest.
@@ -21,9 +24,10 @@ export async function track(e: Env) {
     `SELECT c.*,j.remote AS post,coalesce((SELECT max(at) FROM post_readings r WHERE r.account=c.id AND r.post=j.remote),0) AS last
  ${jobs} AND c.insights=1 AND c.problem IS NULL AND j.due>?1-${7 * day} AND last<=?1-${gap('j.due')}
  AND NOT EXISTS(SELECT 1 FROM account_insights r WHERE r.account=c.id AND r.kind=?2 AND r.at>?3)
+ AND NOT EXISTS(SELECT 1 FROM account_insights r WHERE r.account=c.id AND r.kind=?4||j.remote AND r.at>?1-${day})
  ORDER BY last LIMIT 40`,
   )
-    .bind(now, version + 'rest', now - restPause)
+    .bind(now, version + 'rest', now - restPause, version + lost)
     .all<Account & { post: string }>()
   const accounts = Map.groupBy(results, (r) => r.id)
   const batch: { a: Account; posts: string[] }[] = []
@@ -55,7 +59,14 @@ export async function track(e: Env) {
           return
         }
         const found = await some(ask, posts, (id) =>
-          part(media(e, ask, id), {}),
+          part(
+            media(e, ask, id).catch((error) => {
+              if (error instanceof Refusal && error.code === 'gone')
+                writes.push(keepStmt(e, a, lost + id, {}))
+              throw error
+            }),
+            {},
+          ),
         )
         writes.push(
           saveStmt(

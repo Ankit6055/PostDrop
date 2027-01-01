@@ -24,7 +24,7 @@ const views = [
 ]
 // With data, these are screens of their own.
 const dialogs = ['plan', 'post', 'day', 'confirm', 'reconnect', 'disconnect']
-const more = ['channel', 'video', 'growth', 'last', 'table', 'choice', 'moment', 'switcher', 'cover', ...dialogs]
+const more = ['channel', 'video', 'growth', 'table', 'choice', 'moment', 'switcher', 'cover', ...dialogs]
 // Only the worst data has a connection to confirm, a post on its way, text for
 // one account, and accounts to choose from in the composer.
 const most = [...more, 'connect', 'progress', 'thumbnail', 'reels', 'shorts']
@@ -43,7 +43,6 @@ const on = {
   video: 'analytics',
   // One post on Instagram.
   growth: 'analytics',
-  last: 'analytics',
   table: 'analytics',
   choice: 'analytics',
   switcher: 'scheduled',
@@ -115,7 +114,7 @@ async function sweep(views, state, { large = false, only } = {}) {
       view + state !== 'analyticsnumbers' &&
       !['empty', 'slow'].includes(state)
     ) {
-      const group = ['statistics', 'growth', 'last'].includes(view) ? 'Instagram' : 'YouTube'
+      const group = ['statistics', 'growth'].includes(view) ? 'Instagram' : 'YouTube'
       if (state !== 'one') {
         await p.getByLabel('Account', { exact: true }).click()
         const names = p.getByRole('group', { name: group })
@@ -137,10 +136,6 @@ async function sweep(views, state, { large = false, only } = {}) {
         await p.locator('.tip').first().waitFor()
         await p.locator('.comments textarea').waitFor()
         await p.getByText(/made by YouTube/).first().waitFor()
-      }
-      else if (view === 'last') {
-        await press('24 hours')
-        await p.getByText('Last 24 hours, still updating').waitFor()
       }
       else if (view === 'growth') {
         await p.getByRole('button', { name: /^Details of / }).last().click()

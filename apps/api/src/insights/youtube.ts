@@ -5,6 +5,7 @@ import { lostAccess, Refusal } from '../shared'
 import { spend } from '../videos/quota'
 import { either, Limited, number, part, refused, web, type Ask } from './ask'
 import { published } from './history'
+import { keep, recall } from './kept'
 import { counting, reachOf } from './reach'
 import {
   counted,
@@ -153,7 +154,8 @@ const perFormat = {
 
 // Reports that a channel and a single video both have. Each goes by its own name
 // where it couldn't be read.
-function counters(ask: Ask, span: Span, video?: string) {
+const unsplit = 'no subscribed'
+function counters(e: Env, a: Account, ask: Ask, span: Span, video?: string) {
   const count = async (
     dimension: string,
     metric: string,
@@ -186,13 +188,19 @@ function counters(ask: Ask, span: Span, video?: string) {
         ...top,
       }),
     )
-  const watchers = (status: string) =>
-    reports(ask, span, {
-      metrics: 'views',
-      filters: ['subscribedStatus==' + status, video && 'video==' + video]
-        .filter(Boolean)
-        .join(';'),
-    }).then(([r]) => ({ key: status, value: number(r?.views) ?? 0 }))
+  // YouTube never has this one for some channels, and says so with an error. They
+  // aren't asked again for a week, whatever the period or the video.
+  const subscribed = async () => {
+    const no = await recall(e, a, unsplit)
+    if (no && Date.now() - no.at < 7 * 86400000) return none
+    try {
+      return await count('subscribedStatus', 'views')
+    } catch (error) {
+      if (error instanceof Refusal && error.code === 'missing')
+        await keep(e, a, unsplit, {})
+      throw error
+    }
+  }
   return {
     ages: () => list('ages', count('ageGroup', 'viewerPercentage')),
     genders: () => list('genders', count('gender', 'viewerPercentage')),
@@ -209,20 +217,7 @@ function counters(ask: Ask, span: Span, video?: string) {
     devices: () => list('devices', count('deviceType', 'views')),
     searches: () => from('searches', 'YT_SEARCH'),
     sites: () => from('sites', 'EXT_URL'),
-    subscribed: () =>
-      list(
-        'subscribed',
-        either<Count[]>(
-          [
-            () => count('subscribedStatus', 'views'),
-            async () =>
-              (
-                await Promise.all(['UNSUBSCRIBED', 'SUBSCRIBED'].map(watchers))
-              ).filter((r) => r.value > 0),
-          ],
-          none,
-        ),
-      ),
+    subscribed: () => list('subscribed', subscribed()),
   }
 }
 
@@ -244,7 +239,7 @@ export async function overview(
     reports(ask, span, { metrics: Object.keys(ytTotals).join() }).then(
       ([row]) => named(row ?? {}, ytTotals),
     )
-  const of = counters(ask, now)
+  const of = counters(e, a, ask, now)
   // Channels that earn nothing are refused, which isn't a problem.
   const earnings = (span: Span) =>
     ask.optional(
@@ -844,7 +839,7 @@ export async function detail(
     from: born > whole.from ? (born > whole.to ? whole.to : born) : whole.from,
     to: whole.to,
   }
-  const of = counters(ask, whole, video)
+  const of = counters(e, a, ask, whole, video)
   const earns = extrasOf(a).includes('revenue')
   const [
     totalled,
