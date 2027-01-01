@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { Post, Posts } from '../../../api/src/insights/statistics'
 import { api } from '../shared/api'
+import { keepLast, lastKept } from '../shared/last'
 import type { Extra, Failure } from './metrics'
 
 const minute = 60000
@@ -22,6 +23,8 @@ type Entry = {
   age: number
   // The last time it was asked for, whatever came of it.
   tried: number
+  // Whether it's from the last visit. It's shown, but asked for again at once.
+  kept?: boolean
   error?: Failure
   flying?: Promise<void>
   rev: number
@@ -59,6 +62,36 @@ function snapshotPaths(paths: string[]) {
   return sig
 }
 
+// The latest answers also stay for the next visit, which shows them with their age
+// while it asks again. Posts from further back aren't worth the room.
+type Kept = Pick<Entry, 'data' | 'at' | 'age'> & { path: string }
+let saving: ReturnType<typeof setTimeout> | undefined
+function save() {
+  saving = undefined
+  const kept: Kept[] = [...entries]
+    .filter(([path, { data }]) => data && !path.includes('older='))
+    .map(([path, { data, at, age }]) => ({ path, data, at, age }))
+    .sort((x, y) => y.at - x.at)
+    .slice(0, 30)
+  keepLast('stats', JSON.stringify(kept))
+}
+const saveSoon = () => {
+  saving ??= setTimeout(save, 1000)
+}
+export function recallStats() {
+  for (const { path, data, at, age } of lastKept<Kept[]>('stats') ?? [])
+    if (!entries.has(path) && Date.now() - at < 7 * 86400000)
+      entries.set(path, { data, at, age, tried: at, kept: true, rev: ++globalRev })
+}
+// The statistics of an account go when it's disconnected.
+export function onlyStatsOf(accounts: string[]) {
+  let gone = false
+  for (const path of entries.keys())
+    if (!accounts.some((id) => path.startsWith('/analytics/' + id)))
+      gone = entries.delete(path)
+  if (gone) saveSoon()
+}
+
 function load(path: string, byHand = false) {
   let entry = entries.get(path)
   if (!entry) {
@@ -73,10 +106,12 @@ function load(path: string, byHand = false) {
       (data: Extra) => {
         entry.data = data
         entry.error = undefined
+        entry.kept = undefined
         entry.at = Date.now()
         // One that came with a problem is old already, and asking for it again
         // right away wouldn't help.
         entry.age = data.problem ? 0 : Math.max(0, entry.at - data.at)
+        saveSoon()
       },
       (error) => {
         entry.error = error
@@ -96,6 +131,7 @@ function isDue(path: string, stands: number) {
   const now = Date.now()
   const { data } = entry
   if (entry.error) return now - entry.tried >= lasts.now
+  if (entry.kept) return true
   // Something is missing or old, which is worth another try before long.
   if (data?.problem) return now - entry.at >= Math.min(stands, lasts.one)
   // Instagram's days come in several parts.

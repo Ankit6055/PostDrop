@@ -4,7 +4,7 @@
 // Set these where the site is built, as in README.md. What is missing is said
 // to be missing. Nothing may be made up here.
 export type Operator = { name?: string; contact?: string; country?: string }
-export const updated = '30 December 2026'
+export const updated = '2 January 2027'
 
 const escape = (s: string) =>
   s.replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
@@ -87,7 +87,9 @@ export function policies(o: Operator) {
 <h2 id="cookies">Cookies and browser storage</h2>
 <p>We use only the cookies needed to sign you in and keep you signed in. PostDrop also stores a few things in your browser:</p>
 <ul>
-  <li><b>Unsaved work.</b> The text, settings and file details of a post you haven’t saved, kept only while you connect an account or sign in again, so that you don’t lose them. They are removed when PostDrop opens again in that browser tab, or when you close it.</li>
+  <li><b>Unsaved work.</b> The text, settings and file details of a post you haven’t saved, kept only while you connect an account or sign in again, and on a phone also while PostDrop is out of sight, so that you don’t lose them. They are removed when PostDrop opens again in that browser tab, or when you close it.</li>
+  <li><b>What you saw last.</b> A copy of your name, email address, profile picture, connected accounts, drafts, posts and statistics as PostDrop last showed them, so that it opens at once. It’s removed when you sign out, or when PostDrop next opens after a week without a visit.</li>
+  <li><b>PostDrop’s own files,</b> so that it opens without waiting for them. They hold nothing about you.</li>
   <li><b>Your choices,</b> such as the theme, the calendar view, the accounts you view, the sidebar’s width and whether email addresses are hidden. They stay until you clear your browser’s data.</li>
   <li><b>A small marker</b> that tells your open PostDrop tabs when you sign in or out.</li>
 </ul>

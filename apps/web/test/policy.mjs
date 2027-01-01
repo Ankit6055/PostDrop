@@ -41,6 +41,8 @@ test('the privacy policy covers what YouTube requires and what PostDrop does', (
     /stories that ended are kept for up to 28 days/,
     /posts you’re a collaborator on/,
     /Unsaved work/,
+    /What you saw last/,
+    /removed when you sign out, or when PostDrop next opens after a week/,
     /after about a day/,
     /a week after they were read/,
     /up to 6 days/,

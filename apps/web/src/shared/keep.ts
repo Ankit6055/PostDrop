@@ -2,7 +2,7 @@ import type { Draft } from '../compose/draft'
 import type { Video } from '../studio/studio'
 
 // Unsaved work. An expired session or connecting an account doesn't lose it,
-// but refreshing the page starts over.
+// but refreshing the page starts over, except on phones.
 export type Work = {
   user: string
   id: string
@@ -18,9 +18,12 @@ export type Work = {
 const key = 'postdrop-work'
 let current: Work | null = null
 let released = false
-// Only written once the page is leaving by itself, so a refresh finds nothing.
-function store() {
-  if (!released || !current) return
+// Written once the page is leaving by itself, so a refresh finds nothing. A phone
+// closes a page it has no room for while another app is open, and an iPhone doesn't
+// ask before it leaves or refreshes one. So there it's also written whenever the
+// page goes out of sight.
+export function store() {
+  if (!current) return
   try {
     sessionStorage.setItem(key, JSON.stringify(current))
   } catch {
@@ -40,7 +43,7 @@ export function forget() {
 }
 export function remember(work: Work) {
   current = work
-  store()
+  if (released) store()
 }
 // Work comes back once. A refresh after that starts over too.
 export function recall(user: string): Work | null {

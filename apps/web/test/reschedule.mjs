@@ -15,6 +15,7 @@ const video = execFileSync(
 const url = 'http://localhost:5173/'
 const b = await chromium.launch({ channel: 'chrome' })
 const context = await b.newContext({
+  serviceWorkers: 'block',
   viewport: { width: 1300, height: 900 },
   locale: 'en-GB',
 })

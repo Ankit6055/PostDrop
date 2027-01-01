@@ -1,5 +1,6 @@
 import { AllAccounts, Plus, type IconComponent } from './icons'
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -26,6 +27,16 @@ export const useNarrow = media('(max-width: 68.75em)')
 export const useTouch = media('(pointer: coarse)')
 // Where people asked for less motion.
 export const useStill = media('(prefers-reduced-motion: reduce)')
+
+// Going back leaves the view that a list or a menu was opened in.
+export function useLeaving(close: () => void) {
+  useEffect(() => {
+    addEventListener('hashchange', close)
+    return () => removeEventListener('hashchange', close)
+    // Only closes, so the first one does.
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [])
+}
 
 const quick = { duration: 200, easing: 'ease' }
 // The highlight slides from the last choice to the new one. Each choice has its

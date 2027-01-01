@@ -8,7 +8,7 @@ import { Profile } from './profile'
 import { brief } from '../shared/brief'
 import { openDialog } from '../shared/dialog'
 import { FileName } from '../shared/file-name'
-import { Empty, Head, page, toHeading, when } from '../shared/page'
+import { Empty, Head, page, toHeading, useTouch, when } from '../shared/page'
 import { DraftRow } from '../compose/drafts'
 import {
   accountOf,
@@ -94,8 +94,19 @@ import {
 import { Notice } from '../analytics/parts'
 import { OverviewLoading } from '../analytics/skeleton'
 import { ProgressBar } from '../shared/progress-bar'
-import { ask as askToClose, forget, recall, remember } from '../shared/keep'
+import {
+  ask as askToClose,
+  forget,
+  recall,
+  remember,
+  store,
+} from '../shared/keep'
+import { keepLast, lastKept, openLast, rememberPhoto } from '../shared/last'
+import { onlyStatsOf, recallStats } from '../analytics/stats'
+import { whenIdle } from '../shared/idle'
+import { useAwake } from '../shared/awake'
 
+// The files of these are there before they're first opened.
 const Calendar = lateView('Calendar', () =>
   import('../calendar/calendar').then((m) => m.Calendar),
 )
@@ -145,30 +156,55 @@ type Question = {
 }
 
 function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
-  const [photo, setPhoto] = useState(user.image)
+  const [photo, showPhoto] = useState(user.image)
+  // The one from the last visit may have changed on another device.
+  const [known, know] = useState(user.image)
+  if (user.image !== known) {
+    know(user.image)
+    showPhoto(user.image)
+  }
+  const setPhoto = (image: string | null) => {
+    showPhoto(image)
+    rememberPhoto(image)
+  }
   const view = useView()
-  const [accounts, update] = useState<Accounts>()
+  const touch = useTouch()
+  // What was here last time, until the answers are in. That there is nothing is
+  // only said once they are. What is waiting to be confirmed may not be by now.
+  const [before] = useState(() => {
+    const accounts = lastKept<Accounts>('accounts')
+    return {
+      accounts: accounts?.accounts.length ? accounts : undefined,
+      jobs: lastKept<Job[]>('jobs') ?? [],
+      posts: lastKept<Post[]>('posts') ?? [],
+    }
+  })
+  const [accounts, update] = useState(before.accounts)
   const refresh = async () => {
     const next: Accounts = await api('/accounts')
     update(next)
+    keepLast('accounts', JSON.stringify({ ...next, pending: [] }))
+    onlyStatsOf(next.accounts.map((a) => a.id))
     return next
   }
   const connected = accounts?.accounts
   const { scope, several, choose } = useScope(user.id, connected)
   // Names the accounts shown, to notice when they change.
   const shown = scope.join()
-  const [jobs, setJobs] = useState<Job[]>([])
+  const [jobs, setJobs] = useState(before.jobs)
   // Until the first answer, no posts isn't the same as none.
-  const [loaded, arrive] = useState(false)
+  const [loaded, arrive] = useState(before.jobs.length > 0)
   // Something the page needs didn't load, however often it was asked for.
   const [missed, miss] = useState(false)
-  const lastJobsJson = useRef('')
+  const [firstJobs] = useState(() => JSON.stringify(before.jobs))
+  const lastJobsJson = useRef(firstJobs)
   const reload = async () => {
     const next: Job[] = await api('/jobs')
     const sig = JSON.stringify(next)
     if (sig !== lastJobsJson.current) {
       lastJobsJson.current = sig
       setJobs(next)
+      keepLast('jobs', sig)
     }
     arrive(true)
     return next
@@ -234,8 +270,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       if (blocked) patiently(refresh).catch((e) => warn(e.message))
     }
   }, [blocked, loaded])
-  const [posts, setPosts] = useState<Post[]>([])
-  const [listed, list] = useState(false)
+  const [posts, setPosts] = useState(before.posts)
+  const [listed, list] = useState(before.posts.length > 0)
   const [restored] = useState(() => recall(user.id))
   const [id, setId] = useState(() => restored?.id ?? crypto.randomUUID())
   const [d, set] = useState(restored?.d ?? empty)
@@ -292,6 +328,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     const next: Post[] = await api('/posts')
     setPosts(next)
     list(true)
+    keepLast('posts', JSON.stringify(next))
     return next
   }
   // A draft that was published everywhere leaves the list.
@@ -315,6 +352,29 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       if (published) patiently(load).catch((e) => warn(e.message))
     }
   }, [published, loaded])
+  // An app on a phone stays open for days. Drafts and accounts may have changed on
+  // another device meanwhile.
+  useEffect(() => {
+    let left = Date.now()
+    const back = () => {
+      if (document.hidden) left = Date.now()
+      // A problem is told by the posts, which are asked about more often.
+      else if (Date.now() - left > 60000)
+        for (const ask of [load, refresh]) patiently<unknown>(ask).catch(() => {})
+    }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [])
+  useEffect(
+    () =>
+      loaded
+        ? whenIdle(() => {
+            Calendar.fetch()
+            Analytics.fetch()
+          })
+        : undefined,
+    [loaded],
+  )
   const fetchAll = (asks: (() => Promise<unknown>)[]) => {
     miss(false)
     for (const ask of asks)
@@ -547,6 +607,17 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       remember({ user: user.id, id, d, video, extra, kept, base, slot })
     else forget()
   }, [unsaved, user.id, id, d, video, extra, kept, base, slot])
+  // Only asked once, since a page that is leaving may already say there's no finger.
+  const [onPhone] = useState(touch)
+  useEffect(() => {
+    if (!onPhone) return
+    const away = () => {
+      if (document.hidden) store()
+    }
+    document.addEventListener('visibilitychange', away)
+    return () => document.removeEventListener('visibilitychange', away)
+  }, [onPhone])
+  useAwake(uploading)
   useEffect(() => {
     if (!unsaved && !uploading && !sending) return
     addEventListener('beforeunload', askToClose)
@@ -592,20 +663,26 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     warn(failure)
     leave(false)
   }
+  // Always asked, since a finger easily lands on it in the menu of a phone.
   function askToLeave() {
-    if (!uploading && !unsaved) return depart()
     put({
       name: 'Sign out',
       title: uploading
         ? 'Sign out during the upload?'
-        : 'Sign out without saving?',
+        : unsaved
+          ? 'Sign out without saving?'
+          : 'Sign out?',
       text: [
         uploading &&
           'The upload will stop. To resume it, sign in and select the same file again.',
         unsaved && 'Your unsaved changes to this post will be lost.',
+        !uploading &&
+          !unsaved &&
+          'Your drafts stay here, and what’s scheduled still goes out.',
       ].filter((x) => x !== false),
       stay: 'Stay signed in',
       go: 'Sign out',
+      safe: !uploading && !unsaved,
       act: depart,
     })
   }
@@ -746,10 +823,19 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     () => saved.filter((p) => showsDraft(scope, p.draft)),
     [saved, scope],
   )
+  const jobsOf = useMemo(() => {
+    const all = new Map<string, Job[]>()
+    for (const j of jobs) {
+      const list = all.get(j.post)
+      if (list) list.push(j)
+      else all.set(j.post, [j])
+    }
+    return all
+  }, [jobs])
   const removal = (p: Post) => ({
     busy,
     others: beyond(scope, p.draft, connected ?? []).length,
-    jobs: jobs.filter((j) => j.post === p.id),
+    jobs: jobsOf.get(p.id) ?? [],
     shows: (j: Job) => showsJob(scope, j, connected),
     remove: () =>
       run(async () => {
@@ -1203,7 +1289,9 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
                   <h2 className="text-white">
                     {dragging ? 'Drop to upload' : 'Add your video'}
                   </h2>
-                  <p className="text-balance text-white opacity-72">Drop an MP4 or MOV here</p>
+                  <p className="text-balance text-white opacity-72">
+                    {touch ? 'Choose an MP4 or MOV' : 'Drop an MP4 or MOV here'}
+                  </p>
                   {picker()}
                 </Phone>
                 {!draft[target.p] && (
@@ -1463,7 +1551,14 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     </div>
   )
 }
+// Gives a way to show what the server says about the user later on.
 export function mountStudio(el: HTMLElement, user: User, signOut: SignOut) {
   document.documentElement.dataset.studio = ''
-  createRoot(el).render(<Studio user={user} signOut={signOut} />)
+  openLast(user.id)
+  recallStats()
+  const root = createRoot(el)
+  const show = (user: User) =>
+    root.render(<Studio user={user} signOut={signOut} />)
+  show(user)
+  return show
 }

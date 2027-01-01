@@ -7,6 +7,10 @@
   "preview_urls": true,
   "account_id": "bdab9167c7f97add23d40b501600e3f0",
   "main": "apps/api/src/index.ts",
+  // Next to the database, which is in Singapore, like the videos. Every request
+  // asks it at least twice, and about half of them came in through Europe, where
+  // the list of posts took 450 ms instead of 32. Files still come from nearby.
+  "placement": { "region": "aws:ap-southeast-1" },
   "minify": true,
   "assets": {
     "directory": "apps/web/dist",

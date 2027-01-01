@@ -13,7 +13,7 @@ const b = await chromium.launch({ channel: 'chrome' })
 
 // A tab that counts how often its page loads. Nothing may ask before it leaves.
 async function tab(options = {}) {
-  const context = await b.newContext({ viewport: { width: 1300, height: 900 } })
+  const context = await b.newContext({ serviceWorkers: 'block', viewport: { width: 1300, height: 900 } })
   context.setDefaultTimeout(8000)
   if (options.user) await context.addCookies([{ ...signIn(options.user), url }])
   const p = await context.newPage()
@@ -32,13 +32,9 @@ async function tab(options = {}) {
   }
   const file = (name) => `**/static/${name}-*`
   // Gone for every request, since a browser may ask twice, until the page loads
-  // again and names the new file.
-  const lose = (path, answer) => {
-    const { loads } = seen
-    return p.route(path, (r) =>
-      seen.loads > Math.max(loads, 1) ? r.fallback() : r.fulfill(answer),
-    )
-  }
+  // again and names the new file. That is after the first load, unless told.
+  const lose = (path, answer, loads = 1) =>
+    p.route(path, (r) => (seen.loads > loads ? r.fallback() : r.fulfill(answer)))
   return { p, settled, file, lose, close: () => context.close() }
 }
 
@@ -147,6 +143,9 @@ const opened = (p, name) => p.getByRole('heading', { name, exact: true, level: 1
 
 async function work() {
   const { p, settled, file, lose, close } = await tab({ user: createUser() })
+  // The page gets these early, once it has nothing else to do.
+  await lose(file('calendar'), gone)
+  await lose(file('analytics'), wrong, 2)
   await p.goto(url + '#connections')
   await p.getByRole('button', { name: 'Connect youtube' }).click()
   await p.getByRole('button', { name: 'Connect account' }).click()
@@ -156,7 +155,6 @@ async function work() {
   // A browser extension adds a script that isn't allowed here.
   await addBlocked(p)
   await settled(1)
-  await lose(file('calendar'), gone)
   await view(p, 'Calendar').click()
   await p.getByText('Your unsaved changes are back.').waitFor()
   await p.getByRole('button', { name: 'Week', exact: true }).waitFor()
@@ -166,7 +164,6 @@ async function work() {
 
   // An upload goes on, and then the page opens.
   await p.evaluate(() => sessionStorage.removeItem('postdrop-renewed'))
-  await lose(file('analytics'), wrong)
   let go
   const held = new Promise((resolve) => (go = resolve))
   await p.route('**/api/uploads/*/local/*', async (route) => {
@@ -201,10 +198,10 @@ async function work() {
 // Without a connection, everything that is open stays.
 async function offline() {
   const { p, settled, file, close } = await tab({ user: createUser() })
+  // The page also asks for it early, when it has nothing else to do.
+  await p.route(file('calendar'), (r) => r.abort())
   await p.goto(url)
   await opened(p, 'Create')
-  // A file that was never asked for can't come from the browser.
-  await p.route(file('calendar'), (r) => r.abort())
   await p.route(url, (r) => r.abort())
   await view(p, 'Calendar').click()
   const failed = p.getByText('This page didn’t load.')

@@ -15,6 +15,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from './icons'
 import { useId, useState } from 'react'
 import { local, zone } from '../publishing/delivery'
 import { firstDay, nextFree } from './dates'
+import { useTouch } from './page'
 
 const halfHours = Array.from(
   { length: 48 },
@@ -38,6 +39,7 @@ export function MomentField({
   late: boolean
 }) {
   const [open, show] = useState(false)
+  const touch = useTouch()
   const id = useId()
   const now = Date.now()
   const today = local(now).slice(0, 10)
@@ -57,7 +59,8 @@ export function MomentField({
             onChange={(e) => set(e.target.value)}
           />
         </label>
-        <Popover open={open} onOpenChange={show}>
+        {/* On touch screens, a tap beside it would otherwise also press what's there. */}
+        <Popover open={open} onOpenChange={show} modal={touch}>
           <PopoverTrigger
             aria-label="Choose date and time"
             className="absolute right-1 bottom-1 size-7 min-w-0 rounded-lg border-0 bg-transparent p-0 text-muted hover:bg-soft data-open:bg-soft data-open:text-ink max-md:size-8.5"

@@ -21,7 +21,9 @@ import {
 import { Brand, PlatformIcon } from '../shared/brand'
 
 const wrap = 'mx-auto w-[min(88%,1180px)] max-[1081px]:w-[91%] '
-const section = 'scroll-mt-6 py-[clamp(68px,7vw,110px)] '
+// Larger on a large monitor, where the scene above is too.
+const grown = 'min-[2200px]:[zoom:1.25] min-[3200px]:[zoom:1.7] '
+const section = grown + 'scroll-mt-6 py-[clamp(68px,7vw,110px)] '
 const title =
   'text-[clamp(32px,3.65vw,52px)] font-[620] tracking-[-0.05em] '
 const tile =
@@ -431,8 +433,11 @@ function Landing({ signedIn }: { signedIn: boolean }) {
   }, [menu])
   return (
     <div className="landing">
-      <div className="cover relative isolate flex min-h-[min(100svh,68vw)] flex-col overflow-hidden">
-        <header ref={top} className="top relative z-2 mx-auto flex w-[88%] items-center justify-center gap-[1.5em] py-[clamp(20px,1.85vw,38px)] text-[clamp(14px,1.04vw,20px)] max-[1101px]:gap-4 max-[1081px]:w-[91%] min-[761px]:max-[941px]:gap-[0.7em] min-[761px]:max-[941px]:text-[13px] compact:justify-between compact:gap-1 compact:py-5 compact:text-[15px]">
+      {/* Everything up here is sized in --u, a hundredth of the width of the scene, so
+          that it keeps its shape. A low window gets a smaller scene, rather than one
+          whose lower half is out of view. */}
+      <div className="cover relative isolate flex min-h-[min(100svh,68vw)] flex-col overflow-hidden [--u:max(7.5px,min(1vw,1.58svh,2.18svh-4.9px))] stacked:[--u:1vw] sideways:stacked:[--u:min(1vw,1.4svh)]">
+        <header ref={top} className="top relative z-2 mx-auto flex w-[88%] items-center justify-center gap-[1.5em] py-[max(16px,1.85*var(--u))] text-[length:max(14px,1.04*var(--u))] max-[1101px]:gap-4 max-[1081px]:w-[91%] min-[761px]:max-[941px]:gap-[0.7em] min-[761px]:max-[941px]:text-[13px] compact:justify-between compact:gap-1 compact:py-5 compact:text-[15px] sideways:py-2.5">
           <Brand className="min-h-10 text-[1.35em] tiny:text-[1.16em]" />
           {/* Closes the menu after one of its links, which the keyboard clicks too. */}
           {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
@@ -459,7 +464,7 @@ function Landing({ signedIn }: { signedIn: boolean }) {
               FAQ
             </a>
           </nav>
-          <div className="flex items-center gap-[0.72em] compact:gap-0.75">
+          <div className="flex items-center gap-[0.72em] compact:gap-0.75 md:[&_.theme-button]:size-[max(42px,2.8em)] md:[&_.theme-button_svg]:size-[max(20px,1.33em)]">
             {signedIn ? (
               <a className={way + 'compact:hidden'} href="/">
                 Open studio
@@ -487,17 +492,17 @@ function Landing({ signedIn }: { signedIn: boolean }) {
           </div>
         </header>
         <section className="hero flex flex-1 flex-col items-center justify-center text-center tracking-[-0.03em]">
-          <div className="pitch mt-[clamp(24px,1.75vw,52px)] w-[96%] compact:mt-[clamp(18px,4svh,46px)]">
-            <div className="mb-[1.05em] flex items-center justify-center gap-2.25 text-[clamp(14px,1vw,20px)] text-muted stacked:mb-3">
+          <div className="pitch mt-[max(16px,1.75*var(--u))] w-[96%] compact:mt-[clamp(18px,4svh,46px)] sideways:mt-2">
+            <div className="mb-[1.05em] flex items-center justify-center gap-2.25 text-[length:max(14px,1*var(--u))] text-muted stacked:mb-3 sideways:mb-1">
               <Clapperboard className="size-[1.44em] text-accent" />
               For short-form creators
             </div>
             <Headline />
-            <p className="mx-auto mt-[1.18em] w-[min(41vw,23em)] text-[clamp(16px,1.36vw,26px)] leading-[1.46] tracking-[-0.028em] text-pretty text-muted stacked:w-[min(80%,23em)] compact:w-[min(90%,23em)] compact:text-balance">
+            <p className="mx-auto mt-[1.18em] w-[min(41vw,23em)] text-[length:max(16px,1.36*var(--u))] leading-[1.46] tracking-[-0.028em] text-pretty text-muted stacked:w-[min(80%,23em)] compact:w-[min(90%,23em)] compact:text-balance sideways:mt-2.5">
               Customize each post, choose when it goes out, and track both from
               one dashboard.
             </p>
-            <div className="actions mt-[1.45em] justify-center gap-[0.92em] text-[clamp(16px,1.25vw,24px)] stacked:text-[clamp(15px,1.8vw,20px)] tiny:text-[14px]">
+            <div className="actions mt-[1.45em] sideways:mt-3.5 justify-center gap-[0.92em] text-[length:max(16px,1.25*var(--u))] stacked:text-[clamp(15px,1.8vw,20px)] tiny:text-[14px]">
               <button
                 className="primary min-h-[3.12em] min-w-0 gap-[1.05em] py-[0.33em] pr-[0.4em] pl-[1.3em] text-[length:inherit] font-[530] tracking-[-0.028em] small:gap-[0.62em] small:pl-[1em]"
                 onClick={() => location.assign('/sign-up')}
@@ -517,10 +522,10 @@ function Landing({ signedIn }: { signedIn: boolean }) {
             </div>
           </div>
           <div
-            className="artwork pointer-events-none relative -z-1 mt-[max(-10vw,-194px)] mb-[2.2vw] aspect-[100/32] w-full [--camera-width:28%] [--posts-top:12.5vw] [--posts-width:27vw] [--print:url(#light-print)] before:absolute before:inset-0 before:z-1 before:[background:url('/slate.svg')_4%_100%/30%_auto_no-repeat] before:[filter:url(#day-print)] after:relative after:-mt-px after:mr-[3.6%] after:ml-auto after:block after:aspect-[1254/156] after:w-(--camera-width) after:[background:url('/tripod.svg')_center/100%_100%_no-repeat] after:[filter:var(--print)] dark:[--print:url(#night-print)] dark:before:[filter:none] stacked:mt-[1vw] stacked:[--posts-top:3vw] stacked:[--posts-width:34vw] compact:mt-7 compact:mb-px compact:aspect-auto compact:h-[calc(var(--posts-top)+var(--posts-width)*0.8)] compact:[--camera-width:min(66vw,340px)] compact:[--posts-top:calc(var(--camera-width)*0.56)] compact:[--posts-width:min(84vw,430px)] compact:before:hidden compact:after:mx-auto"
+            className="artwork pointer-events-none relative -z-1 mt-[calc(-10*var(--u))] mb-[calc(2.2*var(--u))] aspect-[100/32] w-[min(100%,100*var(--u))] compact:w-full [--camera-width:28%] [--posts-top:calc(12.5*var(--u))] [--posts-width:calc(27*var(--u))] [--print:url(#light-print)] before:absolute before:inset-0 before:z-1 before:[background:url('/slate.svg')_4%_100%/30%_auto_no-repeat] before:[filter:url(#day-print)] after:relative after:-mt-px after:mr-[3.6%] after:ml-auto after:block after:aspect-[1254/156] after:w-(--camera-width) after:[background:url('/tripod.svg')_center/100%_100%_no-repeat] after:[filter:var(--print)] dark:[--print:url(#night-print)] dark:before:[filter:none] stacked:mt-(--u) stacked:[--posts-top:calc(3*var(--u))] stacked:[--posts-width:calc(34*var(--u))] compact:mt-7 compact:mb-px compact:aspect-auto compact:h-[calc(var(--posts-top)+var(--posts-width)*0.8)] compact:[--camera-width:min(66vw,340px)] compact:[--posts-top:calc(var(--camera-width)*0.56)] compact:[--posts-width:min(84vw,430px)] compact:before:hidden compact:after:mx-auto"
             aria-hidden="true"
           >
-            <div className="desk absolute inset-x-0 bottom-[-2vw] -z-2 h-[8vw] border-t border-accent [background:radial-gradient(circle,var(--accent)_21%,transparent_27%)_0_0/5px_5px,radial-gradient(circle,var(--accent)_21%,transparent_27%)_2.5px_2.5px/5px_5px] [mask-image:linear-gradient(black,transparent_96%)] opacity-52 compact:-bottom-8 compact:h-20" />
+            <div className="desk absolute bottom-[calc(-2*var(--u))] left-1/2 -z-2 h-[calc(8*var(--u))] w-screen -translate-x-1/2 border-t border-accent [background:radial-gradient(circle,var(--accent)_21%,transparent_27%)_0_0/5px_5px,radial-gradient(circle,var(--accent)_21%,transparent_27%)_2.5px_2.5px/5px_5px] [mask-image:linear-gradient(black,transparent_96%)] opacity-52 compact:-bottom-8 compact:h-20" />
             <Film />
             <Posts clip={clips[2]} />
             <img
@@ -703,7 +708,7 @@ function Landing({ signedIn }: { signedIn: boolean }) {
           ))}
         </div>
       </section>
-      <footer className={wrap + 'bar border-t border-line py-10'}>
+      <footer className={wrap + grown + 'bar border-t border-line py-10'}>
         <Brand className="min-h-10" />
         <nav className="actions flex-wrap">
           <a href="/changelog">Changelog</a>

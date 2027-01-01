@@ -21,7 +21,7 @@ function Chip({
 
 export function Headline() {
   return (
-    <h1 className="text-[min(6.5vw,136px)] leading-[1.27] font-[640] tracking-[-0.058em] whitespace-nowrap stacked:text-[7.6vw] small:text-[10.6vw] small:leading-[1.35]">
+    <h1 className="text-[calc(6.5*var(--u))] leading-[1.27] font-[640] tracking-[-0.058em] whitespace-nowrap stacked:text-[calc(7.6*var(--u))] small:text-[10.6vw] small:leading-[1.35]">
       One{' '}
       <span
         aria-hidden="true"
@@ -60,7 +60,7 @@ export function Posts({
         <div
           key={name}
           className={
-            'still photo2 @container relative aspect-9/16 w-[51%] compact:w-[53%] animate-split overflow-hidden rounded-[1.5vw] border-[length:max(3px,0.24vw)] border-surface bg-size-[300%_auto] text-left text-white shadow-[0_2px_5px_#00000014,0_14px_34px_#00000026] compact:rounded-[20px] ' +
+            'still photo2 @container relative aspect-9/16 w-[51%] compact:w-[53%] animate-split overflow-hidden rounded-[calc(1.5*var(--u))] border-[length:max(3px,0.24*var(--u))] border-surface bg-size-[300%_auto] text-left text-white shadow-[0_2px_5px_#00000014,0_14px_34px_#00000026] compact:rounded-[20px] ' +
             (i
               ? 'mt-[5%] rotate-[5deg] [--from:-48%]'
               : 'z-1 rotate-[-5deg] [--from:48%]')
