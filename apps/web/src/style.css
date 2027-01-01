@@ -462,6 +462,9 @@
     background-image: url('/journeys.webp');
     background-size: 300% 100%;
     background-position: 50% 50%;
+    @media (max-width: 760px) {
+      background-image: url('/journeys-768.webp');
+    }
   }
   .photo0 {
     background-position: left center;
