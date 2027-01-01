@@ -201,8 +201,8 @@ try {
     ['save_memory', { id: 'm', text: 'Posts go to YouTube.' }],
     proposal([{ account: yt, at: null }], { visibility: 'public', kids: false, title: 'Second' }),
   ])
-  assert.deepEqual(asked[2].usual, [yt])
-  assert.equal(asked[2].plan, null)
+  assert.deepEqual(asked.at(-1).usual, [yt])
+  assert.equal(asked.at(-1).plan, null)
   await p.getByText('Saved to memory: Posts go to YouTube.').waitFor()
   await p.getByText('This plan was changed or replaced since.').first().waitFor()
   await card.getByText('goes out as soon as you confirm').waitFor()
