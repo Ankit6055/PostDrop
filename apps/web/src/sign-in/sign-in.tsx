@@ -167,6 +167,7 @@ export function mountSignIn(
   failure: string,
   start: StartSignIn,
 ) {
+  document.documentElement.dataset.signIn = ''
   createRoot(el).render(
     <SignIn joining={joining} failure={failure} start={start} />,
   )

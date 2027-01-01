@@ -77,9 +77,9 @@ export function Film() {
           patternUnits="userSpaceOnUse"
           patternTransform="rotate(24)"
         >
-          <circle cx="1.75" cy="1.75" r="1.38" fill="var(--action)" />
+          <circle cx="1.75" cy="1.75" r="1.38" fill="var(--accent)" />
         </pattern>
-        {/* Map the slate's charcoal and coral inks to cream and burnt orange. */}
+        {/* Map the slate's charcoal and coral inks to white and burnt orange. */}
         <filter id="day-print" colorInterpolationFilters="sRGB">
           <feColorMatrix
             values="
@@ -90,7 +90,7 @@ export function Film() {
           />
         </filter>
       </defs>
-      <g className="stroke-action stroke-[1.4] dark:stroke-[#ff8359]">
+      <g className="stroke-accent stroke-[1.4]">
         {filmPaths.map((d, i) => (
           <path key={i} fillRule="evenodd" fill="url(#screen)" d={d} />
         ))}
