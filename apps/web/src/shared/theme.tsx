@@ -25,6 +25,9 @@ function apply(theme: Theme) {
   choice = theme
   root.dataset.theme =
     theme === 'system' ? (device.matches ? 'dark' : 'light') : theme
+  document
+    .querySelector('meta[name=theme-color]')
+    ?.setAttribute('content', isDark() ? '#0f1011' : '#f8f8f9')
   changes.dispatchEvent(new Event('change'))
 }
 

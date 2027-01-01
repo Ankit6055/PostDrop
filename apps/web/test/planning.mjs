@@ -16,6 +16,7 @@ const video = execFileSync(
 const url = 'http://localhost:5173/'
 const b = await chromium.launch({ channel: 'chrome' })
 const context = await b.newContext({
+  serviceWorkers: 'block',
   viewport: { width: 1300, height: 900 },
   locale: 'en-GB',
 })
@@ -826,6 +827,8 @@ try {
   // Where another period can't be loaded, nothing calls the old numbers by its
   // name, whichever of the two is missing.
   await live.unrouteAll({ behavior: 'ignoreErrors' })
+  // Nor are there numbers from the last visit, which would do meanwhile.
+  await live.addInitScript(() => localStorage.removeItem('postdrop-last-stats'))
   const period = (name) => live.getByRole('button', { name, exact: true }).click()
   const outage = { status: 503, json: { error: 'It’s out of order.', code: 'unavailable' } }
   for (const [first, then, days, title] of [
@@ -994,6 +997,7 @@ try {
 
   // A small phone, by touch, in a language with digits of its own.
   const phone = await b.newContext({
+    serviceWorkers: 'block',
     viewport: { width: 320, height: 640 },
     hasTouch: true,
     isMobile: true,

@@ -17,7 +17,7 @@ import type { User } from './account'
 import { authClient } from '../lib/auth-client'
 import { openDialog } from '../shared/dialog'
 import { Email, hideEmails, useEmailsHidden } from '../shared/email'
-import { initial } from '../shared/page'
+import { initial, useLeaving } from '../shared/page'
 import { Photo } from '../shared/photo'
 import { setTheme, toggleTheme, useTheme } from '../shared/theme'
 
@@ -106,6 +106,30 @@ export function Profile({
     return () => removeEventListener('keydown', press)
   }, [])
   const close = () => menu.current?.hidePopover()
+  useLeaving(close)
+  useEffect(() => {
+    // A finger beside it only closes it, as with the other menus. The browser
+    // would also press what's there.
+    const swallow = (e: Event) => {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    const press = (e: globalThis.PointerEvent) => {
+      removeEventListener('click', swallow, true)
+      const el = menu.current!
+      if (
+        e.pointerType === 'touch' &&
+        el.matches(':popover-open') &&
+        !el.parentElement!.contains(e.target as Node)
+      )
+        addEventListener('click', swallow, { capture: true, once: true })
+    }
+    addEventListener('pointerdown', press, true)
+    return () => {
+      removeEventListener('pointerdown', press, true)
+      removeEventListener('click', swallow, true)
+    }
+  }, [])
   // A mouse opens the themes by pointing. The delay lets it cut a corner.
   function hover(e: PointerEvent, over: boolean) {
     if (e.pointerType !== 'mouse') return
@@ -253,7 +277,8 @@ export function Profile({
           >
             <Monitor className="text-muted" />
             Theme
-            <span className="ml-auto flex gap-0.75" aria-hidden>
+            {/* Phones have no such keys. */}
+            <span className="ml-auto flex gap-0.75 pointer-coarse:invisible" aria-hidden>
               {(mac ? ['⇧', '⌘', 'L'] : ['Ctrl', 'Shift', 'L']).map((key) => (
                 <kbd
                   key={key}

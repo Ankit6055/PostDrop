@@ -24,7 +24,7 @@ const buffer = execFileSync('ffmpeg', [
 import { chromium } from 'playwright'
 const b = await chromium.launch({ channel: 'chrome' })
 const p = await (
-  await b.newContext({ viewport: { width: 1200, height: 930 } })
+  await b.newContext({ serviceWorkers: 'block', viewport: { width: 1200, height: 930 } })
 ).newPage()
 p.setDefaultTimeout(6000)
 const errors = []
@@ -143,10 +143,39 @@ async function checkHero() {
     )
   }
 }
+// The whole scene is in view on any screen that lies on its side, however large.
+async function checkScene() {
+  const sizes = [[1280, 640], [1280, 720], [1440, 790], [1440, 900], [1920, 950], [2560, 1300], [3440, 1300], [3840, 2000]]
+  for (const [width, height] of sizes) {
+    await p.setViewportSize({ width, height })
+    const { bottom, h1, actions, camera } = await p.evaluate(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON()
+      return {
+        bottom: box('.artwork').bottom,
+        h1: box('.pitch h1 span'),
+        actions: box('.pitch .actions'),
+        camera: box('.camera'),
+      }
+    })
+    const size = width + '×' + height
+    assert.ok(bottom <= height, 'The scene is cut off at ' + size)
+    // Text and pictures grow together, and the pictures stay clear of the text.
+    const part = h1.height / camera.height
+    assert.ok(part > 0.2 && part < 0.3, `The headline is ${part} of the camera at ${size}`)
+    assert.ok(actions.bottom < height * 0.68, 'The buttons are too low at ' + size)
+  }
+  // A phone on its side has room for the headline and the buttons.
+  for (const [width, height] of [[667, 340], [844, 340], [932, 380]]) {
+    await p.setViewportSize({ width, height })
+    const { y, height: tall } = await p.locator('.pitch .actions').boundingBox()
+    assert.ok(y + tall <= height, `The buttons are out of view at ${width}×${height}`)
+  }
+}
 // The home page doesn't wait for the session check, and a phone gets one small
 // camera: index.html asks for it early, and the page then uses the same file.
 async function checkFirstVisit() {
   const context = await b.newContext({
+    serviceWorkers: 'block',
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
   })
@@ -860,6 +889,7 @@ try {
   await p.getByRole('button', { name: 'Switch to dark mode' }).waitFor()
   assert.equal(await scheme(), 'light')
   await checkHero()
+  await checkScene()
   await p.locator('.theme-button').press('Enter')
   assert.equal(await scheme(), 'dark')
   await checkHero()
@@ -1709,7 +1739,12 @@ try {
   assert.equal(await p.getByText(/personal Instagram account/).count(), 0)
   await visit('Create')
   await p.setViewportSize({ width: 375, height: 800 })
+  // It's always asked, also with nothing to lose.
   await fromProfile('Sign out')
+  await goodbye.getByText(/what’s scheduled still goes out/).waitFor()
+  await click('Stay signed in')
+  await heading('Create')
+  await leave()
   await signInAgain()
   await google()
   await heading('Create')

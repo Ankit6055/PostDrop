@@ -10,7 +10,7 @@ import type { Account } from '../accounts/accounts'
 import { platformName, platforms } from '../compose/draft'
 import { PlatformIcon } from '../shared/brand'
 import { Email } from '../shared/email'
-import { toHeading, useTouch } from '../shared/page'
+import { toHeading, useLeaving, useTouch } from '../shared/page'
 import { Bone } from '../shared/skeleton'
 import { sidebarCaption } from './sidebar'
 import { has, keyOf, parseScope, tidy, toggle, type Scope } from './scope'
@@ -121,6 +121,7 @@ export function Switcher({
 }) {
   const [open, show] = useState(false)
   const touch = useTouch()
+  useLeaving(() => show(false))
   if (!accounts)
     return (
       <div className={frame} role="img" aria-label="Loading accounts">

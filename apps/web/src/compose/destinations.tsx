@@ -9,7 +9,7 @@ import { useRef, useState, type RefObject } from 'react'
 import { expired, type Account, type Platform } from '../accounts/accounts'
 import { Name } from '../shared/choice'
 import { Email } from '../shared/email'
-import { parts, useTouch } from '../shared/page'
+import { parts, useLeaving, useTouch } from '../shared/page'
 import { platformName, type Channel } from './draft'
 
 const warning = (
@@ -77,6 +77,7 @@ export function Destinations({
 }) {
   const [open, show] = useState(false)
   const touch = useTouch()
+  useLeaving(() => show(false))
   // Followed once the list is gone, since closing it moves the focus too.
   const next = useRef<string>(undefined)
   const channel = (a: Account) => picked.find((c) => c.id === a.id)

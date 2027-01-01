@@ -19,6 +19,7 @@ const b = await chromium.launch({ channel: 'chrome' })
 const errors = []
 async function visitor(cookie, locale = 'en-GB', device = {}) {
   const context = await b.newContext({
+    serviceWorkers: 'block',
     viewport: { width: 1300, height: 900 },
     locale,
     ...device,

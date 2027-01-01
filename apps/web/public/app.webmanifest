@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "PostDrop",
+  "short_name": "PostDrop",
+  "description": "Schedule Instagram Reels and YouTube Shorts from one upload.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f1011",
+  "theme_color": "#0f1011",
+  "categories": ["productivity", "social"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

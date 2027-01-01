@@ -212,6 +212,10 @@ export function staticPages(): Plugin {
       const styles = home.match(/<link rel="stylesheet"[^>]*>/g)
       if (!styles) this.error('index.html names no stylesheet')
       const list = all()
+      // The same file as the home page, for addresses that the API would only
+      // pass on, from much further away.
+      for (const name of ['home', 'sign-in', 'sign-up'])
+        writeFileSync(join(dir!, name + '.html'), home)
       for (const page of list) {
         const file = join(dir!, page.path + '.html')
         mkdirSync(dirname(file), { recursive: true })

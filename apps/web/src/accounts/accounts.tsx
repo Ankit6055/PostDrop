@@ -347,7 +347,7 @@ export function Connections({
                     <span>
                       Add
                       {/* Leaves room for the note beside it on a phone. */}
-                      <span className={broken ? 'max-md:hidden' : ''}>
+                      <span className={broken ? 'max-md:hidden' : 'max-[400px]:hidden'}>
                         {' '}
                         account
                       </span>
