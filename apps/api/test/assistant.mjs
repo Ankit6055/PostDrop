@@ -211,6 +211,17 @@ test('every limit of the platforms holds for a plan', () => {
   const tidy = settle({ tags: ['#chai', ' chai ', ''], collaborators: ['@Second.Creator'] })
   assert.deepEqual([tidy.tags, tidy.collaborators], [['chai'], ['second.creator']])
 })
+test('a post that is out keeps its time while another one moves', async (t) => {
+  const out = { account: 'a1', at: '2020-01-01T09:00' }
+  const moved = { account: 'a2', at: '2999-01-02T23:30' }
+  const { note: _, ...plan } = proposed()
+  const w = world(t, [answer(['plan_post', proposed({ destinations: [out, moved] })])])
+  const { outputs } = await w.chat('youtube at 11:30', {
+    plan: { ...plan, destinations: [{ account: ig, at: out.at }, { account: yt, at: '2999-01-02T23:00' }] },
+    scheduled: true,
+  })
+  assert.deepEqual(outputs[0].plan.destinations, [{ account: ig, at: out.at }, { account: yt, at: moved.at }])
+})
 test('times go by the creator’s clock', () => {
   const time = Date.parse('2026-12-31T20:00Z')
   assert.equal(clock('Asia/Kolkata', time), '2027-01-01T01:30')

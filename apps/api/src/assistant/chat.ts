@@ -104,13 +104,14 @@ function toolsFor(
   now: string,
   accounts: Map<string, string>,
   saved: Map<string, string>,
+  kept: Map<string, string | null>,
 ) {
   return {
     plan_post: tool({
       description: 'Shows the creator a plan to review. Publishes nothing.',
       inputSchema: proposal,
       execute: (asked) => ({
-        plan: settlePlan(asked, accounts, now),
+        plan: settlePlan(asked, accounts, now, kept),
         note: asked.note.trim(),
       }),
     }),
@@ -209,6 +210,7 @@ export function chatRoutes(app: Hono<AppEnv>) {
         now,
         new Map(accounts.map((a) => [a.ref, a.id])),
         new Map(memories.map((m) => [m.ref, m.id])),
+        new Map(asked.plan?.destinations.map((d) => [d.account, d.at])),
       ),
       // A plan that was accepted says everything, so no more is paid for.
       stopWhen: [

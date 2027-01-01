@@ -86,6 +86,9 @@ export function settlePlan(
   { note: _, destinations, ...rest }: z.infer<typeof proposal>,
   accounts: Map<string, string>,
   now: string,
+  // The times on the card, by account. A post that is out keeps its own, which
+  // must not hold back a change to the others.
+  kept = new Map<string, string | null>(),
 ): Plan {
   const refuse = (why: string): never => {
     throw Error(why)
@@ -100,7 +103,7 @@ export function settlePlan(
       refuse(`${at} isn’t a time. Write YYYY-MM-DDTHH:MM.`)
     // This very minute means right away.
     if (at === now) return { account: id, at: null }
-    if (at !== null && at < now)
+    if (at !== null && at < now && kept.get(id) !== at)
       refuse(`${at} has passed. It is ${now}. If you worked it out wrong, correct it. If the creator named that day, ask for another time and don’t plan.`)
     return { account: id, at }
   })
