@@ -66,7 +66,7 @@ async function world(t, provider, { mode = 'live', size = 4 } = {}) {
   }
   db.exec("INSERT INTO user(id,name,email) VALUES('u','U','u@example.org')")
   db.prepare(
-    `INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status,info) VALUES(?,'u',?,'v',?,'x','f','ready','{"measured":2,"width":180,"height":320,"duration":4,"codec":"avc","fps":30,"audio":null}')`,
+    `INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status,info) VALUES(?,'u',?,'v',?,'x','f','ready','{"measured":3,"width":180,"height":320,"duration":4,"codec":"avc","fps":30,"audio":null}')`,
   ).run(video, now, size)
   db.prepare(
     "INSERT INTO posts(id,owner,updated,draft,original) VALUES(?,'u',1,?,?)",

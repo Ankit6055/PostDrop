@@ -8,7 +8,7 @@ import { draft as saved, mediaRoutes } from '../src/media/media.ts'
 export const day = 86400000
 export const video = '22222222-2222-4222-8222-222222222222'
 export const facts = {
-  measured: 2,
+  measured: 3,
   width: 180,
   height: 320,
   duration: 4,

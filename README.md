@@ -608,7 +608,7 @@ they are used: when a draft opens, when a post is confirmed and before it starts
 from an older version are measured again first. Instagram gets at most 300,000,000 bytes,
 H.264 or HEVC, 4:2:0, progressive, 25 Mbps on average, and AAC in mono or stereo at 48 kHz
 or less. YouTube can use a larger original while Instagram gets its own export. LinkedIn gets
-the original, from 75 KB to 500 MB and from 3 seconds to 30 minutes.
+the original, which has to be an MP4, from 75 KB to 500 MB and from 3 seconds to 30 minutes.
 
 An index at the end of the file only leads to a note, since cameras write files that way.
 Left to Meta: edit lists, closed GOPs, peak bitrate and the 128 kbps for sound.

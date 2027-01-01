@@ -280,7 +280,7 @@ async function measure(
     // The whole file can't be under the limit while its picture is over it, so
     // only a dense one is added up. Files too large for a Reel don't matter.
     const dense = (a.size * 8) / duration > 25e6 && a.size <= maxReel
-    const [stats, decoderConfig, audioInfo, front] = await Promise.all([
+    const [stats, decoderConfig, audioInfo, front, format] = await Promise.all([
       v.computePacketStats(100),
       v.getDecoderConfig(),
       audio
@@ -295,6 +295,7 @@ async function measure(
           }))
         : null,
       indexFirst(a.size, read),
+      file.getFormat(),
     ])
     const header = decoderConfig?.description
     return {
@@ -308,6 +309,7 @@ async function measure(
       bitrate: dense ? (await v.computePacketStats()).averageBitrate : undefined,
       ...picture(codec, header && octets(header)),
       front,
+      mov: format === QTFF,
     }
   } finally {
     file.dispose()
