@@ -161,6 +161,33 @@ export function overview(a: Account, days: number): Overview {
   const all = both('views')
   const sBase = sizeBase(ext)
   const followers = Math.round(sBase + dayNumber(now.to))
+  if (a.provider === 'linkedin') {
+    const saves = both('saves')
+    const factor = days > 7 ? 0.6 : 0.85
+    const reached = (when: 'now' | 'before') => Math.round(all[when] * 0.62 * factor)
+    const sum = (when: 'now' | 'before') =>
+      likes[when] + comments[when] + shared[when] + saves[when]
+    return {
+      ...now,
+      followers,
+      totals: {
+        views: all,
+        reach: { now: reached('now'), before: reached('before') },
+        interactions: { now: sum('now'), before: sum('before') },
+        likes,
+        comments,
+        shares: shared,
+        saves,
+      },
+      daily: {
+        views: nowViews,
+        likes: daily('likes'),
+        comments: daily('comments'),
+        shares: daily('shares'),
+      },
+      sources: [],
+    }
+  }
   if (ig) {
     const saves = both('saves')
     // People are reached more than once in a month.
@@ -398,6 +425,7 @@ function made(
   ytCutoff?: string,
 ): { post: Post; whole: number } {
   const ig = a.provider === 'instagram'
+  const linkedin = a.provider === 'linkedin'
   const r = (name: string) => chance(a.external + day + name)
   const hour = [3, 9, 12, 14, 18, 20][Math.floor(r('hour') * 6)]
   const at = midnight(day) + hour * 3600000 + Math.floor(r('m') * 4) * 900000
@@ -418,9 +446,29 @@ function made(
   const watched = 6 + 24 * r('watched')
   const still = r('kind') > 0.85
   // YouTube's reports are days behind, and its counters aren't.
-  const waiting = !ig && day > (ytCutoff ?? spans(a.provider, 7, nowMs).now.to)
+  const waiting = !ig && !linkedin && day > (ytCutoff ?? spans(a.provider, 7, nowMs).now.to)
   const id = 'sample-' + day
   const title = titles[Math.floor(r('title') * titles.length)]
+  if (linkedin)
+    return {
+      whole,
+      post: {
+        id,
+        title,
+        kind: 'video',
+        at,
+        link: '',
+        image: '',
+        stats: {
+          views: seen,
+          interactions: likes + comments + shared,
+          likes,
+          comments,
+          shares: shared,
+          plays: Math.round(seen * (0.3 + 0.3 * r('plays'))),
+        },
+      },
+    }
   // Now and then it's somebody else's, and Instagram only gives some counts.
   if (ig && r('by') > 0.9)
     return {
@@ -513,7 +561,7 @@ function madeIn(a: Account, span: Span) {
   const yesterday = shift(dayOf(nowMs), -1)
   const baseViews = 900 + 5200 * chance(a.external)
   const ytCutoff =
-    a.provider === 'instagram' ? undefined : spans(a.provider, 7, nowMs).now.to
+    a.provider !== 'youtube' ? undefined : spans(a.provider, 7, nowMs).now.to
   const out: Post[] = []
   for (const day of daysIn(span)) {
     if (chance(a.external + day + 'post') < 0.42 || day === yesterday) {
@@ -568,6 +616,8 @@ export function latest(a: Account): Latest {
       posts: all.slice(0, 5),
       views: 400 * views(a, yesterday),
     }
+  if (a.provider === 'linkedin')
+    return { followers: size(a, nowDay), posts: all.slice(0, 5) }
   const { totals } = overview(a, 1)
   const of = (name: string) => totals[name].now
   return {
@@ -712,6 +762,35 @@ export function detail(a: Account, days: number, id: string): Detail {
       },
       readings,
     }
+  if (a.provider === 'linkedin') {
+    const { stats } = post
+    const saves = Math.round(stats.views! * rates.saves)
+    const reached = daysIn(now).map((d) => {
+      const [x, y] = [0, 86400000].map((n) =>
+        grown(Math.max(0, midnight(d) + n - post.at)),
+      )
+      return y - x
+    })
+    return {
+      ...now,
+      post,
+      now: {
+        ...stats,
+        interactions: stats.interactions! + saves,
+        reach: Math.round(stats.views! * 0.68),
+        saves,
+        sends: Math.round(stats.views! * 0.002),
+        viewers: Math.round(stats.plays! * 0.8),
+        minutes: Math.round((stats.plays! * (6 + 24 * r('watched'))) / 60),
+      },
+      readings: [],
+      daily: {
+        plays: reached.map((x) => Math.round(whole * x * share(stats.plays))),
+        likes: reached.map((x) => Math.round(whole * x * share(stats.likes))),
+        comments: reached.map((x) => Math.round(whole * x * share(stats.comments))),
+      },
+    }
+  }
   const { views: seen, likes, comments } = post.stats
   const current = { views: seen, likes, comments }
   const span = { from: day > now.from ? day : now.from, to: now.to }

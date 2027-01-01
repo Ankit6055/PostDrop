@@ -25,6 +25,7 @@ const recounts: Record<Account['provider'], Recount[]> = {
         `Since ${day}, YouTube also counts people who watch together on a TV, so views and watch time from before that are lower.`,
     },
   ],
+  linkedin: [],
 }
 // Those that happened within some days.
 export const recounted = (

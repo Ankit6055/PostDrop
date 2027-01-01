@@ -7,6 +7,7 @@ import { Audio, instagram, youtube } from './app-icons'
 import { origin, slider } from './cover'
 import {
   channelsFor,
+  formatName,
   platforms,
   textFor,
   type Cover,
@@ -25,7 +26,6 @@ type Target = Look & {
   own?: boolean
 }
 
-const format = { instagram: 'Instagram Reel', youtube: 'YouTube Short' }
 
 export function targetsFor(
   d: Draft,
@@ -38,15 +38,15 @@ export function targetsFor(
       return account ? [{ c, account }] : []
     })
     if (!live.length)
-      return [{ p, value: p, label: format[p], name: '', text: d }]
+      return [{ p, value: p, label: formatName[p], name: '', text: d }]
     return live.map(({ c, account }) => ({
       p,
       id: c.id,
       value: p + ':' + c.id,
       label:
         live.length > 1
-          ? format[p].split(' ')[1] + ', ' + account.label
-          : format[p],
+          ? formatName[p].split(' ')[1] + ', ' + account.label
+          : formatName[p],
       name: account.label,
       text: textFor(d, c.custom),
       own: !!c.custom,
@@ -201,6 +201,28 @@ function Overlay({ target, photo }: { target: Target; photo?: string | null }) {
       </>
     )
   }
+  if (p === 'linkedin') {
+    const post = text.commentary?.trim()
+    return (
+      <div className={app + 'absolute inset-x-[1em] bottom-[2.6em] grid gap-[0.7em]'}>
+        <div className="flex min-w-0 items-center gap-[0.6em]">
+          <i className={face + 'size-[2.4em]'}>
+            <Photo src={photo}>{initial(target.name || 'You')}</Photo>
+          </i>
+          <b className="min-w-0 truncate" dir="auto">{target.name || 'Your name'}</b>
+        </div>
+        <p className={words + 'line-clamp-3 whitespace-pre-wrap ' + (post ? '' : 'opacity-65')} dir="auto">
+          {post || 'Your text appears here'}
+        </p>
+        <div className="flex justify-between text-[0.85em] font-semibold" aria-hidden="true">
+          <span>Like</span>
+          <span>Comment</span>
+          <span>Repost</span>
+          <span>Send</span>
+        </div>
+      </div>
+    )
+  }
   const name = target.name.replace(/^@/, '') || 'your_account'
   const caption = text.caption.trim()
   return (
@@ -269,6 +291,14 @@ const tab =
 const swipe =
   'after:absolute after:bottom-[0.45em] after:left-1/2 after:h-[0.3em] after:w-[8.5em] after:-translate-x-1/2 after:rounded-[1em] after:bg-white '
 function Tabs({ target, photo }: { target: Target; photo?: string | null }) {
+  // Its player has none.
+  if (target.p === 'linkedin')
+    return (
+      <div
+        className={app + swipe + 'pointer-events-none absolute inset-x-0 bottom-0'}
+        aria-hidden="true"
+      />
+    )
   if (target.p === 'youtube')
     return (
       <div

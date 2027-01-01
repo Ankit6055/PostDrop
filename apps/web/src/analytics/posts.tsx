@@ -45,6 +45,7 @@ const columns = {
     'shares',
     'gained',
   ],
+  linkedin: ['views', 'plays', 'likes', 'comments', 'shares'],
 }
 const statOf = (p: Post, key: string) =>
   key === 'at'
@@ -74,7 +75,8 @@ export function PostList({
 }) {
   // Eight columns don't fit.
   const cards = useNarrow()
-  const ig = a.provider === 'instagram'
+  // YouTube lists the videos that were watched, the others what was posted.
+  const ig = a.provider !== 'youtube'
   const [sort, setSort] = useState(ig ? 'at' : 'views')
   const [all, setAll] = useState(false)
   const [format, setFormat] = useState('')
@@ -211,7 +213,9 @@ export function PostList({
         />
       )}
       <small className="-mt-2">
-        {ig
+        {a.provider === 'linkedin'
+          ? `What PostDrop published since ${dates(data.from, data.from)}, with what each post has had in all. LinkedIn doesn’t let apps see your other posts.`
+          : ig
           ? `Everything ${data.rolling ? 'from the last 24 hours' : `since ${dates(data.from, data.from)}, up to now`}, with what each post has had in all.`
           : `${dates(data.from, data.to)} from YouTube’s reports. Videos from this period, and any since, have their views, likes and comments up to now.`}
       </small>
@@ -225,7 +229,7 @@ export function PostList({
       {!rows.length ? (
         <p className="py-2.5">
           {ig
-            ? `Nothing was posted in the last ${lasting(period)}.`
+            ? `Nothing was posted ${a.provider === 'linkedin' ? 'with PostDrop ' : ''}in the last ${lasting(period)}.`
             : `No video was watched in the last ${lasting(period)}.`}
         </p>
       ) : cards ? (

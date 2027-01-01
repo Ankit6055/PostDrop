@@ -20,6 +20,13 @@ const prizes: Record<Account['provider'], Prize[]> = {
     { key: 'percent', title: 'Watched the furthest' },
     { key: 'shares', title: 'Shared the most' },
   ],
+  linkedin: [
+    { key: 'views', title: 'Most impressions' },
+    { key: 'plays', title: 'Most video plays' },
+    { key: 'likes', title: 'Most reactions' },
+    { key: 'comments', title: 'Most comments' },
+    { key: 'shares', title: 'Reposted the most' },
+  ],
 }
 // The posts to learn from: the first in each of these. All of them are the
 // platform's own numbers, only put in order.

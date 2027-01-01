@@ -1,6 +1,6 @@
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
-import { access, mode } from '../accounts/accounts'
+import { access, mode, platformName, provider } from '../accounts/accounts'
 import { and, eq } from 'drizzle-orm'
 import { createDb } from '../db'
 import { connections } from '../db/schema'
@@ -8,6 +8,7 @@ import type { AppEnv } from '../index'
 import { asker, denied, Limited, odd, outage, partly, type Ask } from './ask'
 import { published, readings, record } from './history'
 import * as instagram from './instagram'
+import * as linkedin from './linkedin'
 import {
   filled,
   keep,
@@ -22,6 +23,7 @@ import {
 import { remember } from './stories'
 import * as youtube from './youtube'
 import * as sample from './sample'
+import { headersFor } from '../linkedin'
 import { check, Refusal, report } from '../shared'
 import {
   began,
@@ -51,6 +53,9 @@ const fresh = {
   // Posts beyond the newest ones hardly change, and each takes a call.
   older: 60 * minute,
   people: 6 * 60 * minute,
+  // A page takes up to 40 questions, and an app that LinkedIn is still looking
+  // at may ask 100 a day about each member.
+  linkedin: 30 * minute,
 }
 // Asking by hand gets a newer one, but not over and over. One with gaps is worth
 // another try as soon.
@@ -69,7 +74,7 @@ type Kind<T> = {
   // Its name among the kept answers. Those for one period differ by it.
   name: (q: Question) => string
   fresh: number
-  only?: 'instagram' | 'youtube'
+  only?: 'instagram'
   sample: (q: Question) => T
   live: (e: Env, q: Question, ask: Ask) => Promise<T>
 }
@@ -108,6 +113,7 @@ function mended(
   got: Found,
   empty: string[],
   kept: { at: number; data: Found } | undefined,
+  name: string,
 ) {
   const at = Date.now()
   const known = kept?.data.known ?? kept?.at ?? at
@@ -170,7 +176,7 @@ function mended(
   if (gone) {
     // Whether that's right can't be known.
     out.problem ??=
-      'Instagram sent no numbers this time, although it had some before. PostDrop asks again in a few minutes.'
+      `${name} sent no numbers this time, although it had some before. PostDrop asks again in a few minutes.`
     out.missing = [...new Set([...(got.missing ?? []), 'totals'])]
   } else if (filledIn) {
     out.problem ??= partly()
@@ -210,14 +216,18 @@ export function insightRoutes(app: Hono<AppEnv>) {
     check(a, 'This account is no longer connected.', 404)
     check(
       days.data !== '1' || a.provider === 'instagram',
-      'YouTube takes up to three days to count views. Choose 7, 30 or 90 days.',
+      a.provider === 'youtube'
+        ? 'YouTube takes up to three days to count views. Choose 7, 30 or 90 days.'
+        : 'LinkedIn only counts whole days. Choose 7, 30 or 90 days.',
     )
     const post = c.req.param('post') ?? ''
     // Goes into an address, or a filter that takes more than one name.
     const valid =
       a.mode === 'demo' || a.provider === 'youtube'
         ? youtube.videoId.safeParse(post).success
-        : instagram.mediaId.test(post)
+        : a.provider === 'linkedin'
+          ? linkedin.isPost(post)
+          : instagram.mediaId.test(post)
     check(!post || valid, 'Choose a post')
     return {
       a,
@@ -245,7 +255,12 @@ export function insightRoutes(app: Hono<AppEnv>) {
       const restAt = foundKept.get('rest')?.at ?? 0
       const old = kept && { ...kept.data, at: kept.at }
       // The last 24 hours move on all the time.
-      const usual = q.days > 1 ? kind.fresh : Math.min(kind.fresh, fresh.one)
+      const usual =
+        a.provider === 'linkedin'
+          ? Math.max(kind.fresh, fresh.linkedin)
+          : q.days > 1
+            ? kind.fresh
+            : Math.min(kind.fresh, fresh.one)
       const limit =
         q.again || kept?.data.problem
           ? again
@@ -275,7 +290,10 @@ export function insightRoutes(app: Hono<AppEnv>) {
             'Too many requests. Wait a minute, then try again.',
             429,
           )
-        const ask = asker(await access(e, a))
+        const ask = asker(
+          await access(e, a),
+          a.provider === 'linkedin' ? headersFor(e) : {},
+        )
         const found: Found = await kind.live(e, q, ask)
         const gaps = ask.gaps()
         if (gaps?.limited) {
@@ -292,6 +310,7 @@ export function insightRoutes(app: Hono<AppEnv>) {
               },
               gaps.empty,
               kept,
+              platformName[provider.parse(a.provider)],
             )
           : found
         const at = Date.now()
@@ -370,7 +389,9 @@ export function insightRoutes(app: Hono<AppEnv>) {
     live: (e, { a, days }, ask) =>
       a.provider === 'instagram'
         ? instagram.overview(e, a, ask, days)
-        : youtube.overview(e, a, ask, days),
+        : a.provider === 'linkedin'
+          ? linkedin.overview(ask, days)
+          : youtube.overview(e, a, ask, days),
   })
   answer<Posts>('/posts', {
     name: (q) => `posts:${q.days}${q.older ? ':' + q.older : ''}`,
@@ -378,6 +399,8 @@ export function insightRoutes(app: Hono<AppEnv>) {
     sample: (q) => sample.posts(q.a, q.days, q.older),
     live: async (e, q, ask) => {
       const { a, days, older } = q
+      if (a.provider === 'linkedin')
+        return linkedin.posts(e, a, ask, days, began(period(a.provider, days)), older)
       if (a.provider === 'youtube')
         return grown(e, a, ask, await youtube.posts(e, a, ask, days, listed(e, a)))
       const [others, data] = await Promise.all([
@@ -400,6 +423,11 @@ export function insightRoutes(app: Hono<AppEnv>) {
     sample: (q) => sample.detail(q.a, q.days, q.post),
     live: async (e, q, ask) => {
       const { a, days, post } = q
+      if (a.provider === 'linkedin') {
+        const found = await linkedin.detail(e, a, ask, days, post)
+        check(found, 'This post wasn’t published with PostDrop.', 404)
+        return found
+      }
       const isThis = (p: Post) => p.id === post
       let other: Post | undefined
       if (a.provider === 'instagram') {
@@ -424,6 +452,8 @@ export function insightRoutes(app: Hono<AppEnv>) {
     sample: (q) => sample.latest(q.a),
     live: async (e, q, ask) => {
       const { a, again: asked } = q
+      // Nothing is kept about how its posts grow, since LinkedIn allows 48 hours.
+      if (a.provider === 'linkedin') return linkedin.latest(e, a, ask)
       if (a.provider === 'instagram') {
         const [others, data] = await Promise.all([
           shared(q, e, ask),

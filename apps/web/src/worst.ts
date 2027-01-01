@@ -680,6 +680,7 @@ export function start() {
     duration: 60,
     instagram: '',
     youtube: '',
+    linkedin: '',
   }
   const real = window.fetch
   window.fetch = async (input, init) => {

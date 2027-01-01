@@ -98,7 +98,7 @@ export function AccountPage({
           If Google can’t be reached, an encrypted token is kept for up to 6
           days, only to try again.
         </p>
-        <p>Anything already published stays on Instagram and YouTube.</p>
+        <p>Anything already published stays on Instagram, YouTube and LinkedIn.</p>
         <label>
           <span>
             Type <strong>delete</strong> to confirm

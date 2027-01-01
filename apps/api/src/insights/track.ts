@@ -22,7 +22,7 @@ export async function track(e: Env) {
   const now = Date.now()
   const { results } = await e.DB.prepare(
     `SELECT c.*,j.remote AS post,coalesce((SELECT max(at) FROM post_readings r WHERE r.account=c.id AND r.post=j.remote),0) AS last
- ${jobs} AND c.insights=1 AND c.problem IS NULL AND j.due>?1-${7 * day} AND last<=?1-${gap('j.due')}
+ ${jobs} AND c.insights=1 AND c.provider!='linkedin' AND c.problem IS NULL AND j.due>?1-${7 * day} AND last<=?1-${gap('j.due')}
  AND NOT EXISTS(SELECT 1 FROM account_insights r WHERE r.account=c.id AND r.kind=?2 AND r.at>?3)
  AND NOT EXISTS(SELECT 1 FROM account_insights r WHERE r.account=c.id AND r.kind=?4||j.remote AND r.at>?1-${day})
  ORDER BY last LIMIT 40`,

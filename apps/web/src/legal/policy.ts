@@ -40,15 +40,15 @@ export function policies(o: Operator) {
 
   const privacy = `
 <h1>Privacy policy</h1>
-<p>PostDrop lets you upload a video and publish it as an Instagram Reel and a YouTube Short. It is run by ${name || 'the operator of this site'}. This page explains what PostDrop stores, why, and how to delete it.</p>
+<p>PostDrop lets you upload a video and publish it as an Instagram Reel, a YouTube Short and a LinkedIn post. It is run by ${name || 'the operator of this site'}. This page explains what PostDrop stores, why, and how to delete it.</p>
 
 <h2>What we store</h2>
 <ul>
   <li><b>Your PostDrop account.</b> When you sign in with Google, we receive your name, email address, profile picture and Google account ID. We also store the sign-in tokens Google issues, encrypted.</li>
   <li><b>Sessions.</b> When you sign in, we store a session record with your IP address and browser type.</li>
   <li><b>Your videos, images and drafts.</b> The files you upload, cover images made from them, their technical details such as length and size, and your captions, titles, descriptions and settings.</li>
-  <li><b>Connected accounts.</b> If you connect Instagram or YouTube, we store that account’s ID, its name, and the access tokens needed to work for you. For YouTube, we also store the email address of the Google account you connected it with. The tokens are encrypted. We keep a link to the account’s profile picture for up to 7 days at a time, to show it next to the name.</li>
-  <li><b>Statistics,</b> only if you allow them. When you open Analytics, we keep a copy of the answer from Instagram or YouTube: totals such as views, reach, watch time, likes and followers, summaries of your audience by age group, gender, country and city, the hours your followers are online, and the titles, links and numbers of your posts, of posts you’re a collaborator on, and of your stories. For a post you published with PostDrop, we also ask how many views, likes and comments it has by ourselves, during its first week, to show you how it grows. Instagram forgets a story’s numbers after a day, so for a week after you last looked at Analytics, we also read those by ourselves every few hours. For YouTube this also includes what people searched for to find you, how long they keep watching, how often each thumbnail was seen, and, if you allow it, your estimated revenue.</li>
+  <li><b>Connected accounts.</b> If you connect Instagram, YouTube or LinkedIn, we store that account’s ID, its name, and the access tokens needed to work for you. For YouTube, we also store the email address of the Google account you connected it with. The tokens are encrypted. We keep a link to the account’s profile picture for up to 7 days at a time, to show it next to the name.</li>
+  <li><b>Statistics,</b> only if you allow them. When you open Analytics, we keep a copy of the answer from Instagram, YouTube or LinkedIn: totals such as views, reach, watch time, likes and followers, summaries of your audience by age group, gender, country and city, the hours your followers are online, and the titles, links and numbers of your posts, of posts you’re a collaborator on, and of your stories. For a post you published on Instagram or YouTube with PostDrop, we also ask how many views, likes and comments it has by ourselves, during its first week, to show you how it grows. Instagram forgets a story’s numbers after a day, so for a week after you last looked at Analytics, we also read those by ourselves every few hours. For YouTube this also includes what people searched for to find you, how long they keep watching, how often each thumbnail was seen, and, if you allow it, your estimated revenue.</li>
   <li><b>Publishing history.</b> For each post: the destination, the text you submitted, times, status, any error, and its link or ID.</li>
 </ul>
 <p>Our hosting provider also keeps short-term technical logs of requests and errors. We remove tokens and web addresses from the errors we log.</p>
@@ -75,10 +75,13 @@ export function policies(o: Operator) {
 <h2>Instagram data</h2>
 <p>When you connect Instagram, we read the ID and username of each account you share, and publish the Reels you confirm. We read the statistics of your account, posts and stories when you open Analytics. Those of a post you published with PostDrop we also read during its first week, and those of your stories for a week after you last looked. Meta also makes this kind of login ask for access to your messages. PostDrop doesn’t read or send any. Disconnecting deletes our access tokens. To remove PostDrop from Meta’s own list too, open <b>Integrations → Connected apps</b> in your Meta business settings.</p>
 
+<h2>LinkedIn data</h2>
+<p>When you connect LinkedIn, we read your member ID, name and profile picture, and publish the posts you confirm to your profile. If PostDrop offers statistics for LinkedIn, we read those of your profile, and of the posts you published with PostDrop, only when you open Analytics. Disconnecting deletes our access tokens. To remove PostDrop from LinkedIn’s own list too, open <b>Data privacy → Permitted services</b> in your LinkedIn settings.</p>
+
 <h2>Who receives it</h2>
 <ul>
-  <li><b>Instagram (Meta) and YouTube (Google)</b> receive the video, image and text of posts you send to them. For Instagram, we create private links to your video and cover that expire after one hour.</li>
-  <li><b>Google and Meta</b> also deliver your profile picture, those of your connected accounts and the pictures of your posts in Analytics straight to your browser, so they can see your IP address.</li>
+  <li><b>Instagram (Meta), YouTube (Google) and LinkedIn</b> receive the video, image and text of posts you send to them. For Instagram, we create private links to your video and cover that expire after one hour.</li>
+  <li><b>Google, Meta and LinkedIn</b> also deliver your profile picture, those of your connected accounts and the pictures of your posts in Analytics straight to your browser, so they can see your IP address.</li>
   <li><b>Cloudflare</b> hosts PostDrop, its database and your videos.</li>
   <li><b>Authorities</b>, if the law requires it.</li>
 </ul>
@@ -96,9 +99,9 @@ export function policies(o: Operator) {
 <ul>
   <li><b>Drafts, videos and images:</b> until you delete the draft. Its files are normally removed within minutes.</li>
   <li><b>Unfinished or unused uploads:</b> removed after about a day.</li>
-  <li><b>Statistics:</b> copies are deleted a week after they were read, or when you disconnect the account. The numbers of stories that ended are kept for up to 28 days. How often your YouTube thumbnails were seen, and how many views, likes and comments your posts had at different moments, is kept for 28 days.</li>
+  <li><b>Statistics:</b> copies are deleted a week after they were read, or when you disconnect the account. Those from LinkedIn are deleted after about a day. The numbers of stories that ended are kept for up to 28 days. How often your YouTube thumbnails were seen, and how many views, likes and comments your posts had at different moments, is kept for 28 days.</li>
   <li><b>Changes on YouTube:</b> we count how many you make each day, to share YouTube’s limits fairly, and delete the count after a week.</li>
-  <li><b>Connections you started but didn’t confirm:</b> removed after about ten minutes. Google or Instagram may still list PostDrop, which you can remove there.</li>
+  <li><b>Connections you started but didn’t confirm:</b> removed after about ten minutes. Google, Instagram or LinkedIn may still list PostDrop, which you can remove there.</li>
   <li><b>Connected accounts:</b> until you disconnect them. We then delete the connection straight away. If Google can’t be reached at that moment, we keep an encrypted token apart for up to 6 days, only to keep asking Google to end the access.</li>
   <li><b>YouTube details in your history:</b> the channel’s name and ID and the video links are erased within 7 days of disconnecting, unless you reconnect the same channel.</li>
   <li><b>YouTube details of connected channels:</b> checked with YouTube about once a week. If we can’t confirm your permission for three weeks, we disconnect the channel and erase its details as above. Links to videos you deleted on YouTube are removed.</li>
@@ -113,7 +116,7 @@ export function policies(o: Operator) {
   <li><b>Everything, including your PostDrop account:</b> open your account page, then choose Delete account. It deletes your drafts, files, history, statistics and connections, and asks Google to end access to your YouTube channels. It has to wait while a post is being published.</li>
 </ol>
 ${contact ? `<p>Can’t sign in? Email ${email} from the address you used for PostDrop, and we’ll delete your data within 7 days.</p>` : ''}
-<p>Deleting data from PostDrop doesn’t remove posts already on Instagram or YouTube. Delete those there.</p>
+<p>Deleting data from PostDrop doesn’t remove posts already on Instagram, YouTube or LinkedIn. Delete those there.</p>
 
 <h2>Your rights</h2>
 <p>${contact ? `You can ask for a copy of your data, or ask us to correct or delete it, by emailing ${email}. ` : ''}Depending on where you live, you may have rights to see, correct or delete your data, and to complain to your data protection authority.</p>
@@ -132,26 +135,26 @@ ${contact ? `<p>Can’t sign in? Email ${email} from the address you used for Po
 <p>These terms are an agreement between you and ${name || 'the operator of this site'}, who runs PostDrop. By using PostDrop, you accept them. If you don’t, please don’t use it.</p>
 
 <h2>What PostDrop does</h2>
-<p>PostDrop stores videos you upload and publishes them to the Instagram and YouTube accounts you connect, when you choose. Some features may be labeled as a demo. Demo posts are simulated and never reach Instagram or YouTube.</p>
+<p>PostDrop stores videos you upload and publishes them to the Instagram, YouTube and LinkedIn accounts you connect, when you choose. Some features may be labeled as a demo. Demo posts are simulated and never reach Instagram, YouTube or LinkedIn.</p>
 
 <h2>Your account</h2>
 <p>You must be at least 18. Keep your Google account secure, since it’s how you sign in. Only connect accounts you own or are allowed to manage.</p>
 
-<h2>YouTube and Instagram terms</h2>
-<p>PostDrop uses YouTube API Services. <b>By using PostDrop, you agree to be bound by the ${youtubeTerms}.</b> Posts to Instagram are also covered by the ${link('https://help.instagram.com/581066165581870', 'Instagram Terms of Use')}.</p>
+<h2>YouTube, Instagram and LinkedIn terms</h2>
+<p>PostDrop uses YouTube API Services. <b>By using PostDrop, you agree to be bound by the ${youtubeTerms}.</b> Posts to Instagram are also covered by the ${link('https://help.instagram.com/581066165581870', 'Instagram Terms of Use')}, and posts to LinkedIn by the ${link('https://www.linkedin.com/legal/user-agreement', 'LinkedIn User Agreement')}.</p>
 
 <h2>Your content</h2>
 <p>You keep ownership of your videos and text. You allow us to store, process and send them only as needed to provide PostDrop. You confirm that you have the rights to everything you post, including music and the people who appear in it.</p>
 
 <h2>What isn’t allowed</h2>
 <ul>
-  <li>Content that is illegal, infringes someone’s rights, or breaks YouTube’s or Instagram’s rules.</li>
+  <li>Content that is illegal, infringes someone’s rights, or breaks YouTube’s, Instagram’s or LinkedIn’s rules.</li>
   <li>Spam, or posting to accounts without permission.</li>
   <li>Trying to break, overload, or get around the security or limits of PostDrop.</li>
 </ul>
 
 <h2>Publishing</h2>
-<p>You’re responsible for checking each post, its audience and its visibility before you confirm it. Posts can be late, fail, or be restricted or removed by Instagram or YouTube, and we can’t control that. YouTube may give a video another visibility than you chose, and PostDrop tells you when it sees that. Keep your own copy of every video, because PostDrop isn’t a backup service.</p>
+<p>You’re responsible for checking each post, its audience and its visibility before you confirm it. Posts can be late, fail, or be restricted or removed by Instagram, YouTube or LinkedIn, and we can’t control that. YouTube may give a video another visibility than you chose, and PostDrop tells you when it sees that. Keep your own copy of every video, because PostDrop isn’t a backup service.</p>
 
 <h2>Ending your use</h2>
 <p>You can stop at any time and <a href="/privacy#delete">delete your data</a>. We may suspend an account that breaks these terms or puts others at risk. We may change or close PostDrop, and will give reasonable notice where we can.</p>

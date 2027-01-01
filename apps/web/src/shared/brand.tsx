@@ -10,9 +10,19 @@ export function PlatformIcon({
   name,
   className = '',
 }: {
-  name: 'instagram' | 'youtube'
+  name: 'instagram' | 'youtube' | 'linkedin'
   className?: string
 }) {
+  if (name === 'linkedin')
+    return (
+      <svg aria-hidden className={'platform ' + className} viewBox="0 0 24 24">
+        <rect x="1" y="1" width="22" height="22" rx="3" fill="#0a66c2" />
+        <path
+          fill="white"
+          d="M4.6 9.3h3v9.9h-3zM6.1 4.4a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5M9.6 9.3h2.9v1.35h.05c.4-.75 1.4-1.6 2.9-1.6 3.1 0 3.7 2 3.7 4.7v5.45h-3v-4.8c0-1.2 0-2.65-1.6-2.65s-1.9 1.25-1.9 2.55v4.9h-3.05z"
+        />
+      </svg>
+    )
   return name === 'instagram' ? (
     <svg
       aria-hidden

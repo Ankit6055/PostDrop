@@ -12,6 +12,10 @@ interface CloudflareBindings {
   IG_VERSION?: string
   YT_CLIENT_ID?: string
   YT_CLIENT_SECRET?: string
+  LI_CLIENT_ID?: string
+  LI_CLIENT_SECRET?: string
+  LI_VERSION?: string
+  LI_ANALYTICS?: string
   ALLOW_PUBLISH?: string
   YT_DAILY_UPLOADS?: string
   LIMITER?: RateLimit

@@ -36,7 +36,9 @@
     // The Meta app and its Unified login configuration. Neither is secret.
     "IG_CLIENT_ID": "3652028358309556",
     "IG_CONFIG_ID": "2271436620386598",
-    "IG_VERSION": "v27.0"
+    "IG_VERSION": "v27.0",
+    // The month of LinkedIn's API. Each one ends about a year later.
+    "LI_VERSION": "202611"
   },
   "observability": {
     "enabled": true

@@ -46,7 +46,7 @@ export function Analytics({
   const [chosen, choose] = useState('')
   // The account that was opened from its row. The focus follows it in and out.
   const [visited, visit] = useState('')
-  const accounts = known ?? []
+  const accounts = (known ?? []).filter((a) => !a.posting)
   const pictures = usePictures(accounts.map((a) => a.id).join())
   const account =
     accounts.length === 1
@@ -81,10 +81,12 @@ export function Analytics({
       {known && !accounts.length && (
         <Empty
           icon={ChartColumn}
-          title="No accounts yet"
+          title={known.length ? 'No statistics yet' : 'No accounts yet'}
           action={{ href: '#connections', label: 'Connect an account' }}
         >
-          Connect Instagram or YouTube to see how your videos are doing.
+          {known.length
+            ? 'PostDrop can only post to LinkedIn for now. Connect Instagram or YouTube to see how your videos are doing there.'
+            : 'Connect an account to see how your videos are doing.'}
         </Empty>
       )}
       {account ? (
@@ -207,6 +209,7 @@ function Group({
 const firstMetrics = {
   instagram: ['views', 'reach', 'interactions'],
   youtube: ['views', 'minutes', 'gained'],
+  linkedin: ['views', 'reach', 'interactions'],
 }
 function Row({
   account: a,
@@ -311,6 +314,6 @@ function followersOf(data: Overview & Extra, a: Account) {
       ? `Hidden ${people}`
       : 'Followers unknown for now'
     : // YouTube only gives its first three figures.
-      `${amount(data.followers, undefined, a.provider === 'instagram' && data.followers < 100000)} ${people}` +
+      `${amount(data.followers, undefined, a.provider !== 'youtube' && data.followers < 100000)} ${people}` +
         (data.hidden ? ', hidden from others' : '')
 }

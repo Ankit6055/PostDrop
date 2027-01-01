@@ -121,9 +121,28 @@ function shortProblem(f: Facts) {
     )
   return found.join(' ')
 }
+// LinkedIn's page for its Videos API. It names no codecs.
+const maxUpdate = 500_000_000
+function updateProblem(f: Facts, size: number) {
+  const found: string[] = []
+  if (size > maxUpdate)
+    found.push(`This video is ${weight(size)}. LinkedIn takes up to 500 MB.`)
+  if (size < 75_000)
+    found.push('This file is too small for LinkedIn, which needs at least 75 KB.')
+  if (f.duration < 3)
+    found.push(
+      `This video is ${under(f.duration)} seconds long. LinkedIn needs at least 3.`,
+    )
+  if (f.duration > 1800)
+    found.push(
+      `This video is ${time(f.duration)} long. LinkedIn takes up to 30 minutes.`,
+    )
+  return found.join(' ')
+}
 export const judge = (f: Facts, size: number) => ({
   instagram: reelProblem(f, size),
   youtube: shortProblem(f),
+  linkedin: updateProblem(f, size),
   // Cameras often write files this way, and Instagram may well take them.
   advice:
     f.front === false

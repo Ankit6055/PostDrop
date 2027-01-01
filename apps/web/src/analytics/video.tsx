@@ -6,6 +6,7 @@ import {
   type Post,
 } from '../../../api/src/insights/statistics'
 import { reconnect, type Account } from '../accounts/accounts'
+import { platformName } from '../compose/draft'
 import { Segments, when } from '../shared/page'
 import { Chart } from './chart'
 import { Daily } from './daily'
@@ -205,7 +206,7 @@ function Totals({
   data: Detail & Extra
 }) {
   const { now } = data
-  const ig = a.provider === 'instagram'
+  const ig = a.provider !== 'youtube'
   // Only worth a mention where it's more than without them.
   const beyond = Object.entries({
     everywhere: 'views',
@@ -227,12 +228,14 @@ function Totals({
           'watching',
           'views',
           'viewers',
+          'plays',
           'reach',
           'rate',
           'likes',
           'comments',
           'saves',
           'shares',
+          'sends',
           'reposts',
           'watched',
           'minutes',
@@ -246,12 +249,14 @@ function Totals({
       <small>
         {data.post.by
           ? `This is @${data.post.by}’s post, which you’re a collaborator on. Instagram only gives its counts, and its views include ads.`
+          : a.provider === 'linkedin'
+          ? 'Straight from LinkedIn, which can take a while to count some of it.'
           : ig
           ? 'Straight from Instagram, which can take up to two days to count some of it. Skipped early means that people left in the first three seconds.'
           : 'Straight from YouTube’s counters, for all the time since it was posted.'}
         {!data.problem &&
           lostIn(data)('now') &&
-          ' Instagram didn’t send all of it just now.'}
+          ` ${platformName[a.provider]} didn’t send all of it just now.`}
       </small>
     </Panel>
   )
@@ -370,9 +375,9 @@ export function Video({
   days: string
   back: () => void
 }) {
-  const ig = a.provider === 'instagram'
+  const ig = a.provider !== 'youtube'
   // What an Instagram post has is never about a period.
-  const asked = ig ? '' : days
+  const asked = a.provider === 'instagram' ? '' : days
   const { data, error, waiting, retry, period } = useStats<Detail>(
     a.id,
     asked,
@@ -409,7 +414,7 @@ export function Video({
             href={post.link}
             target="_blank"
             rel="noreferrer"
-            aria-label={ig ? 'Open on Instagram' : 'Open on YouTube'}
+            aria-label={'Open on ' + platformName[a.provider]}
           >
             <ExternalLink />
           </a>
@@ -439,7 +444,11 @@ export function Video({
             </Notice>
           )}
           <Totals account={a} data={data} />
-          <Growth account={a} data={data} />
+          {a.provider === 'linkedin' ? (
+            <Daily account={a} data={{ ...data, daily: data.daily ?? {} }} posts={[]} lost={lostIn(data)('daily')} />
+          ) : (
+            <Growth account={a} data={data} />
+          )}
           {!ig && <Reports account={a} data={data} />}
         </>
       )}

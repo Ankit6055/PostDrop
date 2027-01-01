@@ -35,6 +35,8 @@ export function chosenOptions(p: Platform, t: Partial<Text>): Chosen[] {
       tags.length > 0 && row('Tags', words, 'Tags: ' + words),
     ].filter((x) => x !== false)
   }
+  // Who can see it is always in the review.
+  if (p === 'linkedin') return []
   const { trial, feed, collaborators, ai } = t.reel ?? reelDefaults
   const people = collaborators.map((x) => '@' + x).join(', ')
   const manual = 'Trial Reel, until you share it with everyone'

@@ -5,10 +5,24 @@ import { createDb } from '../db'
 import { connections, insights } from '../db/schema'
 import { lostAccess, report } from '../shared'
 import { spend } from '../videos/quota'
+import { headersFor } from '../linkedin'
 import { access, graph, mode } from './accounts'
 
 type Env = CloudflareBindings
 type Account = typeof connections.$inferSelect
+const linkedinPicture =
+  'me?projection=(id,profilePicture(displayImage~digitalmediaAsset:playableStreams))'
+function address(e: Env, a: Account) {
+  if (a.provider === 'instagram')
+    return `${graph(e)}/${encodeURIComponent(a.external)}?fields=profile_picture_url`
+  if (a.provider === 'linkedin')
+    // As in `member`: an app that reads statistics has no other way.
+    return 'https://api.linkedin.com/v2/' + (a.insights ? linkedinPicture : 'userinfo')
+  return (
+    'https://www.googleapis.com/youtube/v3/channels?part=snippet&id=' +
+    encodeURIComponent(a.external)
+  )
+}
 // The links Instagram gives stop working after a while.
 const fresh = 86400000
 // How long a platform that didn't answer is left alone.
@@ -17,12 +31,12 @@ const rest = 3600000
 async function read(e: Env, a: Account): Promise<string> {
   const token = await access(e, a)
   const r = await fetch(
-    a.provider === 'instagram'
-      ? `${graph(e)}/${encodeURIComponent(a.external)}?fields=profile_picture_url`
-      : 'https://www.googleapis.com/youtube/v3/channels?part=snippet&id=' +
-          encodeURIComponent(a.external),
+    address(e, a),
     {
-      headers: { Authorization: 'Bearer ' + token },
+      headers: {
+        Authorization: 'Bearer ' + token,
+        ...(a.provider === 'linkedin' && headersFor(e)),
+      },
       redirect: 'manual',
       signal: AbortSignal.timeout(8000),
     },
@@ -31,7 +45,11 @@ async function read(e: Env, a: Account): Promise<string> {
   const answer = await r.json<any>()
   const sizes = answer.items?.[0]?.snippet?.thumbnails
   const url =
-    answer.profile_picture_url ?? sizes?.default?.url ?? sizes?.medium?.url
+    answer.profile_picture_url ??
+    answer.picture ??
+    answer.profilePicture?.['displayImage~']?.elements?.[0]?.identifiers?.[0]
+      ?.identifier ??
+    sizes?.default?.url ?? sizes?.medium?.url
   return typeof url === 'string' && url.startsWith('https://') ? url : ''
 }
 

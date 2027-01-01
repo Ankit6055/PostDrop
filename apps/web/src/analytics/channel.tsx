@@ -19,7 +19,7 @@ import { Best } from './best'
 import { Daily } from './daily'
 import { Now } from './latest'
 import {
-  metrics,
+  labelOf,
   amount,
   dates,
   dayName,
@@ -70,6 +70,7 @@ export function Channel({
   back?: () => void
 }) {
   const ig = a.provider === 'instagram'
+  const yt = a.provider === 'youtube'
   const { data, error, waiting, retry, period } = useStats<Overview>(
     a.id,
     days,
@@ -152,7 +153,7 @@ export function Channel({
             <Problem error={error} account={a} retry={retry} />
           </div>
         ) : (
-          <ChannelLoading ig={ig} brief={days === '1'} />
+          <ChannelLoading ig={!yt} brief={days === '1'} />
         )}
         {/* Unless both failed, which is worth saying once. */}
         {(!error || latest.data) && now}
@@ -163,7 +164,7 @@ export function Channel({
   const lost = lostIn(data)
   const { totals } = data
   // Beyond that, Instagram has views instead of people.
-  const long = daysIn(data).length > 30
+  const long = ig && daysIn(data).length > 30
   const rate = {
     now: share(totals.interactions?.now, totals.reach?.now),
     before: share(totals.interactions?.before, totals.reach?.before),
@@ -202,7 +203,7 @@ export function Channel({
         ? `These are from your ${amount(list.length, undefined, true)} newest posts of this period.`
         : // YouTube only tells about the most watched ones. Instagram's have all
           // come.
-          !ig && posts.data?.more
+          yt && posts.data?.more
           ? 'These are from the videos listed below.'
           : ''
   // A new account has none of it, which one line says better than eight cards.
@@ -251,8 +252,8 @@ export function Channel({
       )}
       <div className={tiles}>
         <div className={tile}>
-          <small>{ig ? 'Followers' : 'Subscribers'}</small>
-          <b className={figure} title={amount(data.followers, undefined, ig)}>
+          <small>{yt ? 'Subscribers' : 'Followers'}</small>
+          <b className={figure} title={amount(data.followers, undefined, !yt)}>
             {amount(data.followers)}
           </b>
           {data.hidden && (
@@ -272,7 +273,7 @@ export function Channel({
             </small>
           )}
         </Tile>
-        {ig ? (
+        {!yt ? (
           <>
             <Tile account={a} metric="reach" total={totals.reach}>
               {long && totals.reach?.now == null && (
@@ -319,7 +320,7 @@ export function Channel({
       {quiet && (
         <p className="card px-5 py-7 text-center">
           Nothing to show for the last {lasting(period)} yet. New numbers can
-          take up to {ig ? 'two' : 'three'} days to arrive.
+          take up to {yt ? 'three' : 'two'} days to arrive.
         </p>
       )}
       <div className="flex flex-wrap gap-4" hidden={quiet}>
@@ -340,7 +341,7 @@ export function Channel({
           opened={seen?.from ?? ''}
           open={(post, key) => show({ post, from: key })}
         />
-        {ig && long ? (
+        {a.provider === 'linkedin' ? null : long ? (
           <Panel title="Views by followers and others">
             <Breakdown
               whole
@@ -384,7 +385,7 @@ export function Channel({
             />
           </Panel>
         )}
-        {!ig && (
+        {yt && (
           <>
             <Formats
               account={a}
@@ -420,7 +421,7 @@ export function Channel({
               .filter((key) => totals[key].now !== null)
               .map((key) => ({
                 key,
-                label: metrics[key].label,
+                label: labelOf(key, a),
                 value: totals[key].now!,
                 text: amount(totals[key].now),
               }))}
@@ -467,7 +468,7 @@ export function Channel({
             />
             <Crowd account={a} followers={data.followers} />
           </>
-        ) : (
+        ) : !yt ? null : (
           <Panel title="Who watches" wide>
             {data.ages?.length || data.genders?.length || data.countries?.length ? (
               <PeopleOf people={data} counted />
@@ -492,7 +493,7 @@ export function Channel({
       {/* The period comes first, then this moment. */}
       {now}
       {ig && <Stories account={a} known={stuck} />}
-      {!ig && !a.extras?.includes('revenue') && (
+      {yt && !a.extras?.includes('revenue') && (
         <Allow account={a} extra="revenue" title="See your estimated revenue">
           For channels that earn on YouTube. Google asks you to let PostDrop
           view your revenue reports, which nothing else here needs.
@@ -502,6 +503,8 @@ export function Channel({
         {ig
           ? 'Numbers from Instagram. PostDrop works out the engagement rate, which is interactions by reach' +
             (data.rolling ? '.' : ', and the comparisons and best times.')
+          : !yt
+          ? 'Numbers from LinkedIn, for everything on your profile. PostDrop works out the engagement rate, which is interactions by people reached, and the comparisons.'
           : 'Numbers from YouTube Analytics, which takes up to three days to count a day, and from YouTube’s own counters for what is newer. A view counts as soon as a video starts, an engaged view once somebody keeps watching.'}{' '}
         {ig &&
           period === '90' &&
@@ -520,6 +523,8 @@ export function Channel({
         ).map((text) => text + ' ')}
         {data.rolling
           ? 'Instagram can take up to two days to count everything, so these can still go up.'
+          : a.provider === 'linkedin'
+          ? 'The latest days can still change.'
           : 'Days follow Pacific time, and the latest can still change.'}{' '}
         Updated {when(data.at)}.
       </small>

@@ -123,11 +123,13 @@ export function aim(d: Draft, scope: Scope, accounts: Account[] = []): Draft {
       : kept
   })
   const goes = (p: Platform) =>
-    d[p] && (covers(scope, p) || channels.some((c) => c.provider === p))
+    !!d[p] && (covers(scope, p) || channels.some((c) => c.provider === p))
   return {
     ...d,
     instagram: goes('instagram'),
     youtube: goes('youtube'),
+    // Left out where it was, so that a look at an old draft changes nothing.
+    ...(d.linkedin !== undefined && { linkedin: goes('linkedin') }),
     channels,
   }
 }

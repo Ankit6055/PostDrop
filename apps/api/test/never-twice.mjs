@@ -117,6 +117,49 @@ function youtube(next) {
   return { posts, answer }
 }
 
+// It can't be asked whether a post is out, so a lost answer stays a question.
+function linkedin(next) {
+  const posts = []
+  const answer = (url, { method }) => {
+    const fault = next()
+    const { pathname: path } = url
+    if (fault === 1) lost()
+    if (fault === 2) return refuse(500)
+    if (fault === 3) return Response.json({ code: 'ILLEGAL_ARGUMENT' }, { status: 400 })
+    if (fault === 4) return Response.json({}, { status: 429 })
+    if (fault === 5) return Response.json({}, { status: 401 })
+    if (path === '/rest/posts') {
+      posts.push('p')
+      if (fault === 6) lost()
+      if (fault === 7) return refuse(504)
+      return new Response(null, {
+        status: 201,
+        headers: fault === 8 ? {} : { 'x-restli-id': 'urn:li:share:' + posts.length },
+      })
+    }
+    if (method === 'PUT')
+      return new Response(null, { headers: fault === 6 ? {} : { etag: 'e' } })
+    if (method === 'GET')
+      return Response.json({
+        status: { 6: 'PROCESSING', 7: 'PROCESSING_FAILED' }[fault] ?? 'AVAILABLE',
+      })
+    if (url.search.includes('finalize')) return new Response(null)
+    const half = size / 2
+    return Response.json({
+      value: {
+        video: 'urn:li:video:C1',
+        uploadToken: '',
+        uploadUrlsExpireAt: Date.now() + 86400000,
+        uploadInstructions: [0, half].map((firstByte) => ({
+          uploadUrl: 'https://www.linkedin.com/dms-uploads/' + firstByte,
+          firstByte,
+          lastByte: firstByte + half - 1,
+        })),
+      },
+    })
+  }
+  return { posts, answer }
+}
 // Saving what was reached fails before or after it's stored.
 function crashing(DB, next) {
   const run = async (fn) => {
@@ -149,11 +192,16 @@ async function play(t, provider, tape) {
   w.env.MEDIA.get = async () => ({ arrayBuffer: async () => new ArrayBuffer(1) })
   const account = await w.connect('u', provider, 'E1')
   const { secret } = w.db.prepare('SELECT secret FROM connected_accounts').get()
-  const post = w.post([[provider, account]], { privacy: 'public' })
-  const { posts, answer } = { instagram, youtube }[provider](next)
+  const post = w.post([[provider, account]], {
+    privacy: 'public',
+    linkedin: true,
+    commentary: 'Hi',
+  })
+  const { posts, answer } = { instagram, youtube, linkedin }[provider](next)
   w.on(answer)
   const server = { ...w.env, DB: crashing(w.env.DB, next) }
   const { body } = await w.send(post, provider, 'E1')
+  assert.ok(body.id, body.error)
   const { id } = body
   const wait = (ms) => t.mock.timers.setTime(Date.now() + ms)
   const patch = (action) =>
@@ -208,7 +256,7 @@ const tape = fc.array(
   fc.oneof({ weight: 1, arbitrary: fc.constant(0) }, { weight: 1, arbitrary: fc.nat(9) }),
   { minLength: 20, maxLength: 80 },
 )
-for (const provider of ['instagram', 'youtube'])
+for (const provider of ['instagram', 'youtube', 'linkedin'])
   test(`${provider}: whatever goes wrong, a post is out once at most`, async (t) => {
     const ends = {}
     await fc.assert(

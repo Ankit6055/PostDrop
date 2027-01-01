@@ -5,11 +5,18 @@ import { and, eq } from 'drizzle-orm'
 import { createDb } from '../db'
 import { connections, grants } from '../db/schema'
 import { check, input, lostAccess, Refusal, report } from '../shared'
+import { headersFor, misused } from '../linkedin'
 import { endAccess, setAside, stillEnding } from './revoke'
 
 type Env = CloudflareBindings
 type Account = typeof connections.$inferSelect
-export const provider = z.enum(['instagram', 'youtube'])
+export const provider = z.enum(['instagram', 'youtube', 'linkedin'])
+export type Provider = z.infer<typeof provider>
+export const platformName: Record<Provider, string> = {
+  instagram: 'Instagram',
+  youtube: 'YouTube',
+  linkedin: 'LinkedIn',
+}
 export const mode = (env: Env) => (env.MODE === 'live' ? 'live' : 'demo')
 function granted(value: unknown): asserts value {
   if (!value)
@@ -26,6 +33,18 @@ const scopes = {
     (s) => 'https://www.googleapis.com/auth/' + s,
   ),
 }
+// LinkedIn gives statistics only to apps it has approved for its Community
+// Management API, which can't have the permissions of its open products. So an
+// app asks for one of these, and for nothing it doesn't have.
+const linkedinScopes = (e: Env) =>
+  e.LI_ANALYTICS === 'true'
+    ? [
+        'r_basicprofile',
+        'w_member_social',
+        'r_member_postAnalytics',
+        'r_member_profileAnalytics',
+      ]
+    : ['openid', 'profile', 'w_member_social']
 // Asked for along with the others, but posting works without it.
 const statistics = {
   instagram: 'instagram_manage_insights',
@@ -113,17 +132,28 @@ export async function unseal(e: Env, context: string, value: string) {
   )
 }
 // A platform opens once PostDrop has its keys. The demo needs none.
-const opened = (e: Env, p: string) =>
-  mode(e) === 'demo' ||
-  !!(p === 'instagram'
-    ? e.IG_CLIENT_ID && e.IG_CLIENT_SECRET && e.IG_CONFIG_ID && e.IG_VERSION
-    : e.YT_CLIENT_ID && e.YT_CLIENT_SECRET)
-function config(e: Env, p: string) {
-  const ig = p === 'instagram'
-  const client_id = ig ? e.IG_CLIENT_ID : e.YT_CLIENT_ID,
-    client_secret = ig ? e.IG_CLIENT_SECRET : e.YT_CLIENT_SECRET
+const keysOf = (e: Env, p: Provider) =>
+  ({
+    instagram: {
+      id: e.IG_CLIENT_ID,
+      secret: e.IG_CLIENT_SECRET,
+      rest: e.IG_CONFIG_ID && e.IG_VERSION,
+    },
+    youtube: { id: e.YT_CLIENT_ID, secret: e.YT_CLIENT_SECRET, rest: 'none' },
+    linkedin: {
+      id: e.LI_CLIENT_ID,
+      secret: e.LI_CLIENT_SECRET,
+      rest: e.LI_VERSION,
+    },
+  })[p]
+const opened = (e: Env, p: Provider) => {
+  const { id, secret, rest } = keysOf(e, p)
+  return mode(e) === 'demo' || !!(id && secret && rest)
+}
+function config(e: Env, p: Provider) {
+  const { id: client_id, secret: client_secret, rest } = keysOf(e, p)
   check(
-    client_id && client_secret && e.TOKEN_KEY && (!ig || (e.IG_CONFIG_ID && e.IG_VERSION)),
+    client_id && client_secret && rest && e.TOKEN_KEY,
     'Configure publishing OAuth for ' + p,
     503,
   )
@@ -144,9 +174,7 @@ async function json(url: string, init: RequestInit) {
   if (r.status === 429 || r.status >= 500)
     throw new Refusal('unavailable', 'Provider unavailable. Try again.', 503)
   if (!r.ok)
-    await (new URL(url).hostname.endsWith('googleapis.com')
-      ? refused(r)
-      : refusedByMeta(r))
+    await refusals[new URL(url).hostname.split('.').at(-2)!](r)
   granted(r.ok)
   return await r.json<any>()
 }
@@ -170,6 +198,22 @@ async function refused(r: Response): Promise<never> {
     'Google isn’t accepting PostDrop’s requests right now. Your account is fine. Try again later.',
     503,
   )
+}
+// Anything else means that LinkedIn doesn't take this member's consent anymore.
+async function refusedByLinkedIn(r: Response) {
+  const error = await r.json<any>().catch(() => null)
+  report('linkedin', 'HTTP ' + r.status, { code: error?.error ?? error?.code })
+  if (misused(r, error))
+    throw new Refusal(
+      'setup',
+      'LinkedIn isn’t accepting PostDrop’s requests right now. Your account is fine. Try again later.',
+      503,
+    )
+}
+const refusals: Record<string, (r: Response) => Promise<unknown>> = {
+  googleapis: refused,
+  facebook: refusedByMeta,
+  linkedin: refusedByLinkedIn,
 }
 // Meta answers outages and its own limits with a 400 too.
 const personalAccountRe = /business or creator/i
@@ -296,15 +340,66 @@ async function exchangeYouTube(e: Env, code: string) {
       .join(' '),
   }
 }
-// The accounts a consent gives access to.
-export const exchange = async (
+const linkedinTokens = 'https://www.linkedin.com/oauth/v2/accessToken'
+// Who gave the consent. The two kinds of app each have their own way to ask.
+async function member(e: Env, token: string, approved: boolean) {
+  const me = await json(
+    'https://api.linkedin.com/v2/' + (approved ? 'me' : 'userinfo'),
+    { headers: { Authorization: 'Bearer ' + token, ...headersFor(e) } },
+  )
+  const external = approved ? me.id : me.sub
+  granted(external)
+  const name = approved
+    ? [me.localizedFirstName, me.localizedLastName].filter(Boolean).join(' ')
+    : me.name
+  return { external: String(external), label: String(name || 'LinkedIn member') }
+}
+async function exchangeLinkedIn(e: Env, code: string) {
+  const token = await json(linkedinTokens, {
+    method: 'POST',
+    body: new URLSearchParams({
+      ...config(e, 'linkedin'),
+      code,
+      grant_type: 'authorization_code',
+    }),
+  })
+  // LinkedIn separates these with commas, although its pages say spaces.
+  const allowed = String(token.scope || '').split(/[\s,]+/)
+  granted(allowed.includes('w_member_social'))
+  granted(token.access_token && token.expires_in)
+  const { external, label } = await member(
+    e,
+    token.access_token,
+    allowed.includes('r_basicprofile'),
+  )
+  return {
+    external,
+    label,
+    email: null,
+    secret: await seal(e, 'linkedin' + external, {
+      access: token.access_token,
+      // Only approved apps get one.
+      refresh: token.refresh_token,
+    }),
+    expires: Date.now() + token.expires_in * 1000,
+    insights: allowed.includes('r_member_postAnalytics') ? 1 : 0,
+    extras: '',
+  }
+}
+const renewable = (
   e: Env,
-  p: 'instagram' | 'youtube',
-  code: string,
+  a: Pick<Account, 'provider' | 'external'>,
+  secret: string,
 ) =>
+  unseal(e, a.provider + a.external, secret).then(
+    (token) => !!token.refresh,
+    () => false,
+  )
+// The accounts a consent gives access to.
+export const exchange = async (e: Env, p: Provider, code: string) =>
   p === 'instagram'
     ? exchangeInstagram(e, code)
-    : [await exchangeYouTube(e, code)]
+    : [await (p === 'youtube' ? exchangeYouTube : exchangeLinkedIn)(e, code)]
 export async function connection(
   e: Env,
   owner: string,
@@ -331,9 +426,10 @@ export async function access(e: Env, a: Account): Promise<string> {
   const ctx = a.provider + a.external
   const token = await unseal(e, ctx, a.secret)
   if (a.expires > Date.now() + 120000) return token.access
-  granted(a.provider === 'youtube' && token.refresh)
-  const { client_id, client_secret } = config(e, 'youtube')
-  const next = await json(google, {
+  const p = provider.parse(a.provider)
+  granted(p !== 'instagram' && token.refresh)
+  const { client_id, client_secret } = config(e, p)
+  const next = await json(p === 'youtube' ? google : linkedinTokens, {
     method: 'POST',
     body: new URLSearchParams({
       client_id,
@@ -344,7 +440,7 @@ export async function access(e: Env, a: Account): Promise<string> {
   })
   granted(next.access_token)
   token.access = next.access_token
-  // Google may replace this one too, and then the old one stops working.
+  // The platform may replace this one too, and then the old one stops working.
   if (next.refresh_token) token.refresh = next.refresh_token
   // The creator may have reconnected meanwhile, which is newer than this.
   await createDb(e.DB)
@@ -374,8 +470,9 @@ async function nextSample(e: Env, owner: string, p: string): Promise<Sample> {
       return {
         external,
         label:
-          p === 'youtube'
-            ? 'Sample channel' + (n > 1 ? ' ' + n : '')
+          p !== 'instagram'
+            ? (p === 'youtube' ? 'Sample channel' : 'Sample Member') +
+              (n > 1 ? ' ' + n : '')
             : '@sample.creator' + (n > 1 ? n : ''),
       }
   }
@@ -386,18 +483,28 @@ export function accountRoutes(app: Hono<AppEnv>) {
       m = mode(c.env)
     const [rawAccounts, rawPending] = await c.env.DB.batch([
       c.env.DB.prepare(
-        "SELECT id,provider,external,label,email,problem,expires,mode,extras,(mode='demo' OR insights IS 1) AS insights FROM connected_accounts WHERE owner=? AND mode=? ORDER BY provider,label COLLATE NOCASE,external",
+        "SELECT id,provider,external,label,email,problem,expires,mode,extras,secret,(mode='demo' OR insights IS 1) AS insights FROM connected_accounts WHERE owner=? AND mode=? ORDER BY provider,label COLLATE NOCASE,external",
       ).bind(owner, m),
       c.env.DB.prepare(
         "SELECT id,provider,external,label,email,account FROM oauth_grants WHERE owner=? AND mode=? AND session=? AND stage='preview' AND updated>? ORDER BY updated DESC",
       ).bind(owner, m, c.var.session.id, Date.now() - 600000),
     ])
-    const accounts = (rawAccounts.results as Account[]).map(
-      ({ mode, extras, ...a }) => ({
-        ...a,
-        insights: !!a.insights,
-        ...(a.provider === 'youtube' && { extras: extrasOf({ mode, extras }) }),
-      }),
+    const accounts = await Promise.all(
+      (rawAccounts.results as Account[]).map(
+        async ({ mode, extras, secret, ...a }) => ({
+          ...a,
+          insights: !!a.insights,
+          ...(a.provider === 'youtube' && {
+            extras: extrasOf({ mode, extras }),
+          }),
+          ...(a.provider === 'linkedin' &&
+            mode === 'live' && {
+              // What can be renewed has no end that a creator should know of.
+              ...((await renewable(c.env, a, secret)) && { expires: never() }),
+              ...(c.env.LI_ANALYTICS !== 'true' && { posting: true }),
+            }),
+        }),
+      ),
     )
     const pending = rawPending.results
     const soon = provider.options.filter((p) => !opened(c.env, p))
@@ -412,7 +519,7 @@ export function accountRoutes(app: Hono<AppEnv>) {
       demo = mode(e) === 'demo'
     check(
       opened(e, p),
-      (p === 'instagram' ? 'Instagram' : 'YouTube') + ' is coming soon.',
+      platformName[p] + ' is coming soon.',
       503,
     )
     const { account, extras } = await input(
@@ -452,11 +559,21 @@ export function accountRoutes(app: Hono<AppEnv>) {
     let url = ''
     if (!demo) {
       const { client_id, redirect_uri } = config(e, p)
-      const ig = p === 'instagram'
       // A new consent replaces the old one, so it has to name everything again.
       const wanted = new Set([...(renewed ? extrasOf(renewed) : []), ...extras])
       const more = [...wanted].map((x) => extraScopes[x])
-      url = ig
+      if (p === 'linkedin')
+        url =
+          'https://www.linkedin.com/oauth/v2/authorization?' +
+          new URLSearchParams({
+            client_id,
+            redirect_uri,
+            state: id,
+            response_type: 'code',
+            scope: linkedinScopes(e).join(' '),
+          })
+      else
+        url = p === 'instagram'
         ? 'https://www.facebook.com/dialog/oauth?' +
           new URLSearchParams({
             client_id,
@@ -520,7 +637,14 @@ export function accountRoutes(app: Hono<AppEnv>) {
     if (!used.meta.changes) return back('expired')
     if (!code)
       return back(
-        c.req.query('error') === 'access_denied' ? 'denied' : 'failed',
+        [
+          'access_denied',
+          // LinkedIn's words for closing its sign-in, or its question.
+          'user_cancelled_login',
+          'user_cancelled_authorize',
+        ].includes(c.req.query('error') ?? '')
+          ? 'denied'
+          : 'failed',
       )
     try {
       const found = await exchange(e, p, code)

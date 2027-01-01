@@ -1,4 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react'
+import { longestPost } from '../../../api/src/publishing/text'
 import { Choice } from '../shared/choice'
 import { PlatformIcon } from '../shared/brand'
 import {
@@ -15,6 +16,7 @@ import { CaptionCount, Room, ReelOptions, ShortOptions } from './options'
 import {
   allOwn,
   channelsFor,
+  formatName,
   sharedText,
   type Channel,
   type Draft,
@@ -32,6 +34,14 @@ const visibilityGroups = [
       value: v,
       label: capitalize(v),
     })),
+  },
+]
+const viewerGroups = [
+  {
+    options: [
+      { value: 'public', label: 'Anyone' },
+      { value: 'connections', label: 'Connections only' },
+    ],
   },
 ]
 const audienceGroups = [
@@ -87,6 +97,34 @@ function Fields({
         <CaptionCount text={value.caption ?? ''} />
         {still}
         <ReelOptions value={value} edit={edit} />
+      </>
+    )
+  if (p === 'linkedin')
+    return (
+      <>
+        <label className={field}>
+          Text
+          <textarea
+            className={writing}
+            dir="auto"
+            placeholder="What do you want to talk about?"
+            maxLength={longestPost}
+            value={value.commentary ?? ''}
+            onChange={(e) => edit({ commentary: e.target.value })}
+          />
+          <Room text={value.commentary ?? ''} of={longestPost} />
+        </label>
+        <Choice
+          titled
+          label="Who can see it"
+          placeholder="Choose who can see it"
+          groups={viewerGroups}
+          value={value.viewers ?? 'public'}
+          choose={(viewers) =>
+            edit({ viewers: viewers === 'connections' ? viewers : 'public' })
+          }
+        />
+        {still}
       </>
     )
   return (
@@ -208,7 +246,7 @@ export function ChannelCard({
           className="flex min-w-[9.75em] flex-none items-center gap-2.5"
         >
           <PlatformIcon name={p} />
-          {p === 'instagram' ? 'Instagram Reel' : 'YouTube Short'}
+          {formatName[p]}
         </span>
         {d[p] &&
           (only ? (
@@ -255,7 +293,7 @@ export function ChannelCard({
           aria-labelledby={heading}
           type="checkbox"
           className={toggleLook}
-          checked={d[p]}
+          checked={!!d[p]}
           onChange={(e) => edit({ [p]: e.target.checked })}
         />
       </div>

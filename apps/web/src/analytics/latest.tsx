@@ -131,10 +131,14 @@ export function Now({
                 ))}
               </ul>
             ) : (
-              <p>Nothing was posted on this account yet.</p>
+              <p>
+                {a.provider === 'linkedin'
+                  ? 'PostDrop hasn’t published anything here yet.'
+                  : 'Nothing was posted on this account yet.'}
+              </p>
             )}
           </section>
-          {ig ? (
+          {a.provider === 'linkedin' ? null : ig ? (
             !brief && (data.day || lost) && (
               <section className="grid grid-cols-1 gap-2">
                 <h3 className="text-sm font-[580]">Last 24 hours</h3>
@@ -176,7 +180,9 @@ export function Now({
           <small>
             {(data.problem || error) &&
               `${isOld(data, error) ? 'This couldn’t be updated. ' : ''}${error?.message ?? data.problem} `}
-            {ig
+            {a.provider === 'linkedin'
+              ? 'Straight from LinkedIn, for the posts you published with PostDrop. The numbers are for all of their time.'
+              : ig
               ? 'Straight from Instagram, which can be behind with some of it. The numbers of a post are for all of its time.'
               : `Straight from YouTube’s counters, which are ahead of its reports. ${later}.`}
           </small>
