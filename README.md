@@ -239,6 +239,15 @@ the recovery handler scans unacknowledged schedules. Each instance is keyed by
 job and version. Time means when publishing starts. Saving a draft alone never
 changes a confirmed schedule. Use Update scheduled post to replace its snapshot.
 
+When a draft goes to other accounts than those it's scheduled for, **Update schedule** under
+Publishing brings the two together. An account that was chosen takes over from one that no
+longer is, first within its platform, and keeps its time. `PATCH /api/jobs/:id` with the
+action `switch` does this in one transaction, so a post is never scheduled for both accounts
+or for neither. It's refused once publishing started, or when the other account already has
+this post. Accounts left without a successor are canceled. Until then the composer, Calendar
+and Scheduled say that the post still goes to the old account (`dropped` in `GET /api/jobs`).
+Accounts the studio doesn't show are left alone.
+
 ### 6. Dashboard and recovery
 
 The final local run passed 18 backend checks, backend typecheck, frontend

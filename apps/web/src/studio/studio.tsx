@@ -171,6 +171,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       setJobs(next)
     }
     arrive(true)
+    return next
   }
   // Follow posts closely while one is moving, and not at all in a hidden tab.
   const [watched, watch] = useState<Watched>()
@@ -498,6 +499,33 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         : 'Draft saved.',
     )
   }
+  // Saving alone never changes what was confirmed, so it says what stays behind.
+  async function keepDraft() {
+    let saved = false
+    await run(async () => {
+      await save()
+      saved = true
+    })
+    if (!saved) return
+    // The page isn't locked meanwhile.
+    const latest = await reload().catch(() => [])
+    const behind = latest.some(
+      (j) =>
+        j.post === id &&
+        j.status === 'scheduled' &&
+        (j.outdated || j.dropped) &&
+        showsJob(scope, j, connected),
+    )
+    if (behind)
+      show((m) =>
+        m.text === 'Draft saved.'
+          ? {
+              text: 'Draft saved. What’s scheduled hasn’t changed yet. Update it under Publishing.',
+              error: false,
+            }
+          : m,
+      )
+  }
   const uploading = !!step
   const sending = !!watched && !watched.sent
   const unsaved = content(d, video, extra) !== kept
@@ -731,6 +759,31 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         say('Draft deleted.')
       }),
   })
+  const dropJob = (j: Job, draftToo: boolean) =>
+    void run(async () => {
+      try {
+        await api(
+          '/jobs/' + j.id,
+          { action: 'cancel', version: j.version },
+          'PATCH',
+        )
+        if (draftToo) {
+          await api('/posts/' + j.post, undefined, 'DELETE').catch((e) => {
+            throw Error('It won’t be posted, but its draft is still there. ' + e.message)
+          })
+          if (j.post === id) await open()
+          await load()
+        }
+      } finally {
+        // Must not hide how it went.
+        await reload().catch(() => {})
+      }
+      say(
+        draftToo
+          ? 'Scheduled post and draft deleted.'
+          : 'Scheduled post deleted. Its draft is still there.',
+      )
+    })
   const { upcoming, unresolved } = useMemo(() => {
     let up = 0
     let un = 0
@@ -888,7 +941,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             <button
               className="secondary"
               disabled={busy}
-              onClick={() => run(() => save())}
+              onClick={keepDraft}
             >
               Save draft
             </button>
@@ -1247,6 +1300,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
             accounts={connected}
             busy={busy}
             open={reopen}
+            drop={dropJob}
             removal={removal}
           />
         )}

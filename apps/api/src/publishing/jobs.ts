@@ -414,6 +414,83 @@ async function validate(
   )
   return { a, raw, metadata: JSON.stringify(d), account }
 }
+// Hands a scheduled post over to another account. Both change or neither does, so
+// it can't end up on both accounts, or on none.
+async function handOver(
+  e: Env,
+  job: Job,
+  to: { provider: 'instagram' | 'youtube'; external: string },
+  snapshot: Draft | undefined,
+  due: number,
+) {
+  const next = await validate(e, job.owner, job.post, to.provider, to.external)
+  check(
+    JSON.stringify(snapshot) === next.raw,
+    'This draft was changed in another tab or device. Open it again from Drafts, then confirm it.',
+    409,
+  )
+  const same = and(
+    eq(jobs.post, job.post),
+    eq(jobs.provider, to.provider),
+    eq(jobs.owner, job.owner),
+    eq(jobs.mode, job.mode),
+    eq(jobs.external, to.external),
+  )
+  // It may have been scheduled there before, and canceled.
+  const earlier = await createDb(e.DB).select().from(jobs).where(same).get()
+  check(
+    !earlier || (earlier.status === 'canceled' && !begun(earlier.checkpoint)),
+    'This post was already sent to that account. Look at its status there first.',
+    409,
+  )
+  const now = Date.now()
+  // One whose time just came starts right away.
+  const limits = limitsOn(
+    e,
+    job.owner,
+    to.provider,
+    to.external,
+    Math.max(due, now),
+    job.id,
+  )
+  const [taken] = await e.DB.batch([
+    e.DB.prepare(
+      `INSERT INTO publish_jobs(id,owner,post,provider,mode,asset,external,label,metadata,status,due,updated)
+ SELECT ?,owner,post,?,mode,?,?,?,?,'scheduled',?,? FROM publish_jobs WHERE id=? AND version=? AND status='scheduled'
+ AND EXISTS(SELECT 1 FROM posts WHERE posts.id=publish_jobs.post AND deleted IS NULL)${within(limits)}
+ ON CONFLICT(post,provider,mode,external) WHERE external!='' DO UPDATE SET asset=excluded.asset,label=excluded.label,metadata=excluded.metadata,
+ status='scheduled',due=excluded.due,updated=excluded.updated,version=version+1,dispatched=NULL,checkpoint='{}',started=NULL,reason=NULL,fix=NULL,tries=0
+ WHERE status='canceled' AND version=?`,
+    ).bind(
+      crypto.randomUUID(),
+      to.provider,
+      next.a.id,
+      to.external,
+      next.account.label,
+      next.metadata,
+      due,
+      now,
+      job.id,
+      job.version,
+      ...values(limits),
+      earlier?.version ?? 0,
+    ),
+    e.DB.prepare(
+      `UPDATE publish_jobs SET status='canceled',reason='Moved to another account.',version=version+1,updated=? WHERE id=? AND version=? AND changes()=1`,
+    ).bind(now, job.id, job.version),
+  ])
+  if (!taken.meta.changes) await explain(e, limits)
+  check(
+    taken.meta.changes,
+    'This post has changed meanwhile, or is already being published. Look at its status first.',
+    409,
+  )
+  return createDb(e.DB)
+    .select({ id: jobs.id, version: jobs.version })
+    .from(jobs)
+    .where(same)
+    .get()
+}
 export function jobRoutes(app: Hono<AppEnv>) {
   app.get('/api/jobs/:id/attempts', async (c) => {
     const rows = await createDb(c.env.DB)
@@ -469,13 +546,20 @@ export function jobRoutes(app: Hono<AppEnv>) {
     const parsedDrafts = new Map<string, Draft>()
     return c.json(
       results.map(({ metadata, draft, ...j }) => {
-        let outdated = false
+        let outdated = false,
+          dropped = false
         if (metadata && draft) {
           let parsed = parsedDrafts.get(draft)
           if (!parsed) {
             parsed = JSON.parse(draft) as Draft
             parsedDrafts.set(draft, parsed)
           }
+          dropped =
+            !!j.account &&
+            !(
+              parsed[provider.parse(j.provider)] &&
+              parsed.channels?.some((c) => c.id === j.account)
+            )
           outdated = !same(
             j.provider,
             JSON.parse(metadata),
@@ -486,6 +570,8 @@ export function jobRoutes(app: Hono<AppEnv>) {
           ...j,
           // The draft was edited after this post was scheduled.
           outdated,
+          // The draft no longer goes to this account, but this post still does.
+          dropped,
         }
       }),
     )
@@ -590,13 +676,15 @@ export function jobRoutes(app: Hono<AppEnv>) {
   })
 
   app.patch('/api/jobs/:id', async (c) => {
-    const { version, action, due, snapshot } = await input(
+    const { version, action, due, snapshot, to } = await input(
       c,
       z.object({
         version: z.int().positive(),
-        action: z.enum(['cancel', 'edit', 'move', 'retry', 'resume']),
+        action: z.enum(['cancel', 'edit', 'move', 'retry', 'resume', 'switch']),
         due: z.int().positive().max(8640000000000000).optional(),
         snapshot: draft.optional(),
+        // The account that takes over, for a switch.
+        to: z.object({ provider, external: z.string().min(1) }).optional(),
       }),
     )
     const e = c.env,
@@ -613,7 +701,8 @@ export function jobRoutes(app: Hono<AppEnv>) {
     const cancel = action === 'cancel',
       resume = action === 'resume',
       retry = action === 'retry',
-      move = action === 'move'
+      move = action === 'move',
+      change = action === 'switch'
     check(!move || due, 'Choose a new time')
     const expected = resume
       ? ['attention']
@@ -634,7 +723,7 @@ export function jobRoutes(app: Hono<AppEnv>) {
     )
     // It continues with the content the provider already has.
     check(
-      (action !== 'edit' && !move) || !started,
+      (action !== 'edit' && !move && !change) || !started,
       'This post has already started, so it can’t be changed.',
       409,
     )
@@ -652,8 +741,20 @@ export function jobRoutes(app: Hono<AppEnv>) {
     // A post that continues took its place when it began.
     const continues = resume && started
     const time = continues ? job.due : (due ?? Date.now())
+    // One that keeps its time may be confirmed just as that time comes.
+    const keeps = !move && job.status === 'scheduled' && due === job.due
     if (!cancel && !resume)
-      check(!due || due > Date.now(), 'Choose a future start time')
+      check(!due || keeps || due > Date.now(), 'Choose a future start time')
+    if (change) {
+      check(to, 'Choose the account that takes over')
+      check(
+        to.provider !== job.provider || to.external !== job.external,
+        'This post is already scheduled for that account.',
+      )
+      const next = await handOver(e, job, to, snapshot, time)
+      if (next) c.executionCtx.waitUntil(start(e, next.id, next.version, time))
+      return c.json({ ok: true })
+    }
     const p = provider.parse(job.provider)
     const limits =
       cancel || continues || (job.status === 'scheduled' && time === job.due)

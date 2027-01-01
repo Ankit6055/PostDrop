@@ -85,6 +85,7 @@ const job = (a: Account, status: string, rest: Partial<Job> = {}): Job => ({
   updated: now - 3600000,
   gone: 0,
   outdated: false,
+  dropped: false,
   uploaded: null,
   again: null,
   ...rest,
