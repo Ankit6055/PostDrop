@@ -92,16 +92,16 @@ function limitsOn(
       message: `You can start up to ${daily[p]} ${p === 'youtube' ? 'YouTube' : 'Instagram'} posts a day. Choose another day.`,
     },
   ]
-  // A channel connected to several creators' accounts gets one creator's share.
-  if (p === 'youtube')
-    list.push({
-      sql: `(${taken} AND external=? AND due>=? AND due<?)<?`,
-      args: [...args, external, from, to, daily[p]],
-      message: `This YouTube channel can get up to ${daily[p]} posts a day from PostDrop, from everyone who connected it. Choose another day.`,
-    })
   if (mode(e) === 'demo') return list
   if (p === 'youtube')
     list.push(
+      {
+        // A channel connected to several creators' accounts gets one creator's
+        // share. Demo channels reuse their names, so this is for live ones.
+        sql: `(${taken} AND external=? AND due>=? AND due<?)<?`,
+        args: [...args, external, from, to, daily[p]],
+        message: `This YouTube channel can get up to ${daily[p]} posts a day from PostDrop, from everyone who connected it. Choose another day.`,
+      },
       {
         sql: ended('failed'),
         args: [owner, mode(e), from, to, failures],
