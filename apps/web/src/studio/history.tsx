@@ -1,4 +1,4 @@
-import { ArrowUpRight, Film } from '../shared/icons'
+import { Drafts, RefreshCw, ArrowUpRight, Film } from '../shared/icons'
 import { useEffect, useState, type ComponentProps } from 'react'
 import { api } from '../shared/api'
 import { PlatformIcon } from '../shared/brand'
@@ -249,6 +249,7 @@ function Item({
             disabled={busy}
             onClick={() => open(id)}
           >
+            {jobs.some(stopped) ? <RefreshCw /> : post?.done ? <Film /> : <Drafts />}
             {jobs.some(stopped)
               ? 'Review and retry'
               : post?.done

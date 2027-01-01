@@ -511,6 +511,7 @@ function Landing({ signedIn }: { signedIn: boolean }) {
                 className="watch min-h-[3.12em] min-w-0 rounded-full bg-soft px-[1.55em] text-[length:inherit] font-[530] tracking-[-0.028em] hover:bg-hover hover:text-ink small:px-[1.1em]"
                 onClick={() => show(clip)}
               >
+                <Play className="mr-2 size-[1em]" />
                 Watch demo
               </button>
             </div>

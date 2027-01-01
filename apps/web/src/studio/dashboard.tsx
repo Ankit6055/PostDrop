@@ -2,6 +2,7 @@ import { MenuItem, MenuItemIcon } from '@ui-sdk/react/menu'
 import { FileName } from '../shared/file-name'
 import { PlatformIcon } from '../shared/brand'
 import {
+  Drafts,
   Scheduled,
   ChevronDown,
   History as HistoryIcon,
@@ -382,6 +383,7 @@ export function Posts({
                       ) : (
                         <span className="flex items-center gap-1">
                           <button className="secondary" disabled={busy} onClick={() => open(j.post)}>
+                            {j.status === 'scheduled' ? <Scheduled /> : <Drafts />}
                             {j.status === 'scheduled' ? 'Edit schedule' : 'Open draft'}
                           </button>
                           {drop && j.status === 'scheduled' && (
