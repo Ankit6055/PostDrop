@@ -4,7 +4,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@ui-sdk/react/popover'
-import { Check, ChevronsUpDown, Accounts } from '../shared/icons'
+import { Accounts, AllAccounts, Check, ChevronsUpDown } from '../shared/icons'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Account } from '../accounts/accounts'
 import { platformName, platforms } from '../compose/draft'
@@ -66,7 +66,7 @@ export function useScope(user: string, accounts?: Account[]) {
 
 const everyone = (
   <span className="grid size-5 flex-none place-items-center text-muted">
-    <Accounts />
+    <AllAccounts />
   </span>
 )
 // The name of what's shown, with its icon, for the button.
