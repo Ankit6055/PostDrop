@@ -1,0 +1,246 @@
+// Plans posts by chatting, in Chrome against the running server. Only what
+// OpenAI would answer is made up, since tests have no key.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { chromium } from 'playwright'
+import { createUser, signIn } from '../../api/test/identity.mjs'
+import { barriers } from './axe.mjs'
+import { dropdown, pick } from './pick.mjs'
+
+const video = execFileSync(
+  'ffmpeg',
+  '-loglevel error -f lavfi -i color=c=blue:s=180x320:r=30 -t 4 -c:v libx264 -movflags frag_keyframe+empty_moov -f mp4 pipe:1'.split(
+    ' ',
+  ),
+)
+// The same video as another file.
+const another = Buffer.concat([video, Buffer.from([0, 0, 0, 8, ...Buffer.from('free')])])
+const url = 'http://localhost:5173/'
+const b = await chromium.launch({ channel: 'chrome' })
+const context = await b.newContext({
+  // High enough for all of a plan, so that the message field covers none of it.
+  viewport: { width: 1300, height: 1400 },
+  locale: 'en-GB',
+})
+const p = await context.newPage()
+p.setDefaultTimeout(8000)
+const errors = []
+p.on('pageerror', (e) => errors.push(e.message))
+p.on('console', (m) => {
+  if (/Content Security Policy/.test(m.text())) errors.push(m.text())
+})
+const button = (name) => p.getByRole('button', { name, exact: true })
+const click = (name) => button(name).click()
+const card = p.locator('.plan')
+const message = p.getByRole('textbox', { name: 'Message' })
+const attach = (name, buffer) =>
+  p.locator('input[type=file][aria-label$="video"]').setInputFiles({ name, mimeType: 'video/mp4', buffer })
+const get = (path) => p.evaluate((path) => fetch('/api' + path).then((r) => r.json()), path)
+const day = new Date(Date.now() + 3 * 86400000).toLocaleDateString('sv')
+const shown = (due) => new Date(due).toLocaleString('sv').slice(0, 16).replace(' ', 'T')
+
+const asked = []
+let next
+let made = 0
+await p.route('**/api/memories', async (route) => {
+  // The server of the tests has no key, which the page would say.
+  if (route.request().method() !== 'GET') return route.continue()
+  const r = await route.fetch()
+  await route.fulfill({ response: r, json: { ...(await r.json()), ready: true } })
+})
+await p.route('**/api/chat', async (route) => {
+  asked.push(route.request().postDataJSON())
+  const parts = next(asked.at(-1))
+  if (parts.error) return route.fulfill({ status: 429, json: parts })
+  const events = [
+    { type: 'start' },
+    ...parts.flatMap((x) => {
+      const id = 'c' + made++
+      return typeof x === 'string'
+        ? [{ type: 'text-start', id }, { type: 'text-delta', id, delta: x }, { type: 'text-end', id }]
+        : [
+            { type: 'tool-input-available', toolCallId: id, toolName: x[0], input: {} },
+            { type: 'tool-output-available', toolCallId: id, output: x[1] },
+          ]
+    }),
+    { type: 'finish' },
+  ]
+  await route.fulfill({
+    contentType: 'text/event-stream',
+    body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('') + 'data: [DONE]\n\n',
+  })
+})
+const say = async (text, answer) => {
+  next = answer
+  await message.fill(text)
+  await message.press('Enter')
+  await p.getByText('Thinking…').waitFor({ state: 'detached' })
+}
+const proposal = (destinations, rest) => [
+  'plan_post',
+  {
+    note: '',
+    plan: {
+      destinations,
+      caption: 'Chai in the hills',
+      title: 'Chai in the hills',
+      description: '',
+      tags: [],
+      visibility: null,
+      kids: null,
+      ai: false,
+      paid: false,
+      collaborators: [],
+      ...rest,
+    },
+  },
+]
+
+try {
+  await context.addCookies([{ ...signIn(createUser()), url }])
+  await p.goto(url + '#connections')
+  for (const name of ['instagram', 'youtube']) {
+    await click('Connect ' + name)
+    await click('Connect account')
+    await button('Connect ' + name).waitFor({ state: 'detached' })
+  }
+  const { accounts } = await get('/accounts')
+  const [ig, yt] = ['instagram', 'youtube'].map((x) => accounts.find((a) => a.provider === x).id)
+
+  // It comes before Create.
+  const links = p.getByRole('navigation', { name: 'Studio' }).getByRole('link')
+  assert.deepEqual((await links.allInnerTexts()).slice(0, 2), ['Chat', 'Create'])
+  await links.first().click()
+  await p.getByRole('heading', { name: 'What do you want to post?' }).waitFor()
+  assert.deepEqual(await barriers(p), [])
+  assert.ok(await button('Send').isDisabled())
+  await p.getByRole('button', { name: /^Post this on Instagram/ }).click()
+  assert.match(await message.inputValue(), /10 PM/)
+
+  // An upload and its instructions go together.
+  await attach('chai.mp4', video)
+  await say('Instagram at 10 pm, YouTube at 11 pm', () => [
+    proposal([{ account: ig, at: day + 'T22:00' }, { account: yt, at: day + 'T23:00' }]),
+  ])
+  assert.deepEqual(asked[0].usual.toSorted(), [ig, yt].toSorted())
+  assert.equal(asked[0].video.name, 'chai.mp4')
+  await button('Remove video').waitFor()
+  await card.getByText('Add the visibility and whether it’s made for kids for YouTube.').waitFor()
+  assert.ok(await card.getByRole('button', { name: 'Schedule' }).isDisabled())
+  assert.equal((await get('/jobs')).length, 0)
+  await pick(dropdown(card, 'Visibility'), 'Public')
+  await pick(dropdown(card, 'Made for kids?'), 'No')
+  await card.getByLabel('Label it as made with AI').check()
+  assert.deepEqual(await barriers(p), [])
+
+  // What was chosen by hand can be kept for next time.
+  await card.getByRole('button', { name: 'Remember' }).click()
+  await card.getByText(/^Saved to memory/).waitFor()
+  assert.match((await get('/memories')).memories[0].text, /public.*not made for kids.*made with AI/)
+  await card.getByRole('button', { name: 'Schedule' }).click()
+  await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
+  const times = async () =>
+    Object.fromEntries((await get('/jobs')).filter((j) => j.status === 'scheduled').map((j) => [j.provider, shown(j.due)]))
+  assert.deepEqual(await times(), { instagram: day + 'T22:00', youtube: day + 'T23:00' })
+  const [draft] = await get('/posts')
+  assert.deepEqual(
+    [draft.draft.reel.ai, draft.draft.short.ai, draft.draft.privacy, draft.draft.audience],
+    [true, true, 'public', 'general'],
+  )
+  // The video is with the post now, so the next one can be added.
+  await p.getByLabel('Add video').waitFor({ state: 'attached' })
+
+  // A change waits for its own confirmation, and changes only what it's about.
+  await say('YouTube at 11:30, and not on Instagram', ({ plan }) => [
+    ['plan_post', { note: 'Only YouTube now.', plan: { ...plan, destinations: [{ account: yt, at: day + 'T23:30' }] } }],
+  ])
+  assert.equal(asked[1].scheduled, true)
+  assert.equal(asked[1].plan.visibility, 'public')
+  assert.equal((await times()).youtube, day + 'T23:00')
+  await p.getByText('Only YouTube now.').waitFor()
+  await card.getByRole('button', { name: 'Update schedule' }).click()
+  await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
+  assert.deepEqual(await times(), { youtube: day + 'T23:30' })
+  assert.equal((await get('/posts')).length, 1)
+  // So does one made by hand.
+  await card.getByLabel('YouTube title').fill('Better')
+  await card.getByRole('button', { name: 'Update schedule' }).click()
+  await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
+  assert.equal((await get('/jobs')).find((j) => j.status === 'scheduled').title, 'Better')
+
+  // Another video is another post. This one goes out at once.
+  await p.getByRole('button', { name: '@sample.creator' }).click()
+  await attach('second.mp4', another)
+  await button('Remove video').waitFor()
+  await say('Post it now', () => [
+    ['save_memory', { id: 'm', text: 'Posts go to YouTube.' }],
+    proposal([{ account: yt, at: null }], { visibility: 'public', kids: false, title: 'Second' }),
+  ])
+  assert.deepEqual(asked[2].usual, [yt])
+  assert.equal(asked[2].plan, null)
+  await p.getByText('Saved to memory: Posts go to YouTube.').waitFor()
+  await p.getByText('This plan was changed or replaced since.').first().waitFor()
+  await card.getByText('goes out as soon as you confirm').waitFor()
+  await card.getByRole('button', { name: 'Simulate now' }).click()
+  await p.getByRole('dialog').getByText('Your post is published').waitFor({ timeout: 20000 })
+  await click('Done')
+  await card.locator('.strip').getByText('Sent').waitFor()
+  assert.equal((await get('/posts')).length, 2)
+
+  // Create has the same post, with everything else it can have.
+  await card.getByRole('button', { name: 'Open in Create' }).click()
+  await p.getByRole('heading', { name: 'Edit post' }).waitFor()
+  assert.equal(await p.locator('.composer').getByLabel('Title').inputValue(), 'Second')
+  await links.first().click()
+  await card.waitFor()
+
+  // A failure keeps the message, and can be tried again.
+  await say('And?', () => ({ error: 'You’ve sent 100 messages today.' }))
+  await p.getByText('You’ve sent 100 messages today.').waitFor()
+  next = () => ['All done.']
+  await click('Try again')
+  await p.getByText('All done.').waitFor()
+  await say('Nonsense', () => [])
+  await p.getByText('No plan came out of that.', { exact: false }).waitFor()
+
+  // Memory can be read, corrected and cleared.
+  await p.getByRole('button', { name: /^Memory/ }).click()
+  const dialog = p.getByRole('dialog', { name: 'Memory' })
+  await dialog.getByLabel('Add a preference').fill('Instagram at 19:00')
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Edit “Instagram at 19:00”' }).click()
+  await dialog.getByRole('textbox', { name: 'Memory', exact: true }).fill('Instagram at 20:00')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await dialog.getByText('Instagram at 20:00').waitFor()
+  assert.deepEqual(await barriers(p), [])
+  for (let left = 2; left; left--) {
+    await dialog.getByRole('button', { name: /^Delete/ }).first().click()
+    await p.waitForFunction((n) => document.querySelectorAll('dialog[open] li').length === n, left - 1)
+  }
+  await dialog.getByText('Nothing yet.', { exact: false }).waitFor()
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  assert.deepEqual((await get('/memories')).memories, [])
+
+  // A phone has it beside Create.
+  await p.setViewportSize({ width: 375, height: 750 })
+  const tabs = p.getByRole('navigation', { name: 'Chat and Create' })
+  await tabs.getByRole('link', { name: 'Create' }).click()
+  await p.locator('.composer').waitFor()
+  await tabs.getByRole('link', { name: 'Chat' }).click()
+  await card.waitFor()
+  assert.equal(await p.evaluate(() => document.body.scrollWidth - innerWidth), 0)
+  await click('New chat')
+  await p.getByRole('heading', { name: 'What do you want to post?' }).waitFor()
+
+  // What is dropped and isn't a video is refused.
+  await p.evaluate(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(['x'], 'notes.txt', { type: 'text/plain' }))
+    document.querySelector('.thread').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }))
+  })
+  await p.getByText('Choose an MP4 or MOV video.').waitFor()
+  assert.deepEqual(errors, [])
+  console.log('Chat plans, schedules, changes and remembers')
+} finally {
+  await b.close()
+}

@@ -16,6 +16,8 @@ import type {
   Posts,
   Stories,
 } from '../../api/src/insights/statistics'
+import type { ChatMessage } from './assistant/plan'
+import type { Memory } from './assistant/memory'
 import * as sample from '../../api/src/videos/sample'
 import type { Reply } from '../../api/src/videos/types'
 
@@ -668,6 +670,45 @@ const make: Record<State, () => Data> = {
   },
 }
 
+// What the assistant answers, as the AI SDK sends it.
+function answer(accounts: Account[], long: boolean) {
+  const words = 'Supercalifragilisticexpialidocious_and_more '
+  const output: Extract<
+    ChatMessage['parts'][number],
+    { type: 'tool-plan_post'; state: 'output-available' }
+  >['output'] = {
+    plan: {
+      destinations: accounts.map((a, i) => ({
+        account: a.id,
+        at: i % 3 ? null : `2030-12-${String(10 + i)}T22:00`,
+      })),
+      caption: long ? words.repeat(12) : 'Worth the early start.',
+      title: long ? 'W'.repeat(100) : 'Sunrise hike',
+      description: long ? words.repeat(20) : '',
+      tags: long ? ['w'.repeat(90), 'hike'] : [],
+      visibility: long ? null : 'public',
+      kids: long ? null : false,
+      ai: true,
+      paid: false,
+      collaborators: long ? ['a'.repeat(30), 'b'.repeat(30)] : [],
+    },
+    note: long ? words.repeat(3) : 'LinkedIn isn’t supported yet.',
+  }
+  const memory = { id: 'm', text: long ? words.repeat(6) : 'Label videos as made with AI.' }
+  const parts = [
+    { type: 'start' },
+    { type: 'tool-input-available', toolCallId: 'c1', toolName: 'save_memory', input: {} },
+    { type: 'tool-output-available', toolCallId: 'c1', output: memory },
+    { type: 'tool-input-available', toolCallId: 'c2', toolName: 'plan_post', input: {} },
+    { type: 'tool-output-available', toolCallId: 'c2', output },
+    { type: 'finish' },
+  ]
+  return new Response(
+    parts.map((p) => `data: ${JSON.stringify(p)}\n\n`).join('') + 'data: [DONE]\n\n',
+    { headers: { 'Content-Type': 'text/event-stream' } },
+  )
+}
+
 export function start() {
   const chosen = new URLSearchParams(location.search).get('data') ?? ''
   if (!Object.hasOwn(states, chosen)) return
@@ -699,7 +740,18 @@ export function start() {
       (chosen === 'numbers' && path.startsWith('/api/analytics/'))
     )
       return new Promise<Response>(() => {})
+    if (path === '/api/chat') return answer(data.accounts.accounts, chosen === 'worst')
     if (method === 'GET') {
+      if (path === '/api/memories')
+        return Response.json({
+          ready: true,
+          memories: (chosen === 'empty'
+            ? []
+            : chosen === 'worst'
+              ? ['W'.repeat(300), 'نور الهدى', 'x']
+              : ['Label videos as made with AI.']
+          ).map((text, i): Memory => ({ id: 'm' + i, text, updated: now })),
+        })
       if (path === '/api/accounts') return Response.json(data.accounts)
       if (path === '/api/pictures') return Response.json(data.pictures ?? {})
       if (path === '/api/posts') return Response.json(data.posts)

@@ -1,0 +1,244 @@
+import { createOpenAI, type OpenAILanguageModelResponsesOptions } from '@ai-sdk/openai'
+import {
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
+  tool,
+  toUIMessageStream,
+} from 'ai'
+import type { Hono } from 'hono'
+import { HTTPException } from 'hono/http-exception'
+import { z } from 'zod'
+import { and, eq } from 'drizzle-orm'
+import { mode, opened } from '../accounts/accounts'
+import { createDb } from '../db'
+import { connections } from '../db/schema'
+import type { AppEnv } from '../index'
+import { asset, verdict } from '../media/media'
+import type { Facts } from '../media/video'
+import { check, input, report } from '../shared'
+import { forget, longest, memoriesOf, remember, rewrite } from './memories'
+import { plan, proposal, settlePlan } from './plan'
+import { clock, describe, instructions } from './prompt'
+
+type Env = CloudflareBindings
+// The cheapest model that got the planning right. OPENAI_MODEL picks another.
+const usual = 'gpt-6-luna'
+// Messages a day, for one creator and for everyone together, since PostDrop pays.
+export const daily = 100
+export const total = 5000
+const day = 86400000
+
+const body = z.object({
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        text: z.string().min(1).max(4000),
+      }),
+    )
+    .min(1)
+    .max(20)
+    .refine((list) => list.at(-1)?.role === 'user'),
+  zone: z.string().max(64),
+  // The accounts to choose from, and those picked for a post that names none.
+  accounts: z.array(z.uuid()).max(100),
+  usual: z.array(z.uuid()).max(100),
+  // Without an ID while it's still being uploaded.
+  video: z.object({ id: z.uuid().optional(), name: z.string().max(255) }).nullable(),
+  plan: plan.nullable(),
+  scheduled: z.boolean(),
+})
+
+async function take(e: Env, owner: string) {
+  const now = Date.now(),
+    today = new Date(now).toISOString().slice(0, 10)
+  const [, taken] = await e.DB.batch([
+    e.DB.prepare('DELETE FROM assistant_days WHERE day<?').bind(
+      new Date(now - 7 * day).toISOString().slice(0, 10),
+    ),
+    e.DB.prepare(
+      `INSERT INTO assistant_days(day,owner,used) SELECT ?1,?2,1
+ WHERE coalesce((SELECT sum(used) FROM assistant_days WHERE day=?1),0)<?3
+ ON CONFLICT(day,owner) DO UPDATE SET used=used+1 WHERE used<?4`,
+    ).bind(today, owner, total, daily),
+  ])
+  if (taken.meta.changes) return
+  const used = await e.DB.prepare(
+    'SELECT used FROM assistant_days WHERE day=? AND owner=?',
+  )
+    .bind(today, owner)
+    .first<number>('used')
+  check(
+    (used ?? 0) < daily,
+    `You’ve sent ${daily} messages today. You can go on after midnight UTC, or use Create now.`,
+    429,
+  )
+  check(
+    false,
+    'The assistant has reached its limit for today, for all creators together. Use Create until midnight UTC.',
+    429,
+  )
+}
+
+async function video(e: Env, owner: string, v: z.infer<typeof body>['video']) {
+  if (!v) return 'none yet'
+  if (!v.id) return JSON.stringify(v.name) + ', still uploading'
+  const a = await asset(e, owner, v.id)
+  check(a.status === 'ready', 'Finish uploading first')
+  const problems = await verdict(e, a)
+  const facts: Facts | null = JSON.parse(a.info ?? 'null')
+  return [
+    JSON.stringify(a.name),
+    facts && `${Math.round(facts.duration)} seconds`,
+    problems?.instagram && `can’t go to Instagram (${problems.instagram})`,
+    problems?.youtube && `can’t go to YouTube (${problems.youtube})`,
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
+
+function toolsFor(
+  e: Env,
+  owner: string,
+  now: string,
+  accounts: Map<string, string>,
+  saved: Map<string, string>,
+) {
+  return {
+    plan_post: tool({
+      description: 'Shows the creator a plan to review. Publishes nothing.',
+      inputSchema: proposal,
+      execute: (asked) => ({
+        plan: settlePlan(asked, accounts, now),
+        note: asked.note.trim(),
+      }),
+    }),
+    save_memory: tool({
+      description: 'Saves a lasting preference, or replaces one.',
+      inputSchema: z.object({
+        text: z.string().describe(`At most ${longest} characters`),
+        replaces: z.string().nullable().describe('From Memories, as in m1'),
+      }),
+      execute: async ({ text, replaces }) => {
+        const short = text.trim()
+        check(short && short.length <= longest, 'Write something shorter.')
+        const old = replaces ? saved.get(replaces) : undefined
+        check(!replaces || old, `There is no memory ${replaces}.`)
+        if (old) await rewrite(e, owner, old, short)
+        return { id: old ?? (await remember(e, owner, short)), text: short }
+      },
+    }),
+    forget_memory: tool({
+      description: 'Deletes a saved preference.',
+      inputSchema: z.object({ id: z.string().describe('From Memories, as in m1') }),
+      execute: async ({ id }) => {
+        const old = saved.get(id)
+        check(old, `There is no memory ${id}.`)
+        await forget(e, owner, old)
+        return { id: old }
+      },
+    }),
+  }
+}
+
+export function chatRoutes(app: Hono<AppEnv>) {
+  app.post('/api/chat', async (c) => {
+    const asked = await input(c, body)
+    const e = c.env,
+      owner = c.var.user.id,
+      { zone } = asked
+    check(
+      e.OPENAI_API_KEY,
+      'The assistant isn’t available yet. You can post from Create.',
+      503,
+    )
+    let now = ''
+    try {
+      now = clock(zone)
+    } catch {
+      check(false, 'Your browser’s time zone isn’t known here. Use Create instead.')
+    }
+    const [connected, saved, footage] = await Promise.all([
+      createDb(e.DB)
+        .select({
+          id: connections.id,
+          provider: connections.provider,
+          label: connections.label,
+        })
+        .from(connections)
+        .where(and(eq(connections.owner, owner), eq(connections.mode, mode(e))))
+        .orderBy(connections.provider, connections.label, connections.id),
+      memoriesOf(e, owner),
+      video(e, owner, asked.video),
+    ])
+    const accounts = connected
+      .filter((a) => asked.accounts.includes(a.id))
+      .map((a, i) => ({ ...a, ref: 'a' + (i + 1) }))
+    const memories = saved.map((m, i) => ({ ...m, ref: 'm' + (i + 1) }))
+    await take(e, owner)
+    const shown = asked.plan && {
+      ...asked.plan,
+      destinations: asked.plan.destinations.flatMap(({ account, at }) => {
+        const ref = accounts.find((a) => a.id === account)?.ref
+        return ref ? [{ account: ref, at }] : []
+      }),
+    }
+    const context = describe({
+      now,
+      zone,
+      accounts: accounts.map((a) => ({ ...a, usual: asked.usual.includes(a.id) })),
+      closed: ['instagram', 'youtube'].filter((p) => !opened(e, p)),
+      video: footage,
+      memories,
+      plan: shown,
+      scheduled: asked.scheduled,
+    })
+    const last = asked.messages.at(-1)!
+    const openai = createOpenAI({ apiKey: e.OPENAI_API_KEY })
+    const result = streamText({
+      model: openai(e.OPENAI_MODEL || usual),
+      instructions,
+      messages: [
+        ...asked.messages.slice(0, -1).map((m) => ({ role: m.role, content: m.text })),
+        { role: 'user', content: `${context}\n\nThe creator says:\n${last.text}` },
+      ],
+      tools: toolsFor(
+        e,
+        owner,
+        now,
+        new Map(accounts.map((a) => [a.ref, a.id])),
+        new Map(memories.map((m) => [m.ref, m.id])),
+      ),
+      // A plan that was accepted says everything, so no more is paid for.
+      stopWhen: [
+        isStepCount(4),
+        ({ steps }) =>
+          !!steps.at(-1)?.toolResults.some((r) => r.toolName === 'plan_post'),
+      ],
+      maxOutputTokens: 4000,
+      maxRetries: 1,
+      abortSignal: AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(90000)]),
+      providerOptions: {
+        openai: {
+          reasoningEffort: 'low',
+          // OpenAI keeps no copy to look up later.
+          store: false,
+          promptCacheKey: 'postdrop-assistant',
+        } satisfies OpenAILanguageModelResponsesOptions,
+      },
+      onError: ({ error }) => report('assistant', error),
+    })
+    return createUIMessageStreamResponse({
+      stream: toUIMessageStream({
+        stream: result.stream,
+        sendReasoning: false,
+        // Also what the page gets for a tool that refused, which it doesn't show.
+        onError: (error) =>
+          error instanceof HTTPException
+            ? error.message
+            : 'The assistant didn’t answer. Try again in a moment.',
+      }),
+    })
+  })
+}

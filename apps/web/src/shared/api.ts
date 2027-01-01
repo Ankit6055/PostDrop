@@ -33,6 +33,24 @@ export async function endSession(end: () => Promise<string | undefined>) {
 const lost = 'Can’t reach PostDrop. Check your connection, then try again.'
 export const isLost = (e: unknown) => e instanceof Error && e.message === lost
 
+// Sends the browser to sign in again once the session is over.
+function guard(res: Response) {
+  if (res.status !== 401 || ending) return
+  release()
+  location.replace(signedOut() ? '/' : '/sign-in?error=session_ended')
+}
+// For an answer that arrives bit by bit. Fails with the same words as api().
+export const stream: typeof fetch = async (input, init) => {
+  const res = await fetch(input, init).catch((e) => {
+    if (init?.signal?.aborted) throw e
+    throw Error(lost)
+  })
+  guard(res)
+  if (res.ok) return res
+  const data = await res.json().catch(() => null)
+  throw Error(data?.error || 'PostDrop is unavailable. Try again shortly.')
+}
+
 export async function api(
   path: string,
   body?: unknown,
@@ -50,10 +68,7 @@ export async function api(
     if (signal?.aborted) throw e
     throw Error(lost)
   })
-  if (res.status === 401 && !ending) {
-    release()
-    location.replace(signedOut() ? '/' : '/sign-in?error=session_ended')
-  }
+  guard(res)
   const data = await res.json().catch(() => null)
   if (!res.ok || data === null)
     throw Object.assign(

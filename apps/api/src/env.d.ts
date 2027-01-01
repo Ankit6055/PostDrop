@@ -14,5 +14,7 @@ interface CloudflareBindings {
   YT_CLIENT_SECRET?: string
   ALLOW_PUBLISH?: string
   YT_DAILY_UPLOADS?: string
+  OPENAI_API_KEY?: string
+  OPENAI_MODEL?: string
   LIMITER?: RateLimit
 }

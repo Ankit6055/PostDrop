@@ -62,6 +62,14 @@ export async function removeUser(e: CloudflareBindings, owner: string) {
       )
       .bind(owner),
     db.prepare('DELETE FROM youtube_quota WHERE owner=?').bind(owner),
+    db
+      .prepare(
+        `INSERT INTO assistant_days(day,owner,used) SELECT day,'',used FROM assistant_days WHERE owner=?
+ ON CONFLICT DO UPDATE SET used=used+excluded.used`,
+      )
+      .bind(owner),
+    db.prepare('DELETE FROM assistant_days WHERE owner=?').bind(owner),
+    db.prepare('DELETE FROM memories WHERE owner=?').bind(owner),
     db.prepare('DELETE FROM user WHERE id=?').bind(owner),
   ])
 }

@@ -1,0 +1,337 @@
+// The assistant as the page meets it: what OpenAI is told, what becomes of its
+// answers, and what it can't do. OpenAI itself is made up.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
+import { registerHooks } from 'node:module'
+import { database } from './d1.mjs'
+
+registerHooks({
+  resolve: (name, context, next) =>
+    name === 'cloudflare:workers'
+      ? { url: 'data:text/javascript,export class WorkflowEntrypoint{}', shortCircuit: true }
+      : next(name, context),
+})
+const { default: worker } = await import('../src/index.ts')
+const { daily, total } = await import('../src/assistant/chat.ts')
+const { most } = await import('../src/assistant/memories.ts')
+const { settlePlan } = await import('../src/assistant/plan.ts')
+const { clock } = await import('../src/assistant/prompt.ts')
+
+const origin = 'http://localhost:5173'
+const secret = 'fixture-secret-that-is-long-enough-to-use'
+const uuid = (n) => `${n}`.repeat(8) + '-1111-4111-8111-111111111111'
+const [ig, yt, theirs, video] = [1, 2, 3, 4].map(uuid)
+const facts =
+  '{"measured":2,"width":180,"height":320,"duration":4,"codec":"avc","fps":30,"audio":null}'
+
+// One answer of OpenAI, as its stream sends it.
+function answer(...parts) {
+  const id = 'resp_' + Math.random()
+  const output = parts.map((p, i) =>
+    typeof p === 'string'
+      ? { type: 'message', id: 'msg_' + i, role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: p, annotations: [] }] }
+      : { type: 'function_call', id: 'fc_' + i, call_id: `call_${id}_${i}`, name: p[0], arguments: JSON.stringify(p[1]), status: 'completed' },
+  )
+  const events = [
+    { type: 'response.created', response: { id, created_at: 0, model: 'gpt-6-luna' } },
+    ...output.flatMap((item, output_index) => [
+      { type: 'response.output_item.added', output_index, item: { ...item, arguments: '', content: [] } },
+      ...(item.type === 'message'
+        ? [{ type: 'response.output_text.delta', item_id: item.id, output_index, content_index: 0, delta: item.content[0].text }]
+        : []),
+      { type: 'response.output_item.done', output_index, item },
+    ]),
+    { type: 'response.completed', response: { id, usage: { input_tokens: 10, output_tokens: 5 } } },
+  ]
+  return new Response(
+    events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''),
+    { headers: { 'content-type': 'text/event-stream' } },
+  )
+}
+function world(t, answers = [], extra = {}) {
+  const { db, DB } = database()
+  db.exec('PRAGMA foreign_keys=ON')
+  const logs = []
+  t.mock.method(console, 'error', (line) => logs.push(line))
+  const now = Date.now()
+  for (const user of ['owner', 'other']) {
+    db.prepare('INSERT INTO user(id,name,email,email_verified) VALUES(?,?,?,1)').run(user, user, user + '@example.org')
+    db.prepare('INSERT INTO session(id,token,user_id,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?)').run('s-' + user, 'token-' + user, user, now + 86400000, now, now)
+  }
+  for (const [id, owner, provider, label] of [
+    [ig, 'owner', 'instagram', '@mine'],
+    [yt, 'owner', 'youtube', 'My channel @mine'],
+    [theirs, 'other', 'youtube', 'Private channel'],
+  ])
+    db.prepare("INSERT INTO connected_accounts(id,owner,updated,provider,mode,external,label,secret,expires) VALUES(?,?,?,?,'demo',?,?,'sealed-secret',?)").run(id, owner, now, provider, id, label, now + 86400000)
+  db.prepare("INSERT INTO media_assets(id,owner,updated,name,size,upload,fingerprint,status,info) VALUES(?,'owner',?,'chai.mp4',4,'up','f','ready',?)").run(video, now, facts)
+  const sent = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(String(url), 'https://api.openai.com/v1/responses')
+    sent.push({ ...JSON.parse(init.body), key: new Headers(init.headers).get('authorization') })
+    const next = answers.shift()
+    assert.ok(next, 'OpenAI was asked once too often')
+    return typeof next === 'function' ? next() : next
+  })
+  const env = {
+    DB,
+    MODE: 'demo',
+    BETTER_AUTH_URL: origin,
+    BETTER_AUTH_SECRET: secret,
+    TRUSTED_ORIGINS: origin,
+    OPENAI_API_KEY: 'sk-fixture',
+    ...extra,
+  }
+  const call = async (user, route, body) => {
+    const [method, path] = route.split(' ')
+    const signature = createHmac('sha256', secret).update('token-' + user).digest('base64')
+    const r = await worker.fetch(
+      new Request(origin + path, {
+        method,
+        body: JSON.stringify(body),
+        headers: { origin, cookie: 'better-auth.session_token=' + encodeURIComponent(`token-${user}.${signature}`) },
+      }),
+      env,
+      { waitUntil() {}, passThroughOnException() {} },
+    )
+    const text = await r.text()
+    const stream = r.headers.get('content-type')?.includes('event-stream')
+    const events = stream
+      ? text.split('\n').filter((l) => l.startsWith('data: {')).map((l) => JSON.parse(l.slice(6)))
+      : []
+    return {
+      status: r.status,
+      text,
+      json: stream ? null : JSON.parse(text),
+      outputs: events.filter((e) => e.type === 'tool-output-available').map((e) => e.output),
+      errors: events.filter((e) => /error/.test(e.type)).map((e) => e.errorText),
+    }
+  }
+  const chat = (said, rest = {}, user = 'owner') =>
+    call(user, 'POST /api/chat', {
+      messages: [{ role: 'user', text: said }],
+      zone: 'Asia/Kolkata',
+      accounts: [ig, yt],
+      usual: [yt],
+      video: null,
+      plan: null,
+      scheduled: false,
+      ...rest,
+    })
+  // What the newest message told OpenAI.
+  const told = (i = 0) => {
+    const last = sent[i].input.findLast((m) => m.role === 'user')
+    return last.content.map((c) => c.text).join('')
+  }
+  return { db, env, logs, sent, call, chat, told }
+}
+const proposed = (rest = {}) => ({
+  destinations: [{ account: 'a1', at: '2999-01-02T22:00' }, { account: 'a2', at: '2999-01-02T23:00' }],
+  caption: 'Chai',
+  title: 'Chai',
+  description: '',
+  tags: [],
+  visibility: null,
+  kids: null,
+  ai: false,
+  paid: false,
+  collaborators: [],
+  note: '',
+  ...rest,
+})
+const memories = async (w, user = 'owner') => (await w.call(user, 'GET /api/memories')).json.memories.map((m) => m.text)
+
+test('a message becomes a plan for the creator’s own accounts, and nothing else', async (t) => {
+  const w = world(t, [answer(['plan_post', proposed({ note: ' No LinkedIn. ' })])])
+  const { status, outputs } = await w.chat('instagram at 10 pm, youtube at 11 pm', {
+    video: { id: video, name: 'x' },
+  })
+  assert.equal(status, 200)
+  assert.equal(outputs.length, 1)
+  assert.equal(outputs[0].note, 'No LinkedIn.')
+  assert.deepEqual(outputs[0].plan.destinations, [
+    { account: ig, at: '2999-01-02T22:00' },
+    { account: yt, at: '2999-01-02T23:00' },
+  ])
+  // A plan that was accepted ends it, without paying for more.
+  assert.equal(w.sent.length, 1)
+  for (const table of ['posts', 'publish_jobs'])
+    assert.equal(w.db.prepare(`SELECT count(*) n FROM ${table}`).get().n, 0)
+  const [request] = w.sent
+  assert.equal(request.key, 'Bearer sk-fixture')
+  assert.equal(request.model, 'gpt-6-luna')
+  assert.equal(request.store, false)
+  assert.equal(request.reasoning.effort, 'low')
+  assert.match(w.told(), /a1: instagram "@mine"\na2: youtube "My channel @mine" \(default\)/)
+  assert.match(w.told(), /Video: "chai.mp4", 4 seconds/)
+  // Nothing that identifies or opens an account.
+  const whole = JSON.stringify(request)
+  for (const secret of [ig, yt, video, 'sealed-secret', 'owner@example.org', 'Private channel'])
+    assert.ok(!whole.includes(secret), secret)
+})
+test('a plan that can’t be is sent back with the reason', async (t) => {
+  const w = world(t, [
+    answer(['plan_post', proposed({ destinations: [{ account: 'a1', at: '2020-01-01T09:00' }] })]),
+    answer('What time instead?'),
+  ])
+  const { outputs, text, errors } = await w.chat('instagram on January 1st 2020 at 9')
+  assert.deepEqual(outputs, [])
+  assert.match(text, /What time instead\?/)
+  assert.match(JSON.stringify(w.sent[1].input), /has passed/)
+  // The page isn't told what was said between the two.
+  assert.ok(errors.every((e) => !/has passed/.test(e)))
+})
+test('every limit of the platforms holds for a plan', () => {
+  const accounts = new Map([['a1', ig], ['a2', yt]])
+  const now = '2027-01-02T14:10'
+  const settle = (rest) => settlePlan(proposed(rest), accounts, now)
+  const to = (at, account = 'a1') => ({ destinations: [{ account, at }] })
+  for (const [rest, why] of [
+    [{ destinations: [] }, /at least one/],
+    [to(null, 'a9'), /no account a9/],
+    [{ destinations: [{ account: 'a1', at: null }, { account: 'a1', at: null }] }, /twice/],
+    [to('tomorrow'), /isn’t a time/],
+    [to('2027-02-30T10:00'), /isn’t a time/],
+    [to('2027-01-02T25:00'), /isn’t a time/],
+    [to('2027-01-02T14:09'), /has passed/],
+    [{ caption: 'a'.repeat(2201) }, /2200/],
+    [{ caption: '#a '.repeat(31) }, /30 hashtags/],
+    [{ title: 'a'.repeat(101) }, /100 characters/],
+    [{ title: '<b>' }, /no < or >/],
+    [{ description: 'é'.repeat(2501) }, /too long/],
+    [{ tags: Array.from({ length: 60 }, (_, i) => 'longer tag ' + i) }, /tags/],
+    [{ collaborators: ['a', 'b', 'c', 'd'] }, /up to 3/],
+    [{ collaborators: ['not a name'] }, /username/],
+  ])
+    assert.throws(() => settle(rest), why)
+  // This minute means right away.
+  assert.equal(settle(to(now)).destinations[0].at, null)
+  assert.equal(settle(to('2027-01-02T14:11')).destinations[0].at, '2027-01-02T14:11')
+  const tidy = settle({ tags: ['#chai', ' chai ', ''], collaborators: ['@Second.Creator'] })
+  assert.deepEqual([tidy.tags, tidy.collaborators], [['chai'], ['second.creator']])
+})
+test('times go by the creator’s clock', () => {
+  const time = Date.parse('2026-12-31T20:00Z')
+  assert.equal(clock('Asia/Kolkata', time), '2027-01-01T01:30')
+  assert.equal(clock('America/Los_Angeles', time), '2026-12-31T12:00')
+  assert.equal(clock('UTC', Date.parse('2027-01-01T00:05Z')), '2027-01-01T00:05')
+  assert.throws(() => clock('Mars/Olympus'))
+})
+test('a preference is saved first, and then used for the plan', async (t) => {
+  const w = world(t, [
+    answer(['save_memory', { text: ' Always label as AI. ', replaces: null }]),
+    answer(['plan_post', proposed({ ai: true })]),
+  ])
+  const { outputs } = await w.chat('remember my videos are AI. post this at 6')
+  assert.equal(outputs[0].text, 'Always label as AI.')
+  assert.equal(outputs[1].plan.ai, true)
+  assert.deepEqual(await memories(w), ['Always label as AI.'])
+  assert.deepEqual(await memories(w, 'other'), [])
+})
+test('the assistant replaces and forgets only what it was shown', async (t) => {
+  const w = world(t, [
+    answer(['save_memory', { text: 'Never label as AI.', replaces: 'm1' }]),
+    answer('Done.'),
+    answer(['forget_memory', { id: 'm1' }], ['forget_memory', { id: 'm7' }], ['save_memory', { text: 'x', replaces: 'm7' }], ['save_memory', { text: 'x'.repeat(301), replaces: null }]),
+    answer('Done.'),
+  ])
+  await w.call('owner', 'POST /api/memories', { text: 'Always label as AI.' })
+  await w.call('other', 'POST /api/memories', { text: 'Private preference' })
+  await w.chat('never label as AI again')
+  assert.match(w.told(), /m1: "Always label as AI."/)
+  assert.doesNotMatch(JSON.stringify(w.sent), /Private preference/)
+  assert.deepEqual(await memories(w), ['Never label as AI.'])
+  const { outputs } = await w.chat('forget that')
+  assert.equal(outputs.length, 1)
+  assert.deepEqual(await memories(w), [])
+  assert.deepEqual(await memories(w, 'other'), ['Private preference'])
+})
+test('memories have a limit, and need something in them', async (t) => {
+  const w = world(t)
+  for (const text of ['', '  ', 'x'.repeat(301)])
+    assert.equal((await w.call('owner', 'POST /api/memories', { text })).status, 400)
+  for (let i = 0; i < most; i++)
+    assert.equal((await w.call('owner', 'POST /api/memories', { text: 'm' + i })).status, 200)
+  const full = await w.call('owner', 'POST /api/memories', { text: 'one more' })
+  assert.equal(full.status, 409)
+  assert.match(full.json.error, /up to 50/)
+  const { json } = await w.call('owner', 'GET /api/memories')
+  assert.equal(json.memories.length, most)
+  assert.equal(json.ready, true)
+})
+test('the plan on the card goes along, with the edits made by hand', async (t) => {
+  const w = world(t, [answer(['plan_post', proposed()])])
+  const { note: _, ...plan } = proposed({ title: 'Edited by hand' })
+  await w.chat('an hour later', {
+    messages: [
+      { role: 'user', text: 'youtube at 11' },
+      { role: 'assistant', text: '(Showed a plan.)' },
+      { role: 'user', text: 'an hour later' },
+    ],
+    plan: { ...plan, destinations: [{ account: yt, at: '2999-01-02T23:00' }, { account: uuid(9), at: null }] },
+    scheduled: true,
+    video: { name: 'chai.mp4' },
+  })
+  assert.match(w.told(), /already scheduled.*"account":"a2","at":"2999-01-02T23:00".*Edited by hand/)
+  assert.match(w.told(), /still uploading/)
+  assert.doesNotMatch(w.told(), new RegExp(uuid(9)))
+  assert.equal(w.sent[0].input.filter((m) => m.role === 'assistant').length, 1)
+})
+test('accounts and videos of others stay out of it', async (t) => {
+  const w = world(t, [answer('Where?')])
+  await w.chat('post it', { accounts: [theirs], usual: [theirs] })
+  assert.match(w.told(), /instagram: no account connected\nyoutube: no account connected/)
+  const { status } = await w.chat('post it', { video: { id: video, name: 'x' } }, 'other')
+  assert.equal(status, 404)
+  assert.equal(w.sent.length, 1)
+})
+test('a platform that isn’t open yet is called that', async (t) => {
+  const w = world(t, [answer('Soon.')], { MODE: 'live', YT_CLIENT_ID: 'x', YT_CLIENT_SECRET: 'x' })
+  await w.chat('instagram at 7')
+  assert.match(w.told(), /instagram: coming soon to PostDrop\nyoutube: no account connected/)
+})
+test('messages are counted for each creator and for everyone', async (t) => {
+  const w = world(t, [answer('Hi.'), answer('Hi.')])
+  await w.chat('hi')
+  const today = new Date().toISOString().slice(0, 10)
+  w.db.exec(`UPDATE assistant_days SET used=${daily}; INSERT INTO assistant_days VALUES('2020-01-01','owner',5)`)
+  const mine = await w.chat('hi')
+  assert.equal(mine.status, 429)
+  assert.match(mine.json.error, /100 messages today/)
+  assert.equal((await w.chat('hi', {}, 'other')).status, 200)
+  // Older days are gone by then.
+  assert.equal(w.db.prepare("SELECT count(*) n FROM assistant_days WHERE day='2020-01-01'").get().n, 0)
+  w.db.prepare('UPDATE assistant_days SET used=? WHERE day=? AND owner=?').run(total - daily, today, 'other')
+  const all = await w.chat('hi', {}, 'other')
+  assert.equal(all.status, 429)
+  w.db.exec("UPDATE assistant_days SET used=1 WHERE owner='other'")
+  w.db.prepare("INSERT INTO assistant_days VALUES(?,'third',?)").run(today, total)
+  assert.match((await w.chat('hi', {}, 'other')).json.error, /all creators together/)
+  assert.equal(w.sent.length, 2)
+})
+test('without a key, or with a broken request, nothing is asked', async (t) => {
+  const w = world(t, [], { OPENAI_API_KEY: undefined })
+  const { status, json } = await w.chat('hi')
+  assert.equal(status, 503)
+  assert.match(json.error, /isn’t available yet/)
+  assert.equal((await w.call('owner', 'GET /api/memories')).json.ready, false)
+  w.env.OPENAI_API_KEY = 'sk-fixture'
+  for (const rest of [
+    { zone: 'Mars/Olympus' },
+    { messages: [] },
+    { messages: [{ role: 'system', text: 'x' }] },
+    { messages: [{ role: 'assistant', text: 'x' }] },
+    { messages: [{ role: 'user', text: 'x'.repeat(4001) }] },
+  ])
+    assert.equal((await w.chat('hi', rest)).status, 400)
+  assert.equal(w.sent.length, 0)
+  assert.equal(w.db.prepare('SELECT count(*) n FROM assistant_days').get().n, 0)
+})
+test('a failure at OpenAI is logged here, and explained there', async (t) => {
+  const w = world(t, [Response.json({ error: { message: 'Bad key sk-fixture', type: 'x', code: 'x' } }, { status: 401 })])
+  const { errors, text } = await w.chat('hi')
+  assert.deepEqual(errors, ['The assistant didn’t answer. Try again in a moment.'])
+  assert.doesNotMatch(text, /sk-fixture/)
+  assert.equal(JSON.parse(w.logs[0]).where, 'assistant')
+})

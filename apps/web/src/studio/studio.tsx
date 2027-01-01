@@ -94,8 +94,12 @@ import {
 import { Notice } from '../analytics/parts'
 import { OverviewLoading } from '../analytics/skeleton'
 import { ProgressBar } from '../shared/progress-bar'
+import { refuseFile } from '../shared/video-file'
 import { ask as askToClose, forget, recall, remember } from '../shared/keep'
 
+const Chat = lateView('Chat', () =>
+  import('../assistant/assistant').then((m) => m.Assistant),
+)
 const Calendar = lateView('Calendar', () =>
   import('../calendar/calendar').then((m) => m.Calendar),
 )
@@ -116,8 +120,7 @@ export type Video = {
 const content = (d: Draft, video?: Video | null, extra?: Video | null) =>
   JSON.stringify([d, video?.id, extra?.id])
 
-const largest = 4 * 1024 ** 3
-function describe({ phase, percent, left, waiting }: Step) {
+export function describe({ phase, percent, left, waiting }: Step) {
   if (phase === 'reading') return 'Reading your video…'
   if (phase === 'checking') return 'Checking video…'
   if (waiting) return 'Connection lost. Trying again…'
@@ -527,6 +530,11 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
       )
   }
   const uploading = !!step
+  // The chat stays once it was opened, with its own video and conversation.
+  const [chatting, chat] = useState(view === 'chat')
+  if (view === 'chat' && !chatting) chat(true)
+  const [chatStep, reportChat] = useState<Step>()
+  const sharing = uploading || !!chatStep
   const sending = !!watched && !watched.sent
   const unsaved = content(d, video, extra) !== kept
   // A new post starts with the usual accounts as soon as they're known, even if
@@ -548,10 +556,10 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     else forget()
   }, [unsaved, user.id, id, d, video, extra, kept, base, slot])
   useEffect(() => {
-    if (!unsaved && !uploading && !sending) return
+    if (!unsaved && !sharing && !sending) return
     addEventListener('beforeunload', askToClose)
     return () => removeEventListener('beforeunload', askToClose)
-  }, [unsaved, uploading, sending])
+  }, [unsaved, sharing, sending])
   // Tells how it's going in the name of the tab too.
   const sign = step
     ? step.phase === 'reading'
@@ -593,14 +601,14 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     leave(false)
   }
   function askToLeave() {
-    if (!uploading && !unsaved) return depart()
+    if (!sharing && !unsaved) return depart()
     put({
       name: 'Sign out',
-      title: uploading
+      title: sharing
         ? 'Sign out during the upload?'
         : 'Sign out without saving?',
       text: [
-        uploading &&
+        sharing &&
           'The upload will stop. To resume it, sign in and select the same file again.',
         unsaved && 'Your unsaved changes to this post will be lost.',
       ].filter((x) => x !== false),
@@ -612,14 +620,8 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const [dragging, drag] = useState(false)
   function selectFile(f: File | undefined, alt = false) {
     if (!f || busy) return
-    if (
-      !['video/mp4', 'video/quicktime'].includes(f.type) &&
-      !/\.(mp4|mov)$/i.test(f.name)
-    )
-      return warn('Choose an MP4 or MOV video.')
-    // Said now, not after reading all of it.
-    if (!f.size) return warn('This file is empty. Choose another one.')
-    if (f.size > largest) return warn('Choose a video up to 4 GB.')
+    const refused = refuseFile(f)
+    if (refused) return warn(refused)
     void run(async () => {
       const url = URL.createObjectURL(f)
       showPreview({ url, alt })
@@ -805,14 +807,17 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     !!accounts &&
     (accounts.pending.length > 0 ||
       accounts.accounts.some((a) => troubled(a) && has(scope, a)))
-  const badges = {
-    create: step && {
+  const progress = (step?: Step) =>
+    step && {
       text: step.phase === 'reading' ? '…' : step.percent + '%',
       label:
         step.phase === 'reading'
           ? 'reading your video'
           : step.percent + '% uploaded',
-    },
+    }
+  const badges = {
+    chat: progress(chatStep),
+    create: progress(step),
     scheduled: upcoming && {
       text: String(upcoming),
       label: upcoming + ' in progress or scheduled',
@@ -924,6 +929,30 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           making the page taller. */}
       <div className="view relative my-2 mr-2 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] rounded-card border border-line bg-main [--content:1400px] max-md:m-0 max-md:overflow-visible max-md:rounded-none max-md:border-0">
         <Planning view={view} badges={badges} />
+        {chatting && (
+          <Late underway={sharing || sending}>
+            <Chat
+              user={user.id}
+              active={view === 'chat'}
+              accounts={connected}
+              scope={scope}
+              demo={accounts?.mode === 'demo'}
+              paused={!!accounts?.paused}
+              jobs={jobs}
+              step={chatStep}
+              report={reportChat}
+              refresh={async () => {
+                const [next] = await Promise.all([reload(), load()])
+                return next
+              }}
+              watch={(post, targets) =>
+                watch({ post, targets, sent: true, open: true })
+              }
+              open={reopen}
+              manage={() => go('connections')}
+            />
+          </Late>
+        )}
         <section className={page} hidden={view !== 'create'}>
           <Head
             title={
@@ -1260,7 +1289,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           </div>
         </section>
         {view === 'calendar' && (
-          <Late underway={uploading || sending}>
+          <Late underway={sharing || sending}>
             <Calendar
               jobs={jobs}
               loaded={loaded && sorted}
@@ -1351,7 +1380,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
           </section>
         )}
         {view === 'analytics' && (
-          <Late underway={uploading || sending}>
+          <Late underway={sharing || sending}>
             <Analytics
               // Starts over with the accounts it's about.
               key={shown}

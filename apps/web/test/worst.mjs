@@ -19,12 +19,12 @@ const wide = Buffer.from(
   'base64',
 )
 const views = [
-  ['create', 'calendar', 'month', 'scheduled', 'drafts'],
+  ['chat', 'create', 'calendar', 'month', 'scheduled', 'drafts'],
   ['history', 'analytics', 'statistics', 'connections', 'account'],
 ]
 // With data, these are screens of their own.
 const dialogs = ['plan', 'post', 'day', 'confirm', 'reconnect', 'disconnect']
-const more = ['channel', 'video', 'growth', 'table', 'choice', 'moment', 'switcher', 'cover', ...dialogs]
+const more = ['proposal', 'memory', 'channel', 'video', 'growth', 'table', 'choice', 'moment', 'switcher', 'cover', ...dialogs]
 // Only the worst data has a connection to confirm, a post on its way, text for
 // one account, and accounts to choose from in the composer.
 const most = [...more, 'connect', 'progress', 'thumbnail', 'reels', 'shorts']
@@ -32,6 +32,8 @@ const most = [...more, 'connect', 'progress', 'thumbnail', 'reels', 'shorts']
 const scoped = ['create', 'scheduled', 'drafts', 'connections', 'switcher']
 // Where to begin for the ones that have no address.
 const on = {
+  proposal: 'chat',
+  memory: 'chat',
   create: 'drafts',
   month: 'calendar',
   plan: 'calendar',
@@ -85,6 +87,12 @@ async function sweep(views, state, { large = false, only } = {}) {
     // Without drafts, there's nothing to open but the upload.
     await open(state === 'empty' && view === 'create' ? view : (on[view] ?? view))
     await p.locator('.studio').waitFor()
+    if (view === 'proposal') {
+      await p.getByRole('textbox', { name: 'Message' }).fill('Post it '.repeat(40))
+      await p.getByRole('textbox', { name: 'Message' }).press('Enter')
+      await p.locator('.plan').waitFor()
+    }
+    if (view === 'memory') await press(/^Memory/)
     if (view === 'month' || view === 'day') await press('Month')
     if (view === 'day') await press(/\d posts?$/)
     if (view === 'plan' || view === 'moment') {
@@ -466,7 +474,7 @@ async function themes() {
 async function ends(state) {
   const p = await b.newPage()
   await p.route('**/api/media/**', (route) => route.fulfill({ status: 404 }))
-  for (const view of ['create', 'calendar', 'month', 'scheduled', 'drafts', 'analytics', 'history', 'connections', 'account'])
+  for (const view of ['chat', 'create', 'calendar', 'month', 'scheduled', 'drafts', 'analytics', 'history', 'connections', 'account'])
     for (const [width, height] of [[320, 568], [360, 640], [390, 844], [667, 375]]) {
       await p.setViewportSize({ width, height })
       await p.goto('about:blank')
