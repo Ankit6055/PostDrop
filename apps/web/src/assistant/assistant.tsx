@@ -470,7 +470,9 @@ export function Assistant({
       open={goOn}
       remember={async (texts) => {
         try {
-          for (const text of texts) await api('/memories', { text })
+          const known = new Set(memories.map((m) => m.text))
+          for (const text of texts)
+            if (!known.has(text)) await api('/memories', { text })
           return true
         } catch (e) {
           say((e as Error).message)

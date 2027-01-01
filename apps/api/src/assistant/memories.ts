@@ -38,10 +38,12 @@ export async function rewrite(
   owner: string,
   id: string,
   text: string,
+  // A newer one wins over an older one, so what only lost a part keeps its place.
+  updated?: number,
 ) {
   const changed = await createDb(e.DB)
     .update(memories)
-    .set({ text, updated: Date.now() })
+    .set({ text, updated: updated ?? Date.now() })
     .where(and(eq(memories.id, id), eq(memories.owner, owner)))
     .returning({ id: memories.id })
   check(changed.length, 'This memory was already deleted.', 404)

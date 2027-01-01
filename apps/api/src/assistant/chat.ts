@@ -103,7 +103,8 @@ function toolsFor(
   owner: string,
   now: string,
   accounts: Parameters<typeof settlePlan>[1],
-  saved: Map<string, string>,
+  saved: Map<string, { id: string; text: string; updated: number }>,
+  said: string,
   current: Plan | null,
 ) {
   return {
@@ -111,7 +112,7 @@ function toolsFor(
       description: 'Shows the creator a plan to review. Publishes nothing.',
       inputSchema: proposal,
       execute: (asked) => ({
-        plan: settlePlan(asked, accounts, now, current),
+        plan: settlePlan(asked, accounts, now, { said, saved }, current),
         note: asked.note.trim(),
       }),
     }),
@@ -126,8 +127,8 @@ function toolsFor(
         check(short && short.length <= longest, 'Write something shorter.')
         const old = replaces ? saved.get(replaces) : undefined
         check(!replaces || old, `There is no memory ${replaces}.`)
-        if (old) await rewrite(e, owner, old, short)
-        return { id: old ?? (await remember(e, owner, short)), text: short }
+        if (old) await rewrite(e, owner, old.id, short)
+        return { id: old?.id ?? (await remember(e, owner, short)), text: short }
       },
     }),
     forget_memory: tool({
@@ -143,9 +144,9 @@ function toolsFor(
         const old = saved.get(id)
         check(old, `There is no memory ${id}.`)
         const left = rest?.trim().slice(0, longest)
-        if (left) await rewrite(e, owner, old, left)
-        else await forget(e, owner, old)
-        return { id: old }
+        if (left) await rewrite(e, owner, old.id, left, old.updated)
+        else await forget(e, owner, old.id)
+        return { id: old.id }
       },
     }),
   }
@@ -221,7 +222,8 @@ export function chatRoutes(app: Hono<AppEnv>) {
         owner,
         now,
         new Map(accounts.map((a) => [a.ref, a])),
-        new Map(memories.map((m) => [m.ref, m.id])),
+        new Map(memories.map((m) => [m.ref, m])),
+        asked.messages.flatMap((m) => (m.role === 'user' ? m.text : [])).join(' | '),
         asked.plan,
       ),
       // A plan that was accepted says everything, so no more is paid for.

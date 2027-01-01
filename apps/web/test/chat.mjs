@@ -160,6 +160,12 @@ try {
     'YouTube videos are not made for kids.',
     'YouTube videos are public.',
   ])
+  // Choosing something else asks again, and what was saved isn't saved twice.
+  await card.getByLabel('Label it as made with AI').uncheck()
+  await card.getByRole('button', { name: 'Remember' }).click()
+  await card.getByText(/^Saved to memory.*Don’t label/).waitFor()
+  assert.equal((await get('/memories')).memories.length, 4)
+  await card.getByLabel('Label it as made with AI').check()
   await card.getByRole('button', { name: 'Schedule' }).click()
   await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
   assert.ok(!(await leaving()))
@@ -339,7 +345,7 @@ try {
   await dialog.getByRole('button', { name: 'Save' }).click()
   await dialog.getByText('Instagram at 20:00').waitFor()
   assert.deepEqual(await barriers(p), [])
-  for (let left = 4; left; left--) {
+  for (let left = 5; left; left--) {
     await dialog.getByRole('button', { name: /^Delete/ }).first().click()
     await p.waitForFunction((n) => document.querySelectorAll('dialog[open] li').length === n, left - 1)
   }

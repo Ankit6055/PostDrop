@@ -44,6 +44,10 @@ export const proposal = z.object({
   named: z
     .array(z.enum(['instagram', 'youtube', 'account', 'other']))
     .describe('Everything the creator names to post to for this post, in this message and in earlier ones that no plan came of: each platform, other for a platform PostDrop doesn’t have, and account only if they write the name of an account, as in @name. What they say last counts. Everywhere and both mean instagram and youtube. Empty if nothing, or if they want their usual accounts.'),
+  memory: z
+    .string()
+    .nullable()
+    .describe('The saved preference that says which platforms or accounts to post to, as in m1. Null if none does.'),
   removed: z
     .array(z.string())
     .describe('Accounts of the current plan that the creator asks to take out, as in a1. Usually empty.'),
@@ -51,10 +55,14 @@ export const proposal = z.object({
     z.object({
       account: z.string().describe('From Accounts, as in a1'),
       said: z
-        .enum(['today', 'tonight'])
+        .enum(['today', 'tonight', 'other'])
         .nullable()
-        .describe('Whether the creator says today or tonight for it'),
-      at: z.string().nullable().describe('Local time, YYYY-MM-DDTHH:MM'),
+        .describe('The day for it: today, tonight, or other for any other day, date or stretch of time, as in tomorrow, Monday or in 2 hours. Null if only an hour is given, or nothing.'),
+      words: z
+        .string()
+        .nullable()
+        .describe('The words that say so, copied exactly from the creator or a saved preference, as in "tomorrow". Never an hour. Null if said is.'),
+      at: z.string().nullable().describe('Local time, YYYY-MM-DDTHH:MM. Null only if no hour is given.'),
     }),
   ),
   ...shared,
@@ -98,44 +106,69 @@ const nextDay = (now: string) =>
 type Known = {
   id: string
   provider: string
+  label: string
   // Whether it's switched on for posts that name nothing.
   usual: boolean
 }
 // Turns what the model filled in into a plan, or says what's wrong with it.
 export function settlePlan(
-  { note: _, named, removed, destinations, ...rest }: z.infer<typeof proposal>,
+  { note: _, named, memory, removed, destinations, ...rest }: z.infer<typeof proposal>,
   accounts: Map<string, Known>,
   now: string,
+  // What the creator said in this conversation, and has saved, by its name.
+  heard: { said: string; saved: Map<string, { text: string }> },
   // The card as it is now, if there is one.
   current: Pick<Plan, 'destinations'> | null = null,
 ): Plan {
   const refuse = (why: string): never => {
     throw Error(why)
   }
-  const find = (ref: string) =>
-    accounts.get(ref) ?? refuse(`There is no account ${ref}. Write one of ${[...accounts.keys()].join(', ')}.`)
+  const plain = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim()
+  // The model often writes the name instead, which is as good if only one has it.
+  const find = (ref: string) => {
+    const same = [...accounts.values()].filter((a) => plain(a.label) === plain(ref))
+    return (
+      accounts.get(ref) ??
+      (same.length === 1 ? same[0] : undefined) ??
+      refuse(`There is no account ${ref}. Write one of ${[...accounts.keys()].join(', ')}.`)
+    )
+  }
   const kept = new Map(current?.destinations.map((d) => [d.account, d.at]))
   const seen = new Set<string>()
-  let list = destinations.map(({ account, said, at }) => {
+  // The model sometimes takes a day for granted. Then it can't quote it.
+  const sources = plain(
+    [heard.said, ...[...heard.saved.values()].map((m) => m.text)].join(' | '),
+  )
+  const quoted = (words: string | null) =>
+    !!words && /\p{L}/u.test(words) && sources.includes(plain(words))
+  let list = destinations.map(({ account, said: claimed, words, at }) => {
+    const said = quoted(words) ? claimed : null
     const { id, provider, usual } = find(account)
     if (seen.has(id)) refuse(`${account} is listed twice. Each account gets a post once.`)
     seen.add(id)
     const place = { provider, usual, account: id }
     if (at !== null && !(momentRe.test(at) && exists(at)))
       refuse(`${at} isn’t a time. Write YYYY-MM-DDTHH:MM.`)
-    if (at === null && said && !current)
+    const day = said === 'today' || said === 'tonight'
+    if (at === null && day && !current)
       refuse('The creator named the day. Give their time if it’s still ahead. If it has passed, or they gave none, ask for one in text and don’t plan.')
     // A post that is out keeps its time, which must not hold back a change to
     // the others.
     if (at === null || kept.get(id) === at) return { ...place, at }
     // This very minute means right away.
     if (at === now) return { ...place, at: null }
+    // An hour alone means the next time it's that hour.
+    const hour = at.slice(10)
+    const next = (hour > now.slice(10) ? now.slice(0, 10) : nextDay(now)) + hour
+    if (!claimed && !current) return { ...place, at: next }
     if (at < now)
       refuse(`${at} has passed. It is ${now}. If you worked it out wrong, correct it. If the creator named that day, ask for another time and don’t plan.`)
     // A night goes on into the next day, and today ends with midnight.
     const end = `${nextDay(now)}T${said === 'tonight' ? '05:59' : '00:00'}`
-    if (said && !current && at > end)
+    if (day && !current && at > end)
       refuse(`The creator said ${said}, and ${at} isn’t. If that time has passed today, ask for another time in text and don’t plan.`)
+    if (!said && !current && at !== next)
+      refuse(`The creator gave no day for ${account}, so that hour means ${next}, and not ${at}. If they did give a day, now or earlier, put it in said, and copy its words.`)
     return { ...place, at }
   })
   if (current) {
@@ -145,12 +178,18 @@ export function settlePlan(
       if (kept.has(id) && !seen.has(id) && !out.has(id))
         list.push({ provider, usual, account: id, at: kept.get(id)! })
     list = list.filter((d) => !out.has(d.account))
+  } else if (
+    memory !== null &&
+    (heard.saved.has(memory) ||
+      [...heard.saved.values()].some((m) => plain(memory).endsWith(plain(m.text))))
+  ) {
+    // Chosen for good, so neither what is switched on nor named decides.
   } else if (!named.length) {
     // What the creator switched off has to be named.
     list = list.filter((d) => d.usual)
     if (!list.length)
       refuse('The creator named nothing, and none of these accounts is a default. Use the defaults, or ask in text where to post if there are none.')
-  } else if (!named.includes('account')) {
+  } else if (!named.includes('account') ) {
     // The defaults are only for posts that name nothing. Which of the two is
     // wrong only the conversation tells, so nothing is left out in silence.
     const asked = new Set<string>(named)
