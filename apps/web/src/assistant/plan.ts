@@ -7,6 +7,12 @@ import type { Job } from '../publishing/delivery'
 export type { ChatMessage, Plan }
 
 export const timeOf = (at: string) => new Date(at).getTime()
+// Whether the clock ever shows that time here. Where clocks go forward, an hour
+// is missing, and the browser would take a later one without a word.
+const exists = (at: string) => {
+  const d = new Date(at)
+  return d.getHours() === Number(at.slice(11, 13)) && d.getMinutes() === Number(at.slice(14, 16))
+}
 
 // The draft a plan becomes, which Create can open like any other.
 export function toDraft(plan: Plan, accounts: Account[], video: string): Snapshot {
@@ -62,6 +68,8 @@ export function lacking(
   if (!rows.length) return 'Say which account it should go to.'
   const blocked = open.find((r) => problems[r.account.provider])
   if (blocked) return problems[blocked.account.provider]!
+  if (open.some((r) => r.at && !exists(r.at)))
+    return 'Clocks go forward then, so that time doesn’t exist. Choose another one.'
   // One that is scheduled keeps its time, which may come at any moment.
   const late = open.some(
     (r) => r.at && !(timeOf(r.at) > now) && r.job?.due !== timeOf(r.at),

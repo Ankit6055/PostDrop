@@ -61,6 +61,20 @@ test('it says what is missing before anything is sent', () => {
   // Instagram needs none of what YouTube does.
   assert.equal(ask(make({ destinations: [{ account: ids[0], at }], title: '' })), '')
 })
+test('a time that clocks skip is refused, and those around it are not', (t) => {
+  const zone = process.env.TZ
+  process.env.TZ = 'America/New_York'
+  t.after(() => {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  })
+  const ask = (at) => {
+    const plan = make({ destinations: [{ account: ids[0], at }] })
+    return lacking(plan, rowsOf(plan, accounts, []), {}, 0)
+  }
+  assert.match(ask('2027-03-14T02:30'), /doesn’t exist/)
+  for (const at of ['2027-03-14T01:59', '2027-03-14T03:00', '2027-11-07T01:30']) assert.equal(ask(at), '')
+})
 test('only what differs from what was sent is asked for', () => {
   const both = make({ destinations: [{ account: ids[0], at }, { account: ids[1], at }] })
   assert.deepEqual(changes(both, []), ['post', 'post'])
