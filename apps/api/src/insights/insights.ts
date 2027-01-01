@@ -266,7 +266,7 @@ export function insightRoutes(app: Hono<AppEnv>) {
         q.again || kept?.data.problem
           ? again
           : q.older
-            ? fresh.older
+            ? Math.max(usual, fresh.older)
             : kept?.data.missing
               ? Math.min(usual, fresh.reports)
               : usual

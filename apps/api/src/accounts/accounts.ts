@@ -505,7 +505,7 @@ export function accountRoutes(app: Hono<AppEnv>) {
           }),
           ...(a.provider === 'linkedin' &&
             mode === 'live' && {
-              // What can be renewed has no end that a creator should know of.
+              // What can be renewed ends when renewing does.
               expires: (await renewedUntil(c.env, a, secret)) ?? a.expires,
               ...(c.env.LI_ANALYTICS !== 'true' && { posting: true }),
             }),
