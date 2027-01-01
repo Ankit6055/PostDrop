@@ -290,7 +290,7 @@ export async function overview(
     split('totals', 'follows_and_unfollows', 'follow_type'),
     // People can't be added up beyond 30 days, but views can.
     recent ? split('sources', 'reach', 'follow_type') : noSplit,
-    recent ? noSplit : split('subscribed', 'views', 'follower_type', 'follow_type'),
+    recent ? noSplit : split('subscribed', 'views', 'follow_type'),
     split('places', 'views', 'media_product_type'),
     split('interacted', 'total_interactions', 'media_product_type'),
     split('interactors', 'total_interactions', 'follow_type'),

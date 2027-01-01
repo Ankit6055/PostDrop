@@ -381,6 +381,67 @@ async function together() {
   await context.close()
 }
 
+// The accounts picked for one post are there for the next.
+async function usual() {
+  const context = await visitor(signIn(createUser()))
+  const s = studio(await context.newPage())
+  const { p, click, visit, ask } = s
+  await three(s)
+  const goes = p.getByRole('button', { name: ', YouTube accounts' })
+  const shows = (text) => goes.getByText(text, { exact: true }).waitFor()
+  await visit('Create')
+  // A draft that was saved before anything was picked.
+  await p.getByLabel('Title').fill('Nowhere yet')
+  await s.upload('nowhere.mp4')
+  await p.locator('.publishing').waitFor({ timeout: 15000 })
+  await click('Save draft')
+  await s.said('Draft saved.')
+  await click('New post')
+  await click('Start new post')
+  await shows('Choose accounts')
+  await posting(p, 'YouTube', (list) => list.getByLabel(second, { exact: true }).check())
+  await shows(second)
+
+  // It's there after a refresh, and isn't a change that could be lost.
+  p.once('dialog', (d) => d.accept())
+  await p.reload()
+  await shows(second)
+  await click('New post')
+  await p.getByLabel('Title').waitFor()
+  assert.equal(await s.dialog.count(), 0)
+  await shows(second)
+
+  // Writing may begin before the accounts are known.
+  let arrive
+  const held = new Promise((resolve) => (arrive = resolve))
+  await p.route('**/api/accounts', async (route) => {
+    await held
+    await route.continue()
+  })
+  await p.reload()
+  await p.getByLabel('Title').fill('Early')
+  arrive()
+  await shows(second)
+  await p.unroute('**/api/accounts')
+  assert.equal(await p.getByLabel('Title').inputValue(), 'Early')
+  await click('New post')
+  await click('Start new post')
+
+  // The older draft gets it too, and saving it writes it down.
+  await visit('Drafts')
+  await p.locator('.row').first().click()
+  await shows(second)
+  await click('Save draft')
+  await s.said('Draft saved.')
+  const { accounts } = await ask('/accounts')
+  const [{ draft }] = await ask('/posts')
+  assert.deepEqual(
+    draft.channels.filter((c) => c.provider === 'youtube').map((c) => c.id),
+    [accounts.find((a) => a.label === second).id],
+  )
+  await context.close()
+}
+
 // What was chosen for a post stays, whichever accounts are looked at meanwhile.
 async function choices() {
   const context = await visitor(signIn(createUser()))
@@ -740,7 +801,7 @@ async function crowded() {
 }
 
 try {
-  await Promise.all([pages(), together(), choices(), touch(), drafts(), crowded()])
+  await Promise.all([pages(), together(), usual(), choices(), touch(), drafts(), crowded()])
   assert.deepEqual(errors, [])
   console.log('One account, several or all of them, on every page')
 } finally {

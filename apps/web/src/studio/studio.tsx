@@ -50,9 +50,11 @@ import {
   type Draft,
   type Post,
 } from '../compose/draft'
+import { learn, withUsual } from '../compose/usual'
 import { createRoot } from 'react-dom/client'
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -375,7 +377,17 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   }
   async function open(key?: string) {
     const p = key ? await api('/posts/' + key) : null
-    const next: Draft = { ...empty, ...p?.draft }
+    const saved: Draft = { ...empty, ...p?.draft }
+    // A saved draft only gets accounts that are shown, and a post that was sent
+    // stays as it was.
+    const next =
+      connected && !jobs.some((j) => j.post === key)
+        ? withUsual(
+            saved,
+            user.id,
+            key ? connected.filter((a) => has(scope, a)) : connected,
+          )
+        : saved
     setId(key || crypto.randomUUID())
     set(next)
     // A draft for several accounts begins with one that's shown.
@@ -489,6 +501,18 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   const uploading = !!step
   const sending = !!watched && !watched.sent
   const unsaved = content(d, video, extra) !== kept
+  // A new post starts with the usual accounts as soon as they're known, even if
+  // writing began before that. Until it's changed, it follows what's connected.
+  const begun = useRef(!!restored)
+  useLayoutEffect(() => {
+    if (!connected) return
+    const first = !begun.current
+    begun.current = true
+    if (base || (unsaved && !first)) return
+    const start = withUsual(empty, user.id, connected)
+    set((d) => ({ ...d, channels: start.channels }))
+    keep(content(start))
+  }, [connected, base, unsaved, user.id])
   const [leaving, leave] = useState(false)
   useEffect(() => {
     if (unsaved)
@@ -648,6 +672,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   }
   // The preview follows whatever is being edited.
   const editing = (p: Platform) => (next: Partial<Draft>, id?: string) => {
+    if (next.channels) learn(user.id, p, draft.channels, next.channels)
     edit(next)
     const other = p === 'instagram' ? 'youtube' : 'instagram'
     setLook({ p: next[p] === false && draft[other] ? other : p, id })

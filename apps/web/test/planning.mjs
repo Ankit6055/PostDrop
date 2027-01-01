@@ -529,18 +529,17 @@ try {
   await p.keyboard.press('Enter')
   await row.waitFor()
   assert.equal(await focused(), 'Instagram accounts')
-  // Only Instagram has the last 24 hours, and YouTube says why it doesn't.
-  await click('24 hours')
-  await p.getByText(/^YouTube takes up to three days/).waitFor()
-  assert.equal(await p.locator('.channel-row').count(), 1)
-  await row.click()
-  await p.getByText('Last 24 hours, still updating').waitFor()
-  assert.equal(await p.locator('.chart').count(), 0)
-  await fits('The last 24 hours')
+  // The last 24 hours aren't offered, also to someone who chose them before.
+  const periods = p.getByRole('group', { name: 'Period' }).getByRole('button')
+  assert.deepEqual(await periods.allInnerTexts(), ['7 days', '30 days', '90 days'])
+  await p.evaluate(() => localStorage.setItem('postdrop-period', '1'))
+  await p.reload()
+  await row.waitFor()
+  assert.equal(await button('30 days').getAttribute('aria-pressed'), 'true')
+  await click('7 days')
   await dropdown(p, 'Account').click()
   await p.getByRole('group', { name: 'YouTube' }).getByRole('option').first().click()
   await p.locator('.chart').waitFor()
-  assert.equal(await button('24 hours').count(), 0)
   assert.equal(await button('7 days').getAttribute('aria-pressed'), 'true')
   await click('Back to accounts')
   await click('30 days')
@@ -797,7 +796,10 @@ try {
   })
   await looked({ without: [{ from: '2026-10-01', to: '2026-10-30' }], followers: 26000 })
   await live.getByText(/^Instagram sent no totals for .*30.*, so the ones here leave those days out/).waitFor()
-  assert.equal(await live.getByText('Instagram didn’t send this just now. PostDrop asks again later.').count(), 2)
+  const notSent = live.getByText('Instagram didn’t send this just now. PostDrop asks again later.')
+  // The audience has an answer of its own, which can come a bit later.
+  await notSent.nth(1).waitFor()
+  assert.equal(await notSent.count(), 2)
   await looked({ followers: 26 })
   await live.getByText('Instagram shows this once an account has 100 followers.').nth(1).waitFor()
   await live.unroute('**/api/analytics/*/audience*')
@@ -826,25 +828,18 @@ try {
   const period = (name) => live.getByRole('button', { name, exact: true }).click()
   const outage = { status: 503, json: { error: 'It’s out of order.', code: 'unavailable' } }
   for (const [first, then, days, title] of [
-    ['24 hours', '30 days', '30', /^Last 24 hours Still updating$/],
-    ['30 days', '24 hours', '1', /^Last 30 days .+–/],
+    ['7 days', '30 days', '30', /^Last 7 days .+–/],
+    ['30 days', '7 days', '7', /^Last 30 days .+–/],
   ]) {
-    // Nothing went out in the last 24 hours.
-    await live.route(/\/(posts\?days=1$|latest)/, async (route) => {
-      const response = await route.fetch()
-      const json = await response.json()
-      const posts = json.posts.filter((x) => x.at < Date.now() - 86400000)
-      await route.fulfill({ response, json: { ...json, posts } })
-    })
-    await live.reload()
+    // Remembered first, so that the reload doesn't read the other one.
     await period(first)
+    await live.reload()
     await live.locator('.channel-row').first().getByRole('button').first().click()
     const heading = live.getByRole('heading', { level: 2, name: /^Last / })
     await heading.waitFor()
     const views = live.locator('.tile', { hasText: 'Views' }).locator('b')
     const before = await views.textContent()
-    const none = live.getByText(/^Nothing was posted in the last/)
-    await (first === '24 hours' ? none : live.locator('.posts tbody tr').first()).waitFor()
+    await live.locator('.posts tbody tr').first().waitFor()
     await live.route(new RegExp('days=' + days + '$'), (route) => route.fulfill(outage))
     await period(then)
     await live
@@ -852,8 +847,6 @@ try {
       .waitFor()
     assert.match((await heading.innerText()).replace(/\s+/g, ' '), title)
     assert.equal(await views.textContent(), before)
-    if (first === '24 hours') assert.equal(await none.textContent(), 'Nothing was posted in the last 24 hours.')
-    else assert.equal(await none.count(), 0)
     // The list has no room to explain it, so it has no numbers then.
     await live.getByRole('button', { name: 'Back to accounts' }).click()
     const row = live.locator('.channel-row').first()
