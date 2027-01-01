@@ -56,6 +56,12 @@ export function Details({
                   video you confirmed.
                 </small>
               )}
+              {j.dropped && j.status === 'scheduled' && (
+                <small className="error">
+                  You took this account out of the draft, but the post still goes
+                  there. Choose Edit post to update the schedule.
+                </small>
+              )}
               {j.link && (
                 <a
                   className="link tap"
