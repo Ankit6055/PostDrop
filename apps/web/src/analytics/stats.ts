@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { Post, Posts } from '../../../api/src/insights/statistics'
+import type { Account } from '../accounts/accounts'
 import { api } from '../shared/api'
 import type { Extra, Failure } from './metrics'
 
@@ -209,7 +210,10 @@ export function useStats<T>(
 // what did best. So the next ones are asked for without waiting for a button,
 // up to a point.
 const parts = 4
-export function usePosts(account: string, days: string) {
+export function usePosts(a: Account, days: string) {
+  const account = a.id
+  // Each of LinkedIn's takes 40 of the 100 questions it may allow in a day.
+  const most = a.provider === 'linkedin' ? 1 : parts
   const first = useStats<Posts>(account, days, '/posts')
   // Another period's posts can still be on the page.
   const { data, period } = first
@@ -219,7 +223,7 @@ export function usePosts(account: string, days: string) {
   const paths: string[] = []
   let next = data?.older
   let error: Failure | undefined
-  while (next && !error && pages.length < parts + extra) {
+  while (next && !error && pages.length < most + extra) {
     const path = `/analytics/${account}/posts?days=${period}&older=${next}`
     paths.push(path)
     const entry = entries.get(path)
@@ -251,7 +255,7 @@ export function usePosts(account: string, days: string) {
     // What there is beyond these, unless that's all.
     beyond: next
       ? {
-          busy: !error && pages.length < parts + extra,
+          busy: !error && pages.length < most + extra,
           error,
           load: () =>
             error

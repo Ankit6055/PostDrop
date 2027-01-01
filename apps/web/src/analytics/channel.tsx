@@ -75,7 +75,7 @@ export function Channel({
     a.id,
     days,
   )
-  const posts = usePosts(a.id, days)
+  const posts = usePosts(a, days)
   const latest = useStats<Latest>(a.id, '', '/latest', lasts.now)
   // A post can be in several places here. The focus returns to where it was
   // opened from.
