@@ -698,7 +698,8 @@ try {
     await live.locator('.newest').first().waitFor()
     await live.locator('.posts tbody tr').first().waitFor()
     assert.equal(await live.getByText('Kites over the river').count(), 0, account)
-    posted = Date.now() - 3600000
+    // Later than every made-up post, since some of those are from today.
+    posted = Date.now()
     // Two minutes later, with nobody touching anything.
     await live.clock.fastForward(125000)
     await live.locator('.newest').getByText('Kites over the river').waitFor()
