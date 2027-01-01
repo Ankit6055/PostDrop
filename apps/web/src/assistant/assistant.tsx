@@ -312,8 +312,9 @@ export function Assistant({
     )
   }, [atRisk, user, messages, clip, work])
   // What was canceled elsewhere leaves the plan, or the next change would
-  // schedule it again.
-  const gone = work.plan && !busy ? canceled(rowsOf(work.plan, accounts, sent), work.sent) : []
+  // schedule it again. Not while an answer is made from the plan as it was, since
+  // that would bring it back.
+  const gone = work.plan && !busy && !thinking ? canceled(rowsOf(work.plan, accounts, sent), work.sent) : []
   const lost = gone.map((r) => r.account.id).join()
   useEffect(() => {
     if (!lost) return

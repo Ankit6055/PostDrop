@@ -209,6 +209,27 @@ try {
   assert.equal(await card.getByText('@sample.creator').count(), 0)
   await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
 
+  // Also when that is noticed while an answer is being made from the older plan.
+  await say('And Instagram at 10 after all', both)
+  await card.getByRole('button', { name: 'Update schedule' }).click()
+  await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
+  let answer
+  await p.route('**/api/chat', async (route) => {
+    await new Promise((resolve) => (answer = resolve))
+    await route.fallback()
+  }, { times: 1 })
+  next = both
+  await message.fill('YouTube at 11:30')
+  await message.press('Enter')
+  await p.getByText('Thinking…').waitFor()
+  await cancel('instagram')
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await p.waitForResponse((r) => r.url().endsWith('/api/jobs')).catch(() => {})
+  answer()
+  await p.getByText('What you canceled outside this chat was taken out of the plan.').waitFor({ timeout: 40000 })
+  assert.equal(await card.getByText('@sample.creator').count(), 0)
+  assert.deepEqual(await times(), { youtube: day + 'T23:30' })
+
   // So does one made by hand.
   await card.getByLabel('YouTube title').fill('Better')
   await card.getByRole('button', { name: 'Update schedule' }).click()

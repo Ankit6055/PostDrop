@@ -126,7 +126,7 @@ function world(t, answers = [], extra = {}) {
   }
   return { db, env, logs, sent, call, chat, told }
 }
-const to = (account, at, today = false) => ({ account, today, at })
+const to = (account, at, said = null) => ({ account, said, at })
 const proposed = (rest = {}) => ({
   named: [],
   removed: [],
@@ -194,8 +194,10 @@ test('every limit of the platforms holds for a plan', () => {
     [{ destinations: [] }, /at least one/],
     [only(null, 'a9'), /no account a9/],
     [{ destinations: [to('a1', null), to('a1', null)] }, /twice/],
-    [{ destinations: [to('a1', '2027-01-03T09:00', true)] }, /said today/],
-    [{ destinations: [to('a1', null, true)] }, /said today/],
+    [{ destinations: [to('a1', '2027-01-03T09:00', 'today')] }, /said today/],
+    [{ destinations: [to('a1', '2027-01-03T02:00', 'today')] }, /said today/],
+    [{ destinations: [to('a1', '2027-01-03T06:00', 'tonight')] }, /said tonight/],
+    [{ destinations: [to('a1', null, 'today')] }, /named the day/],
     [only('tomorrow'), /isn’t a time/],
     [only('2027-02-30T10:00'), /isn’t a time/],
     [only('2027-01-02T25:00'), /isn’t a time/],
@@ -210,6 +212,8 @@ test('every limit of the platforms holds for a plan', () => {
     [{ collaborators: ['not a name'] }, /username/],
   ])
     assert.throws(() => settle(rest), why)
+  for (const [at, said] of [['2027-01-03T00:00', 'today'], ['2027-01-03T00:00', 'tonight'], ['2027-01-03T01:00', 'tonight'], ['2027-01-02T23:00', 'today']])
+    assert.equal(settle({ destinations: [to('a1', at, said)] }).destinations[0].at, at)
   // This minute means right away.
   assert.equal(settle(only(now)).destinations[0].at, null)
   assert.equal(settle(only('2027-01-02T14:11')).destinations[0].at, '2027-01-02T14:11')
@@ -225,7 +229,8 @@ test('a new plan goes where the creator said, and a changed one keeps the rest',
   assert.deepEqual(settle({ named: ['other', 'instagram'] }), [first])
   // Only the destinations tell which account was named.
   assert.deepEqual(settle({ named: ['account', 'youtube'] }), [first, second])
-  assert.deepEqual(settle({ named: ['other'] }), [first, second])
+  for (const [named, destinations] of [[['other']], [['youtube'], [to('a1', null)]]])
+    assert.throws(() => settle({ named, ...(destinations && { destinations }) }), /none of these accounts is that/)
   const later = to('a2', '2999-01-03T00:00')
   const moved = { account: yt, at: later.at }
   // Already out, and left out by the model.
@@ -234,6 +239,7 @@ test('a new plan goes where the creator said, and a changed one keeps the rest',
   assert.deepEqual(settle({ removed: ['a1'], destinations: [later] }, old), [moved])
   assert.deepEqual(settle({ removed: ['a1'] }, { destinations: [first, second] }), [second])
   assert.throws(() => settle({ removed: ['a1', 'a2'] }, old), /at least one/)
+  assert.throws(() => settle({ removed: ['instagram'] }, old), /no account instagram/)
 })
 test('a post that is out keeps its time while another one moves', async (t) => {
   const out = to('a1', '2020-01-01T09:00')
