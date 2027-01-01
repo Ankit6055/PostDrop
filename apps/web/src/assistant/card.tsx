@@ -70,8 +70,9 @@ export function PlanCard({
   const has = (p: string) => rows.some((r) => r.account.provider === p)
   const changes = changesFor(rows, accounts, jobs, unsaved)
   const disconnected = loose.find((r) => expired(r.account))
-  const missing =
-    changes.length === 0
+  const missing = !rows.length
+    ? 'None of these accounts is connected anymore. Say where it should go.'
+    : changes.length === 0
       ? ''
       : paused
         ? 'Publishing is switched off on PostDrop right now.'
@@ -95,11 +96,11 @@ export function PlanCard({
   const now = loose.filter((r) => !r.at).length
   const words = preference(plan, chosen)
   const action =
-    waiting
+    waiting && !now
       ? 'Update schedule'
       : now === 0
         ? 'Schedule'
-        : now < loose.length
+        : now < loose.length || waiting
           ? 'Confirm'
           : demo
             ? 'Simulate now'
@@ -108,7 +109,8 @@ export function PlanCard({
     <section className="card plan @container scroll-mt-16" aria-label="Your post">
       <div className="strip">
         {settled && <CircleCheck className="text-success" />}
-        <span>
+        {/* Takes the focus when the button that was pressed is gone. */}
+        <span tabIndex={-1} className="outline-none">
           {sending
             ? 'Sending…'
             : settled

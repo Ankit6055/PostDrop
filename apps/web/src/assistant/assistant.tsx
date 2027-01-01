@@ -7,6 +7,7 @@ import { channelsFor, empty, platforms } from '../compose/draft'
 import { learn, withUsual } from '../compose/usual'
 import type { Job } from '../publishing/delivery'
 import type { Target } from '../publishing/progress'
+import { forget, recall, remember } from '../shared/keep'
 import { api, patiently, stream, upload, type Step } from '../shared/api'
 import { PlatformIcon } from '../shared/brand'
 import { FileName } from '../shared/file-name'
@@ -18,13 +19,15 @@ import { has, type Scope } from '../studio/scope'
 import { describe, type Video } from '../studio/studio'
 import { PlanCard } from './card'
 import { MemoryDialog, type Memory } from './memory'
-import { changesFor, rowsOf, toDraft, wordsOf, type ChatMessage, type Plan } from './plan'
+import { canceled, changesFor, rowsOf, toDraft, wordsOf, type ChatMessage, type Plan } from './plan'
 
 // The AI SDK checks data with zod, whose faster way the page's security policy
 // would report.
 z.config({ jitless: true })
 
-type Clip = { name: string; url: string; video?: Video }
+// Plays from the file it was picked from, or from PostDrop after the page
+// loaded again.
+type Clip = { name: string; url?: string; video?: Video }
 // One post, from the first plan to what was sent.
 type Work = {
   post: string
@@ -37,8 +40,14 @@ type Work = {
   saved?: string
   // The message that has the card.
   message?: string
+  // The accounts it was sent to from here.
+  sent: string[]
 }
-const begin = (): Work => ({ post: crypto.randomUUID(), base: 0 })
+const begin = (): Work => ({ post: crypto.randomUUID(), base: 0, sent: [] })
+// What outlives connecting an account or signing in again.
+type Kept = { user: string; work: Work; clip?: Clip; messages: ChatMessage[] }
+const isDone = (p: ChatMessage['parts'][number]) =>
+  'toolCallId' in p && p.state === 'output-available'
 
 const ideas = [
   'Post this on Instagram at 10 PM and on YouTube Shorts at 11 PM',
@@ -57,6 +66,7 @@ export function Assistant({
   jobs,
   step,
   report,
+  hold,
   refresh,
   watch,
   open,
@@ -72,6 +82,8 @@ export function Assistant({
   // How far the upload is, which the sidebar shows too.
   step?: Step
   report: (step?: Step) => void
+  // Says whether there's something here that leaving would lose.
+  hold: (unsaved: boolean) => void
   // Reads the posts and drafts again, and resolves to the posts.
   refresh: () => Promise<Job[]>
   watch: (post: string, targets: Target[]) => void
@@ -82,8 +94,9 @@ export function Assistant({
   const [ready, setReady] = useState<boolean>()
   const [managing, showMemories] = useState(false)
   const [text, type] = useState('')
-  const [clip, attach] = useState<Clip>()
-  const [work, setWork] = useState(begin)
+  const [restored] = useState(() => recall<Kept>(user, 'chat'))
+  const [clip, attach] = useState(restored?.clip)
+  const [work, setWork] = useState(() => restored?.work ?? begin())
   const [busy, lock] = useState(false)
   const [problem, say] = useState('')
   const [problems, setProblems] = useState<Record<string, string>>({})
@@ -115,7 +128,7 @@ export function Assistant({
   }
 
   const sent = useMemo(() => jobs.filter((j) => j.post === work.post), [jobs, work.post])
-  const used = clip ?? (sent.length ? work.clip : undefined)
+  const used = clip ?? work.clip
   const reload = async () => {
     const next = await api('/memories')
     setReady(next.ready)
@@ -151,7 +164,7 @@ export function Assistant({
       }),
   )
   const { messages, sendMessage, setMessages, regenerate, status, stop, error, clearError } =
-    useChat<ChatMessage>({ transport })
+    useChat<ChatMessage>({ transport, messages: restored?.messages })
   const thinking = status === 'submitted' || status === 'streaming'
 
   // Also after an answer was stopped, or all it tried was refused.
@@ -164,25 +177,37 @@ export function Assistant({
       !latest.parts.some(
         (p) =>
           (p.type === 'text' && p.text.trim()) ||
-          ('state' in p && p.state === 'output-available'),
+          isDone(p),
       ))
 
   // A new plan takes the place of the one on the card.
-  const handled = useRef(new Set<string>())
+  const [handled] = useState(
+    () =>
+      new Set(
+        restored?.messages.flatMap((m) =>
+          m.parts.flatMap((p) => ('toolCallId' in p ? p.toolCallId : [])),
+        ),
+      ),
+  )
+  // The post the last message was about. An answer that comes after another one
+  // began isn't for that.
+  const about = useRef('')
   useEffect(() => {
     const last = messages.at(-1)
     if (last?.role !== 'assistant') return
     for (const p of last.parts) {
       if (!('toolCallId' in p) || p.state !== 'output-available') continue
-      if (handled.current.has(p.toolCallId)) continue
-      handled.current.add(p.toolCallId)
+      if (handled.has(p.toolCallId)) continue
+      handled.add(p.toolCallId)
       if (p.type === 'tool-plan_post') {
         const { plan } = p.output
-        setWork((w) => ({ ...w, plan, message: last.id }))
+        setWork((w) =>
+          w.post === about.current ? { ...w, plan, message: last.id } : w,
+        )
         setProblems({})
       } else patiently(reload).catch((e) => say(e.message))
     }
-  }, [messages])
+  }, [messages, handled])
 
   const shown = messages.length
   useEffect(() => {
@@ -216,8 +241,12 @@ export function Assistant({
     if (refused) return say(refused)
     detach()
     say('')
-    // Another video after a post went out is another post.
-    if (sent.length) setWork(begin())
+    // Another video after this one was saved or sent is another post.
+    if (work.base) {
+      void stop()
+      setWork(begin())
+      setProblems({})
+    }
     const url = URL.createObjectURL(f)
     clips.current.push(url)
     attach({ name: f.name, url })
@@ -245,6 +274,7 @@ export function Assistant({
     type('')
     say('')
     clearError()
+    about.current = work.post
     void sendMessage({ text: next })
   }
   function restart() {
@@ -270,7 +300,54 @@ export function Assistant({
     setWork((w) => ({ ...w, base: updated, saved: content, clip: used }))
     return snapshot
   }
+  // Leaving loses the conversation, but only this is work.
+  const atRisk = (!!clip && !work.base) || (!!work.plan && unsaved)
+  useEffect(() => hold(atRisk), [hold, atRisk])
+  useEffect(() => {
+    if (!atRisk) return forget('chat')
+    const stored = (c?: Clip) => c?.video && { name: c.name, video: c.video }
+    remember<Kept>(
+      { user, messages, clip: stored(clip), work: { ...work, clip: stored(work.clip) } },
+      'chat',
+    )
+  }, [atRisk, user, messages, clip, work])
+  // What was canceled elsewhere leaves the plan, or the next change would
+  // schedule it again.
+  const gone = work.plan && !busy ? canceled(rowsOf(work.plan, accounts, sent), work.sent) : []
+  const lost = gone.map((r) => r.account.id).join()
+  useEffect(() => {
+    if (!lost) return
+    const ids = lost.split(',')
+    setWork((w) => {
+      const plan = w.plan && {
+        ...w.plan,
+        destinations: w.plan.destinations.filter((d) => !ids.includes(d.account)),
+      }
+      const video = (clip ?? w.clip)?.video?.id
+      return {
+        ...w,
+        plan,
+        sent: w.sent.filter((id) => !ids.includes(id)),
+        // The rest is still as it was sent.
+        saved: w.saved === JSON.stringify([w.plan, video]) ? JSON.stringify([plan, video]) : w.saved,
+      }
+    })
+    say('What you canceled outside this chat was taken out of the plan.')
+  }, [lost, clip])
+  // Locking the card takes the focus from the button that was pressed.
+  const pressed = useRef<Element | null>(null)
+  useEffect(() => {
+    if (busy || !pressed.current) return
+    const el = pressed.current
+    pressed.current = null
+    if (document.activeElement !== document.body) return
+    const next = el.isConnected
+      ? el
+      : thread.current?.querySelector('.plan .strip [tabindex]')
+    if (next instanceof HTMLElement) next.focus({ preventScroll: true })
+  }, [busy])
   async function run(fn: () => Promise<void>) {
+    pressed.current = document.activeElement
     lock(true)
     say('')
     setProblems({})
@@ -293,7 +370,10 @@ export function Assistant({
       const snapshot = await save()
       // With the versions they have now.
       const before = (await refresh()).filter((j) => j.post === work.post)
-      const changes = changesFor(rowsOf(plan, accounts, before), accounts, before)
+      const all = rowsOf(plan, accounts, before)
+      const out = canceled(all, work.sent)
+      const rows = all.filter((r) => !out.includes(r))
+      const changes = changesFor(rows, accounts, before)
       const failed: Record<string, string> = {}
       const targets: Target[] = []
       try {
@@ -343,7 +423,17 @@ export function Assistant({
       } finally {
         setProblems(failed)
         // Asked about again soon, and must not hide how sending went.
-        await refresh().catch(() => {})
+        const after = await refresh().catch(() => null)
+        const mine = after?.filter((j) => j.post === work.post && j.status !== 'canceled')
+        if (mine)
+          setWork((w) => ({
+            ...w,
+            // Those that were canceled meanwhile stay listed, to be taken out.
+            sent: [
+              ...rowsOf(plan, accounts, mine).flatMap((r) => (r.job ? r.account.id : [])),
+              ...out.map((r) => r.account.id),
+            ],
+          }))
       }
       if (!Object.keys(failed).length) attach(undefined)
       if (targets.length) watch(work.post, targets)
@@ -352,6 +442,7 @@ export function Assistant({
     run(async () => {
       if (unsaved) await save()
       await refresh().catch(() => {})
+      attach(undefined)
       open(work.post)
     })
 
@@ -367,7 +458,7 @@ export function Assistant({
       jobs={sent}
       unsaved={unsaved}
       video={used?.video}
-      source={used?.url}
+      source={used?.url ?? (used?.video && '/api/media/' + used.video.id)}
       uploading={!!used && !used.video}
       demo={demo}
       paused={paused}
@@ -535,7 +626,10 @@ export function Assistant({
         {error && (
           <div className="flex flex-wrap items-center gap-2">
             <p role="alert">{error.message}</p>
-            <button type="button" className="secondary" onClick={() => void regenerate()}>
+            <button type="button" className="secondary" onClick={() => {
+                about.current = work.post
+                void regenerate()
+              }}>
               Try again
             </button>
           </div>
@@ -569,7 +663,7 @@ export function Assistant({
             <div className="grid grid-cols-1 gap-1.5 rounded-control bg-soft py-1 pr-1 pl-3">
               <div className="flex min-w-0 items-center gap-2">
                 <b className="min-w-0 flex-1 truncate" dir="auto">
-                  <FileName key={clip.url}>{clip.name}</FileName>
+                  <FileName key={clip.name}>{clip.name}</FileName>
                 </b>
                 <small className="flex-none tabular-nums">
                   {clip.video
@@ -655,6 +749,8 @@ export function Assistant({
             </div>
             {thinking ? (
               <button
+                // A button of its own, or the press would go on to send.
+                key="stop"
                 type="button"
                 className="secondary size-8.5 flex-none p-0! max-md:size-9.5"
                 aria-label="Stop"
@@ -664,6 +760,7 @@ export function Assistant({
               </button>
             ) : (
               <button
+                key="send"
                 className="primary size-8.5 flex-none p-0! max-md:size-9.5"
                 aria-label="Send"
                 disabled={!text.trim() || busy || ready === false}

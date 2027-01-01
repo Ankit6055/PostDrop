@@ -125,7 +125,7 @@ try {
   assert.deepEqual(asked[0].usual.toSorted(), [ig, yt].toSorted())
   assert.equal(asked[0].video.name, 'chai.mp4')
   await button('Remove video').waitFor()
-  await card.getByText('Add the visibility and whether it’s made for kids for YouTube.').waitFor()
+  await card.getByText('Add the visibility and the audience first.').waitFor()
   assert.ok(await card.getByRole('button', { name: 'Schedule' }).isDisabled())
   assert.equal((await get('/jobs')).length, 0)
   await pick(dropdown(card, 'Visibility'), 'Public')
@@ -133,12 +133,34 @@ try {
   await card.getByLabel('Label it as made with AI').check()
   assert.deepEqual(await barriers(p), [])
 
+  // Leaving would lose it, so the browser asks.
+  const leaving = () => p.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })))
+  assert.ok(await leaving())
+
+  // A session that ends takes nothing along. The plan is back after signing in.
+  await p.route('**/api/memories', (route) => route.fulfill({ status: 401, json: {} }), { times: 1 })
+  await card.getByRole('button', { name: 'Remember' }).click()
+  await p.locator('.composer').waitFor()
+  await links.first().click()
+  await card.getByLabel('Instagram caption').waitFor()
+  assert.equal(await dropdown(card, 'Visibility').innerText(), 'Public')
+  await p.getByText('Instagram at 10 pm, YouTube at 11 pm').waitFor()
+  await pick(dropdown(card, 'Visibility'), 'Unlisted')
+  await pick(dropdown(card, 'Visibility'), 'Public')
+  await pick(dropdown(card, 'Made for kids?'), 'Yes')
+  await pick(dropdown(card, 'Made for kids?'), 'No')
+  await card.getByLabel('Label it as made with AI').setChecked(false)
+  await card.getByLabel('Label it as made with AI').check()
+
   // What was chosen by hand can be kept for next time.
   await card.getByRole('button', { name: 'Remember' }).click()
   await card.getByText(/^Saved to memory/).waitFor()
   assert.match((await get('/memories')).memories[0].text, /public.*not made for kids.*made with AI/)
   await card.getByRole('button', { name: 'Schedule' }).click()
   await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
+  assert.ok(!(await leaving()))
+  // The button is gone, so the focus is on what became of it.
+  await p.waitForFunction(() => document.activeElement.textContent === 'Scheduled')
   const times = async () =>
     Object.fromEntries((await get('/jobs')).filter((j) => j.status === 'scheduled').map((j) => [j.provider, shown(j.due)]))
   assert.deepEqual(await times(), { instagram: day + 'T22:00', youtube: day + 'T23:00' })
@@ -162,6 +184,31 @@ try {
   await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
   assert.deepEqual(await times(), { youtube: day + 'T23:30' })
   assert.equal((await get('/posts')).length, 1)
+  // What is canceled elsewhere stays canceled, also when the rest changes.
+  const cancel = async (provider) => {
+    const job = (await get('/jobs')).find((j) => j.provider === provider && j.status === 'scheduled')
+    await p.evaluate(
+      ({ id, version }) =>
+        fetch('/api/jobs/' + id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'cancel', version }),
+        }),
+      job,
+    )
+  }
+  const both = ({ plan }) => [
+    ['plan_post', { note: '', plan: { ...plan, destinations: [{ account: ig, at: day + 'T22:00' }, { account: yt, at: day + 'T23:30' }] } }],
+  ]
+  await say('And Instagram at 10 after all', both)
+  await card.getByRole('button', { name: 'Update schedule' }).click()
+  await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
+  assert.deepEqual(await times(), { instagram: day + 'T22:00', youtube: day + 'T23:30' })
+  await cancel('instagram')
+  await p.getByText('What you canceled outside this chat was taken out of the plan.').waitFor({ timeout: 40000 })
+  assert.equal(await card.getByText('@sample.creator').count(), 0)
+  await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
+
   // So does one made by hand.
   await card.getByLabel('YouTube title').fill('Better')
   await card.getByRole('button', { name: 'Update schedule' }).click()
@@ -193,9 +240,38 @@ try {
   await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
   assert.deepEqual(await times(), { instagram: day + 'T22:00' })
 
+  // Stop doesn't send what was being written.
+  let release
+  await p.route('**/api/chat', async (route) => {
+    const held = new Promise((resolve) => (release = resolve))
+    await held
+    await route.fallback()
+  }, { times: 1 })
+  next = ({ plan }) => [['plan_post', { note: 'Too late.', plan: { ...plan, title: 'Wrong video' } }]]
+  const before = asked.length
+  await message.fill('Instagram at 9')
+  await message.press('Enter')
+  await message.fill('half written')
+  await click('Stop')
+  await button('Send').waitFor()
+  assert.equal(await message.inputValue(), 'half written')
+  release()
+  assert.ok(asked.length <= before + 1)
+
   // Another video is another post. This one goes out at once.
   await p.getByRole('button', { name: '@sample.creator' }).click()
+  await p.route('**/api/chat', async (route) => {
+    await new Promise((resolve) => (release = resolve))
+    await route.fallback().catch(() => {})
+  }, { times: 1 })
+  // An answer about the last post isn't for this one.
+  await message.fill('Call it something else')
+  await message.press('Enter')
+  await p.getByText('Thinking…').waitFor()
   await attach('second.mp4', another)
+  release()
+  await p.getByText('Thinking…').waitFor({ state: 'detached' })
+  await card.waitFor({ state: 'detached' })
   await button('Remove video').waitFor()
   await say('Post it now', () => [
     ['save_memory', { id: 'm', text: 'Posts go to YouTube.' }],

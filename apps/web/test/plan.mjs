@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { draft } from '../../api/src/media/media.ts'
-import { changesFor, lacking, preference, rowsOf, toDraft, wordsOf } from '../src/assistant/plan.ts'
+import { canceled, changesFor, lacking, preference, rowsOf, toDraft, wordsOf } from '../src/assistant/plan.ts'
 import { refuseFile } from '../src/shared/video-file.ts'
 
 const ids = [1, 2, 3].map((n) => `${n}`.repeat(8) + '-1111-4111-8111-111111111111')
@@ -51,8 +51,11 @@ test('it says what is missing before anything is sent', () => {
   const ask = (plan, jobs = [], problems = {}, now = 0) =>
     lacking(plan, rowsOf(plan, accounts, jobs), problems, now)
   assert.equal(ask(make()), '')
-  assert.match(ask(make({ destinations: [] })), /which account/)
-  assert.match(ask(make({ title: ' ', visibility: null, kids: null })), /a title, the visibility, and whether/)
+  assert.match(ask(make({ title: ' ', visibility: null, kids: null })), /a title, the visibility, and the audience/)
+  // What YouTube would refuse, after Instagram already took its post.
+  assert.match(ask(make({ title: 'I <3 chai' })), /Remove </)
+  assert.match(ask(make({ description: 'é'.repeat(2501) })), /Shorten/)
+  assert.match(ask(make(), [job('instagram', 'failed')], {}, due), /still ahead/)
   assert.match(ask(make({ caption: '#a '.repeat(31) })), /30 hashtags/)
   assert.equal(ask(make(), [], { youtube: 'Too long' }), 'Too long')
   assert.match(ask(make(), [], {}, due), /still ahead/)
@@ -91,6 +94,11 @@ test('only what differs from what was sent is asked for', () => {
   assert.deepEqual(changes(one, sent), ['cancel'])
   // An account that isn't known here is left alone.
   assert.deepEqual(changes(one, [job('instagram', 'scheduled', { external: 'gone' }), sent[1]]), [])
+})
+test('a post canceled elsewhere is told from one that is asked for again', () => {
+  const rows = rowsOf(make(), accounts, [job('instagram', 'canceled'), job('youtube', 'scheduled')])
+  assert.deepEqual(canceled(rows, ids).map((r) => r.account.id), [ids[0]])
+  assert.deepEqual(canceled(rows, [ids[1]]), [])
 })
 test('only the words of a conversation go back', () => {
   const messages = [

@@ -1,8 +1,9 @@
 import type { ChatMessage, Plan } from '../../../api/src/assistant/plan'
-import { crowded, reelDefaults, shortDefaults } from '../../../api/src/publishing/text'
+import { reelDefaults, shortDefaults } from '../../../api/src/publishing/text'
 import type { Account, Platform } from '../accounts/accounts'
 import { empty, type Snapshot } from '../compose/draft'
 import type { Job } from '../publishing/delivery'
+import { missing } from '../publishing/missing'
 
 export type { ChatMessage, Plan }
 
@@ -56,7 +57,6 @@ export const rowsOf = (plan: Plan, accounts: Account[], jobs: Job[]): Row[] =>
     return [{ account, at, job, fixed }]
   })
 
-const list = new Intl.ListFormat('en')
 // What is still needed before a plan can go out, or nothing.
 export function lacking(
   plan: Plan,
@@ -65,28 +65,30 @@ export function lacking(
   now = Date.now(),
 ) {
   const open = rows.filter((r) => !r.fixed)
-  if (!rows.length) return 'Say which account it should go to.'
   const blocked = open.find((r) => problems[r.account.provider])
   if (blocked) return problems[blocked.account.provider]!
   if (open.some((r) => r.at && !exists(r.at)))
     return 'Clocks go forward then, so that time doesn’t exist. Choose another one.'
   // One that is scheduled keeps its time, which may come at any moment.
   const late = open.some(
-    (r) => r.at && !(timeOf(r.at) > now) && r.job?.due !== timeOf(r.at),
+    (r) =>
+      r.at &&
+      !(timeOf(r.at) > now) &&
+      !(r.job?.status === 'scheduled' && r.job.due === timeOf(r.at)),
   )
   if (late) return 'Choose a time that’s still ahead.'
-  const has = (p: Platform) => open.some((r) => r.account.provider === p)
-  if (has('instagram') && crowded(plan.caption))
-    return 'Use up to 30 hashtags and 20 mentions in the caption.'
-  const needs = has('youtube')
-    ? [
-        !plan.title.trim() && 'a title',
-        !plan.visibility && 'the visibility',
-        plan.kids === null && 'whether it’s made for kids',
-      ].filter((x) => x !== false)
-    : []
-  return needs.length ? `Add ${list.format(needs)} for YouTube.` : ''
+  const text = toDraft(plan, [], '')
+  for (const { account } of open) {
+    const problem = missing(account.provider, text)
+    if (problem) return problem
+  }
+  return ''
 }
+
+// Posts of this plan that were canceled outside the chat, by what was sent from
+// here. They must not come back by themselves.
+export const canceled = (rows: Row[], sent: string[]) =>
+  rows.filter((r) => r.job?.status === 'canceled' && sent.includes(r.account.id))
 
 // What the API has to be asked for, to get from what was sent to the plan.
 export type Change =

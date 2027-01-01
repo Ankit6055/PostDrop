@@ -1,4 +1,4 @@
-import { forget, release } from './keep'
+import { forgetAll, release } from './keep'
 
 let ending = false
 // Another tab may have signed out on purpose, rather than the session expiring.
@@ -18,7 +18,7 @@ export async function endSession(end: () => Promise<string | undefined>) {
     ending = false
     return failure
   }
-  forget()
+  forgetAll()
   release()
   try {
     // Other tabs forget their unsaved work too.

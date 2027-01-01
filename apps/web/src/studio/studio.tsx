@@ -535,6 +535,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
   if (view === 'chat' && !chatting) chat(true)
   const [chatStep, reportChat] = useState<Step>()
   const sharing = uploading || !!chatStep
+  const [chatUnsaved, holdChat] = useState(false)
   const sending = !!watched && !watched.sent
   const unsaved = content(d, video, extra) !== kept
   // A new post starts with the usual accounts as soon as they're known, even if
@@ -556,10 +557,10 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     else forget()
   }, [unsaved, user.id, id, d, video, extra, kept, base, slot])
   useEffect(() => {
-    if (!unsaved && !sharing && !sending) return
+    if (!unsaved && !chatUnsaved && !sharing && !sending) return
     addEventListener('beforeunload', askToClose)
     return () => removeEventListener('beforeunload', askToClose)
-  }, [unsaved, sharing, sending])
+  }, [unsaved, chatUnsaved, sharing, sending])
   // Tells how it's going in the name of the tab too.
   const sign = step
     ? step.phase === 'reading'
@@ -601,7 +602,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     leave(false)
   }
   function askToLeave() {
-    if (!sharing && !unsaved) return depart()
+    if (!sharing && !unsaved && !chatUnsaved) return depart()
     put({
       name: 'Sign out',
       title: sharing
@@ -611,6 +612,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
         sharing &&
           'The upload will stop. To resume it, sign in and select the same file again.',
         unsaved && 'Your unsaved changes to this post will be lost.',
+        chatUnsaved && 'The post you’re planning in Chat will be lost.',
       ].filter((x) => x !== false),
       stay: 'Stay signed in',
       go: 'Sign out',
@@ -941,6 +943,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               jobs={jobs}
               step={chatStep}
               report={reportChat}
+              hold={holdChat}
               refresh={async () => {
                 const [next] = await Promise.all([reload(), load()])
                 return next

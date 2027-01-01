@@ -1,6 +1,6 @@
 import '@fontsource-variable/dm-sans'
 import './style.css'
-import { forget, release } from './shared/keep'
+import { forgetAll, release } from './shared/keep'
 
 // The auth client rejects when the network drops.
 const offline = () => ({
@@ -189,7 +189,7 @@ window.addEventListener('pageshow', (event) => {
 })
 window.addEventListener('storage', (event) => {
   if (event.key !== 'postdrop-session') return
-  if (event.newValue?.startsWith('ended')) forget()
+  if (event.newValue?.startsWith('ended')) forgetAll()
   release()
   location.reload()
 })
