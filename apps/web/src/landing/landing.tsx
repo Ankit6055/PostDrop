@@ -529,6 +529,9 @@ function Landing({ signedIn }: { signedIn: boolean }) {
               width="1254"
               height="1254"
               fetchPriority="high"
+              // index.html asks for the same files early.
+              sizes="(max-width: 760px) min(66vw, 340px), 28vw"
+              srcSet="/camera-480.webp 480w, /camera-800.webp 800w, /camera.webp 1254w"
               src="/camera.webp"
             />
           </div>
@@ -716,9 +719,11 @@ function Landing({ signedIn }: { signedIn: boolean }) {
   )
 }
 export function mountLanding(el: HTMLElement, signedIn = false) {
-  createRoot(el).render(<Landing signedIn={signedIn} />)
+  const root = createRoot(el)
+  root.render(<Landing signedIn={signedIn} />)
   if (['#how', '#features', '#faq'].includes(location.hash))
     requestAnimationFrame(() =>
       document.querySelector(location.hash)?.scrollIntoView(),
     )
+  return root
 }

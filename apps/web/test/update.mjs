@@ -89,7 +89,8 @@ async function once(name, ending, answer, user) {
   const { p, settled, lose, close } = await tab({ user })
   await lose(`**/static/${name}-*.${ending}`, answer)
   await p.goto(url)
-  await p.locator('main h1').first().waitFor()
+  // A creator who hasn't been here before sees the home page for a moment.
+  await p.locator((user ? '[data-studio] ' : '') + 'main h1').first().waitFor()
   await settled(2)
   assert.equal(await p.getByText('PostDrop didn’t load').isVisible(), false)
   await close()

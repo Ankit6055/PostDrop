@@ -143,6 +143,41 @@ async function checkHero() {
     )
   }
 }
+// The home page doesn't wait for the session check, and a phone gets one small
+// camera: index.html asks for it early, and the page then uses the same file.
+async function checkFirstVisit() {
+  const context = await b.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+  })
+  const page = await context.newPage()
+  const cameras = []
+  page.on('request', (r) => {
+    if (r.url().includes('/camera')) cameras.push(new URL(r.url()).pathname)
+  })
+  let answer
+  const asked = new Promise((resolve) => {
+    answer = resolve
+  })
+  await page.route('**/api/auth/get-session', async (route) => {
+    await asked
+    await route.continue()
+  })
+  await page.goto('http://localhost:5173')
+  await home(page)
+  await page.locator('.camera').evaluate((image) => image.decode())
+  assert.deepEqual(cameras, ['/camera-800.webp'])
+  // Someone with a session still gets the studio, which needs no camera.
+  const url = 'http://localhost:5173/'
+  await context.addCookies([{ ...signIn(createUser()), url }])
+  answer()
+  await page.locator('[data-studio] .studio').waitFor()
+  assert.equal(await page.locator('.landing').count(), 0)
+  await page.reload()
+  await page.locator('[data-studio] .studio').waitFor()
+  assert.equal(cameras.length, 1)
+  await context.close()
+}
 // Themes may only change colors: every visible box must stay where it was.
 const shortcut =
   process.platform === 'darwin' ? 'Shift+Meta+KeyL' : 'Control+Shift+KeyL'
@@ -812,6 +847,7 @@ const checkCovers = async () => {
 }
 let file, look
 try {
+  await checkFirstVisit()
   await p.goto('http://localhost:5173')
   await p.getByRole('heading', { name: /One upload/ }).waitFor()
   const scheme = () =>
