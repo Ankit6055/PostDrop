@@ -531,9 +531,12 @@ altered or synthetic content. An account with its own text has its own options.
 These have only run against mocked providers too.
 
 #### Limits, recovery and unsaved work
-A creator can start 50 Instagram and 20 YouTube posts a day (`daily` in `jobs.ts`). In
-live mode all creators together share 100 YouTube uploads a day, Google's default for a
-project. Set `YT_DAILY_UPLOADS` when Google grants another number. An Instagram account
+A creator can start 50 Instagram and 20 YouTube posts a day (`daily` in `jobs.ts`), and a
+YouTube channel gets 20 a day however many creators connected it. In live mode all creators
+together share 100 YouTube uploads a day, Google's default for a project. Set
+`YT_DAILY_UPLOADS` when Google grants another number. Only uploads that started count
+toward it, so scheduled posts can't reserve a day; a post that finds the day used up fails
+and can be retried or moved. An Instagram account
 gets 50 posts in any 24 hours; Meta's pages say 50 in one place and 100 in another. YouTube
 days are Pacific, as Google counts them, and Instagram's per-creator days are UTC. The
 statement that saves a post checks all of these, so requests at the same time can't share

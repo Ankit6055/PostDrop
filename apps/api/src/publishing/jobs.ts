@@ -92,6 +92,13 @@ function limitsOn(
       message: `You can start up to ${daily[p]} ${p === 'youtube' ? 'YouTube' : 'Instagram'} posts a day. Choose another day.`,
     },
   ]
+  // A channel connected to several creators' accounts gets one creator's share.
+  if (p === 'youtube')
+    list.push({
+      sql: `(${taken} AND external=? AND due>=? AND due<?)<?`,
+      args: [...args, external, from, to, daily[p]],
+      message: `This YouTube channel can get up to ${daily[p]} posts a day from PostDrop, from everyone who connected it. Choose another day.`,
+    })
   if (mode(e) === 'demo') return list
   if (p === 'youtube')
     list.push(
@@ -102,13 +109,8 @@ function limitsOn(
           'Too many of your YouTube posts failed today. Choose another day, or try again after midnight Pacific time.',
       },
       {
-        sql: `(${taken} AND due>=? AND due<?)<?`,
-        args: [...args, from, to, allowance(e)],
-        message:
-          'PostDrop has reached the number of uploads YouTube allows it that day, for all creators together. Choose another day.',
-      },
-      {
-        // Retries may have used up today without there being as many posts.
+        // Only uploads that started count: posts that wait for a day take
+        // none of it, so a few creators can't keep others from that day.
         sql: `coalesce((SELECT used FROM youtube_uploads WHERE day=?),0)<?`,
         args: [pacific, allowance(e)],
         message:
