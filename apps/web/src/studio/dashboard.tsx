@@ -1,13 +1,31 @@
+import { MenuItem, MenuItemIcon } from '@ui-sdk/react/menu'
 import { FileName } from '../shared/file-name'
 import { PlatformIcon } from '../shared/brand'
 import {
   Scheduled,
   ChevronDown,
   History as HistoryIcon,
+  Trash2,
 } from '../shared/icons'
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import { AccountChoice } from '../shared/choice'
-import { Empty, Head, page, Segments, calendar, when } from '../shared/page'
+import {
+  Empty,
+  Head,
+  page,
+  Segments,
+  calendar,
+  toHeading,
+  when,
+} from '../shared/page'
+import { Dialog } from '../shared/dialog'
+import { menuItem, RowMenu } from '../shared/menu'
 import { addDays, dayKey, sameDay } from '../shared/dates'
 import { PostPicture } from '../shared/post-picture'
 import { postArt, postRow } from '../shared/skeleton'
@@ -24,19 +42,80 @@ function Actions({ job, children }: { job: Job; children: ReactNode }) {
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 @max-[42rem]:col-span-2 @min-[42rem]:flex-col @min-[42rem]:items-end">
         {children}
-        <button
+        {/* One that still waits has nothing to tell yet. */}
+        {job.status !== 'scheduled' && <button
           className="tap group gap-1 rounded-sm text-caption font-[450] text-muted hover:text-ink"
           aria-expanded={opened}
           onClick={() => open(!opened)}
         >
           Attempts <ChevronDown className="size-3.5 group-aria-expanded:rotate-180" />
-        </button>
+        </button>}
       </div>
-      {opened && (
+      {opened && job.status !== 'scheduled' && (
         <div className="col-span-full min-w-0 border-t border-line pt-2 text-caption text-muted @min-[42rem]:col-[2/-1]">
           <Attempts job={job} />
         </div>
       )}
+    </>
+  )
+}
+// Asks before a scheduled post is deleted.
+function Deletion({
+  job: j,
+  name,
+  others,
+  busy,
+  close,
+  remove,
+}: {
+  job: Job
+  name: string
+  // How many other accounts the same post is on its way to.
+  others: number
+  busy: boolean
+  close: () => void
+  remove: (draftToo: boolean) => void
+}) {
+  const [draftToo, include] = useState(false)
+  return (
+    <>
+      <h2>Delete this scheduled post?</h2>
+      <p>
+        <b dir="auto">{name}</b>
+      </p>
+      <p>
+        It won’t be posted to{' '}
+        <bdi>{j.label.trim() || 'the disconnected account'}</bdi> on {when(j.due)}.{' '}
+        {others > 0
+          ? `It stays scheduled for ${others === 1 ? '1 other account' : others + ' other accounts'}, and the draft stays too.`
+          : !draftToo && 'The draft stays, so you can schedule it again.'}
+      </p>
+      {!others && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={draftToo}
+            onChange={(e) => include(e.target.checked)}
+          />
+          Also delete the draft, its video and its covers for good
+        </label>
+      )}
+      <div className="bar">
+        <button type="button" className="secondary" onClick={close}>
+          Keep it
+        </button>
+        <button
+          type="button"
+          className="primary danger"
+          disabled={busy}
+          onClick={() => {
+            close()
+            remove(draftToo)
+          }}
+        >
+          Delete
+        </button>
+      </div>
     </>
   )
 }
@@ -102,6 +181,7 @@ export function Posts({
   accounts,
   open,
   removal,
+  drop,
   busy,
 }: {
   past?: boolean
@@ -117,11 +197,24 @@ export function Posts({
   open: (post: string) => void
   // What deleting a draft does and affects.
   removal: (post: Post) => Omit<ComponentProps<typeof DeleteDraft>, 'post'>
+  // Takes back a scheduled post, and deletes its draft if that's wanted too.
+  drop?: (job: Job, draftToo: boolean) => void
   busy: boolean
 }) {
   const [filter, choose] = useState('')
   const [outcome, narrow] = useState('')
   const mine = (j: Job) => isActive(j) !== past
+  const [asked, ask] = useState<Job>()
+  // A post that is deleted takes the focus with it.
+  const root = useRef<HTMLElement>(null)
+  const changed = useRef(false)
+  useEffect(() => {
+    if (busy || !changed.current) return
+    changed.current = false
+    if (document.activeElement === document.body) toHeading(root.current!)
+  }, [busy])
+  const nameOf = (j: Job) =>
+    j.title || posts.find((p) => p.id === j.post)?.name || 'Video'
   const all = jobs.filter(mine)
   // Its last post may have moved to the other list meanwhile.
   const current = all.some((j) => channelKey(j) === filter) ? filter : ''
@@ -134,7 +227,7 @@ export function Posts({
   const rows = ofAccount.filter((j) => !kind || outcomes[kind].has(j))
   if (!past) rows.sort((a, b) => a.due - b.due)
   return (
-    <section className={page}>
+    <section ref={root} className={page}>
       <Head title={past ? 'History' : 'Scheduled'}>
         {kinds.length > 1 && (
           <Segments
@@ -158,6 +251,27 @@ export function Posts({
         <p className="error mb-3">Some older posts are missing. {problem}</p>
       )}
       {list()}
+      {asked && drop && (
+        <Dialog name="Delete scheduled post" close={() => ask(undefined)}>
+          {(close) => (
+            <Deletion
+              job={asked}
+              name={nameOf(asked)}
+              others={
+                [...jobs, ...(hidden?.jobs ?? [])].filter(
+                  (j) => j.post === asked.post && j.id !== asked.id && isActive(j),
+                ).length
+              }
+              busy={busy}
+              close={close}
+              remove={(draftToo) => {
+                changed.current = true
+                drop(asked, draftToo)
+              }}
+            />
+          )}
+        </Dialog>
+      )}
     </section>
   )
   function list() {
@@ -242,7 +356,7 @@ export function Posts({
                     <PostPicture className={postArt} cover={j.cover} video={j.video} />
                     <div className="grid min-w-0 grid-cols-1 gap-1.5">
                       <h3 className="text-left text-md leading-snug font-[600] tracking-[-0.01em]" dir="auto">
-                        <FileName>{j.title || posts.find((p) => p.id === j.post)?.name || 'Video'}</FileName>
+                        <FileName>{nameOf(j)}</FileName>
                       </h3>
                       {j.excerpt && (
                         <p className="line-clamp-2 max-w-[65ch] text-left text-sm text-muted" dir="auto">{j.excerpt}</p>
@@ -253,6 +367,11 @@ export function Posts({
                         <bdi>{j.label || 'Disconnected account'}</bdi>
                       </span>
                       {j.outdated && <small>Draft changed since scheduling</small>}
+                      {j.dropped && j.status === 'scheduled' && (
+                        <small className="error">
+                          Taken out of the draft, but still scheduled here
+                        </small>
+                      )}
                       {j.reason && <small>{j.reason}</small>}
                       <Stuck job={j} accounts={accounts} />
                       {j.link && <a className="tap justify-self-start" href={j.link} target="_blank" rel="noreferrer">View post</a>}
@@ -261,9 +380,30 @@ export function Posts({
                       {j.gone ? (
                         <small>Draft deleted</small>
                       ) : (
-                        <button className="secondary" disabled={busy} onClick={() => open(j.post)}>
-                          {j.status === 'scheduled' ? 'Edit schedule' : 'Open draft'}
-                        </button>
+                        <span className="flex items-center gap-1">
+                          <button className="secondary" disabled={busy} onClick={() => open(j.post)}>
+                            {j.status === 'scheduled' ? 'Edit schedule' : 'Open draft'}
+                          </button>
+                          {drop && j.status === 'scheduled' && (
+                            <RowMenu
+                              label={`Options for ${nameOf(j)}, ${j.label.trim()}`}
+                              busy={busy}
+                            >
+                              {(then) => (
+                                <MenuItem
+                                  className={menuItem + 'text-danger'}
+                                  destructive
+                                  onSelect={() => then(() => ask(j))}
+                                >
+                                  <MenuItemIcon>
+                                    <Trash2 />
+                                  </MenuItemIcon>
+                                  Delete
+                                </MenuItem>
+                              )}
+                            </RowMenu>
+                          )}
+                        </span>
                       )}
                     </Actions>
                   </article>

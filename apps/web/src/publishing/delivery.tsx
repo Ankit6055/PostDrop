@@ -47,6 +47,8 @@ export type Job = {
   gone: number
   // Whether the draft was edited after this post was scheduled.
   outdated: boolean
+  // Whether the draft no longer goes to this account.
+  dropped: boolean
   // How much of the video YouTube has, in percent, while it's being sent.
   uploaded: number | null
   // When the next try to start the upload is, if there may be one.
@@ -115,8 +117,30 @@ type Row = {
   text?: Text
   // Why this account can't be published to yet.
   reason: string
+  // The account whose scheduled post this one takes over.
+  from?: Row
+  // Whether its scheduled post ends, as the post no longer goes there.
+  drop?: boolean
 }
 type Action = 'publish' | 'schedule' | 'update' | 'cancel' | 'resume'
+const isWaiting = (r: Row) => r.job?.status === 'scheduled'
+// What's scheduled can still move to another time, but not take a new text.
+const isFixed = (r: Row) => isWaiting(r) && (!r.text || !!r.reason)
+// Accounts that were chosen take over from those that no longer are, first
+// within a platform. Each keeps the time of the one before it.
+function pairUp(free: Row[], left: Row[]) {
+  const moves = new Map<Row, Row>()
+  const rest = new Set(left)
+  for (const alike of [true, false])
+    for (const r of free) {
+      if (moves.has(r)) continue
+      const from = [...rest].find((x) => !alike || x.provider === r.provider)
+      if (!from) continue
+      moves.set(r, from)
+      rest.delete(from)
+    }
+  return { moves, rest: [...rest] }
+}
 type Review = { action: Action; rows: Row[] }
 
 export const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -184,7 +208,10 @@ function rowsFor(
   return [
     ...rows,
     ...jobs
-      .filter((j) => !rows.some((r) => r.job === j))
+      // One that was canceled there is over, and only matters in History.
+      .filter(
+        (j) => j.status !== 'canceled' && !rows.some((r) => r.job === j),
+      )
       .map((j) => ({
         key: j.id,
         provider: j.provider,
@@ -261,6 +288,8 @@ export function Publishing({
   const [picks, pick] = useState<Record<string, boolean>>({})
   const [failing, fail] = useState<Record<string, boolean>>({})
   const [time, setTime] = useState('')
+  // Whether the accounts planned for the same time move along.
+  const [together, bring] = useState(false)
   const [review, setReview] = useState<Review>({ action: 'publish', rows: [] })
   const dialog = useRef<HTMLDialogElement>(null)
   // The time planned for this post, until another one is typed.
@@ -276,7 +305,23 @@ export function Publishing({
   const box = (r: Row) => r.key + (away(r) ? ' away' : '')
   const ticked = (r: Row) =>
     open(r) && !r.reason && (picks[box(r)] ?? (!r.job && !away(r)))
-  const chosen = rows.filter(ticked)
+  const { moves, rest } = pairUp(
+    rows
+      .filter(
+        (r) => open(r) && !r.reason && !away(r) && (picks[box(r)] ?? true),
+      )
+      // Those it was never sent to come before those where it was canceled.
+      .sort((a, b) => Number(!!a.job) - Number(!!b.job)),
+    rows.filter((r) => isWaiting(r) && !r.text && r.account && !away(r)),
+  )
+  const leaving = new Map([...moves].map(([to, from]) => [from, to]))
+  // It may still take over once what it lacks is there.
+  const unready = rest.length
+    ? rows.find((r) => open(r) && r.reason && !away(r))
+    : undefined
+  const drops = unready ? [] : rest
+  const rearranged = moves.size + drops.length > 0
+  const chosen = rows.filter((r) => ticked(r) && !moves.has(r))
   const boxes = rows.some(open)
   const outdated = rows.filter(
     (r) =>
@@ -286,12 +331,64 @@ export function Publishing({
       r.job?.status === 'scheduled' &&
       (r.job.outdated || unsaved),
   )
+  const changes = [
+    ...[...moves].map(([to, from]) => ({ ...to, from })),
+    ...outdated,
+    ...drops.map((r) => ({ ...r, drop: true })),
+  ]
+  // When the post goes out elsewhere, which is likely meant for the others too.
+  const planned = rows
+    .filter((r) => isWaiting(r) && r.job!.due > Date.now())
+    .sort((a, b) => a.job!.due - b.job!.due)
+  const usual = (
+    planned.find((r) => r.provider === chosen[0]?.provider) ?? planned[0]
+  )?.job!.due
+  // The accounts that go out with the one whose time changes.
+  const [moved] = review.rows
+  const along =
+    action === 'schedule' && moved && isWaiting(moved)
+      ? rows.filter(
+          (r) =>
+            r.key !== moved.key &&
+            isWaiting(r) &&
+            r.text &&
+            !away(r) &&
+            Math.abs(r.job!.due - moved.job!.due) < 60000,
+        )
+      : []
+  const going = together ? [...review.rows, ...along] : review.rows
   function ask(action: Action, rows: Row[], time?: number) {
+    bring(false)
     if (time) setTime(local(time))
     setReview({ action, rows })
     openDialog(dialog.current)
   }
-  function send({ job, provider, external, key }: Row) {
+  function send(r: Row) {
+    const { job, provider, external, key, from, drop } = r
+    if (from)
+      return api(
+        '/jobs/' + from.job!.id,
+        {
+          action: 'switch',
+          version: from.job!.version,
+          to: { provider, external },
+          snapshot,
+          due: from.job!.due,
+        },
+        'PATCH',
+      )
+    if (drop)
+      return api(
+        '/jobs/' + job!.id,
+        { action: 'cancel', version: job!.version },
+        'PATCH',
+      )
+    if (action === 'schedule' && isFixed(r))
+      return api(
+        '/jobs/' + job!.id,
+        { action: 'move', version: job!.version, due },
+        'PATCH',
+      )
     if (action === 'cancel' || action === 'resume')
       return api('/jobs/' + job!.id, { action, version: job!.version }, 'PATCH')
     const start =
@@ -330,9 +427,9 @@ export function Publishing({
           r.text &&
           !r.reason &&
           local(r.job.due) !== local(slot) &&
-          !review.rows.some((x) => x.key === r.key),
+          !going.some((x) => x.key === r.key),
       )
-    const targets = review.rows.map(({ provider, external, label, job }) => ({
+    const targets = going.map(({ provider, external, label, job }) => ({
       provider,
       external,
       label,
@@ -342,11 +439,11 @@ export function Publishing({
       async (fail) => {
         const problems: string[] = []
         // One account's failure must not hold back the others.
-        const settled = await Promise.allSettled(review.rows.map((r) => send(r)))
+        const settled = await Promise.allSettled(going.map((r) => send(r)))
         for (let i = 0; i < settled.length; i++) {
           const outcome = settled[i]
           if (outcome.status === 'fulfilled') continue
-          const r = review.rows[i]
+          const r = going[i]
           const e = outcome.reason as Error
           // Only the answer may have been lost.
           const problem = isLost(e)
@@ -355,7 +452,7 @@ export function Publishing({
           problems.push(r.label + ': ' + problem)
           fail(targets[i], problem)
         }
-        const done = review.rows.length - problems.length
+        const done = going.length - problems.length
         if (!done) throw Error(problems.join(' '))
         pick({})
         const verb = {
@@ -366,15 +463,20 @@ export function Publishing({
           resume: 'Resumed for ',
         }[action]
         return problems.length
-          ? `${verb}${done} of ${count(review.rows.length)}. ${problems.join(' ')}`
-          : verb + count(done) + '.'
+          ? `${verb}${done} of ${count(going.length)}. ${problems.join(' ')}`
+          : rearranging
+            ? 'Schedule updated.'
+            : verb + count(done) + '.'
       },
       {
-        asSaved: action === 'cancel' || action === 'resume',
+        asSaved:
+          action === 'cancel' ||
+          action === 'resume' ||
+          (action === 'schedule' && going.every(isFixed)),
         unsent:
           action === 'publish'
             ? 'Nothing was posted.'
-            : review.rows.some((r) => r.job?.status === 'scheduled')
+            : going.some((r) => r.from || isWaiting(r))
               ? 'Your schedule wasn’t changed.'
               : 'Nothing was scheduled.',
         keepTime: unmoved || !['publish', 'schedule'].includes(action),
@@ -384,12 +486,13 @@ export function Publishing({
   }
   const retrying =
     action === 'publish' && review.rows.some((r) => r.job?.status === 'failed')
+  const rearranging = review.rows.some((r) => r.from || r.drop)
   const title = {
     publish: retrying ? 'Retry post' : demo ? 'Simulate now' : 'Publish now',
     schedule: review.rows.some((r) => r.job?.status === 'scheduled')
       ? 'Change schedule'
       : 'Schedule post',
-    update: 'Update scheduled posts',
+    update: rearranging ? 'Update schedule' : 'Update scheduled posts',
     cancel: 'Cancel schedule',
     resume: 'Continue this post',
   }[action]
@@ -407,6 +510,8 @@ export function Publishing({
                 : ''
             const stopped = job?.status === 'attention' ? job.fix : null
             const reconnect = stopped === 'reconnect'
+            const from = moves.get(r)
+            const heir = leaving.get(r)
             return (
               <div key={r.key} className={target(boxes)}>
                 {open(r) ? (
@@ -414,7 +519,7 @@ export function Publishing({
                     type="checkbox"
                     className="m-0 size-3.75 accent-ink max-md:size-4.5 @max-[32em]:mt-[calc((1lh-15px)/2)] @max-[32em]:self-start @max-[32em]:max-md:mt-[calc((1lh-18px)/2)]"
                     aria-label={'Include ' + r.label}
-                    checked={ticked(r)}
+                    checked={ticked(r) || !!from}
                     disabled={!!r.reason}
                     onChange={(e) =>
                       pick({ ...picks, [box(r)]: e.target.checked })
@@ -445,11 +550,24 @@ export function Publishing({
                   )}
                   {waiting && !r.text && r.account && (
                     <small className="error">
-                      Not selected above, but still scheduled. Cancel it here if
-                      you don’t want it.
+                      Not selected above, but still scheduled.{' '}
+                      {heir ? (
+                        <>
+                          Update the schedule to move it to{' '}
+                          <bdi>{heir.label.trim()}</bdi>.
+                        </>
+                      ) : (
+                        'Cancel it here if you don’t want it.'
+                      )}
                     </small>
                   )}
-                  {job?.reason && <small>{job.reason}</small>}
+                  {from && (
+                    <small>
+                      Not scheduled yet. Takes over {when(from.job!.due)} from{' '}
+                      <bdi>{from.label.trim()}</bdi>.
+                    </small>
+                  )}
+                  {job?.reason && !from && <small>{job.reason}</small>}
                   {job?.status === 'published' && !job.external && (
                     <small>
                       This video already went to an account you disconnected.
@@ -464,10 +582,18 @@ export function Publishing({
                 <strong
                   className={
                     'status has-[+_.acts:empty]:col-[4/-1] has-[+_.acts:empty]:justify-self-end @max-[32em]:col-[3/-1] @max-[32em]:justify-self-start @max-[32em]:has-[+_.acts:empty]:col-[3/-1] @max-[32em]:has-[+_.acts:empty]:justify-self-start ' +
-                    (job?.status ?? '')
+                    (from ? '' : (job?.status ?? ''))
                   }
                 >
-                  {job ? status(job) : r.reason ? 'Not ready' : 'Ready'}
+                  {from
+                    ? 'Not scheduled'
+                    : job
+                      ? status(job)
+                      : r.reason
+                        ? 'Not ready'
+                        : planned.length
+                          ? 'Not scheduled'
+                          : 'Ready'}
                 </strong>
                 <div className={acts}>
                   {job?.link && (
@@ -493,27 +619,25 @@ export function Publishing({
                   {waiting && (
                     <>
                       {r.text && !r.reason && (
-                        <>
-                          <button
-                            type="button"
-                            className="quiet"
-                            aria-label={
-                              (demo ? 'Simulate' : 'Publish') + ' now to ' + r.label
-                            }
-                            onClick={() => ask('publish', [r])}
-                          >
-                            {demo ? 'Simulate now' : 'Publish now'}
-                          </button>
-                          <button
-                            type="button"
-                            className="quiet"
-                            aria-label={'Change time for ' + r.label}
-                            onClick={() => ask('schedule', [r], slot ?? job.due)}
-                          >
-                            Change time
-                          </button>
-                        </>
+                        <button
+                          type="button"
+                          className="quiet"
+                          aria-label={
+                            (demo ? 'Simulate' : 'Publish') + ' now to ' + r.label
+                          }
+                          onClick={() => ask('publish', [r])}
+                        >
+                          {demo ? 'Simulate now' : 'Publish now'}
+                        </button>
                       )}
+                      <button
+                        type="button"
+                        className="quiet"
+                        aria-label={'Change time for ' + r.label}
+                        onClick={() => ask('schedule', [r], slot ?? job.due)}
+                      >
+                        Change time
+                      </button>
                       <button
                         type="button"
                         className="quiet"
@@ -606,23 +730,38 @@ export function Publishing({
               </div>
             ))}
         </div>
-        {outdated.length > 0 && (
+        {unready && (
           <div className={foot}>
-            <small className="mr-auto @max-[46em]:w-full">
-              Scheduled posts keep the text, cover and video you confirmed.
+            <small>
+              What’s scheduled can move to <bdi>{unready.label.trim()}</bdi> once
+              that account is ready.
+            </small>
+          </div>
+        )}
+        {changes.length > 0 && (
+          <div className={foot}>
+            <small className="mr-auto min-w-0 flex-1 @max-[46em]:flex-auto @max-[46em]:w-full">
+              {rearranged
+                ? 'You changed where this post goes. The schedule stays as it was until you update it.'
+                : 'Scheduled posts keep the text, cover and video you confirmed.'}
             </small>
             <button
               type="button"
-              className="secondary @max-[46em]:flex-1"
-              onClick={() => ask('update', outdated)}
+              className={
+                (rearranged ? 'primary' : 'secondary') + ' @max-[46em]:flex-1'
+              }
+              disabled={paused && changes.some((r) => !('drop' in r))}
+              onClick={() => ask('update', changes)}
             >
-              {outdated.length === 1
-                ? 'Update scheduled post'
-                : `Update ${outdated.length} scheduled posts`}
+              {rearranged
+                ? 'Update schedule'
+                : outdated.length === 1
+                  ? 'Update scheduled post'
+                  : `Update ${outdated.length} scheduled posts`}
             </button>
           </div>
         )}
-        {boxes && (
+        {rows.some((r) => open(r) && !moves.has(r)) && (
           <div className={foot}>
             <small className="mr-auto @max-[46em]:w-full">
               {paused
@@ -635,14 +774,16 @@ export function Publishing({
               type="button"
               className="secondary @max-[46em]:flex-1"
               disabled={paused || !chosen.length}
-              onClick={() => ask('schedule', chosen, slot)}
+              onClick={() => ask('schedule', chosen, slot ?? usual)}
             >
               <Scheduled />
               Schedule
             </button>
             <button
               type="button"
-              className="primary @max-[46em]:flex-1"
+              className={
+                (rearranged ? 'secondary' : 'primary') + ' @max-[46em]:flex-1'
+              }
               disabled={paused || !chosen.length}
               onClick={() => ask('publish', chosen)}
             >
@@ -666,7 +807,12 @@ export function Publishing({
         )}
         {action === 'publish' && <p>Publishing starts now.</p>}
         {action === 'update' && (
-          <p>Start times stay the same. Only the text, cover and video change.</p>
+          <p>
+            Start times stay the same.{' '}
+            {rearranging
+              ? 'Each account gets the text, cover and video shown here.'
+              : 'Only the text, cover and video change.'}
+          </p>
         )}
         {action === 'schedule' && (
           <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Suggested times">
@@ -691,21 +837,50 @@ export function Publishing({
             late={!!time && late}
           />
         )}
+        {action === 'schedule' &&
+          !review.rows.some(isWaiting) &&
+          !slot &&
+          usual &&
+          time === local(usual) && (
+            <small>The same time as what’s already scheduled.</small>
+          )}
+        {along.length > 0 && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={together}
+              onChange={(e) => bring(e.target.checked)}
+            />
+            Also move {count(along.length)} planned for the same time
+          </label>
+        )}
         <div className="review-list">
-          {review.rows.map((r) => (
+          {going.map((r) => (
             <div key={r.key}>
               <b>
                 <PlatformIcon name={r.provider} />
                 <bdi>{r.label}</bdi>
               </b>
-              {r.text && action !== 'cancel' && action !== 'resume' && (
+              {r.from && (
+                <p>
+                  Instead of <bdi>{r.from.label.trim()}</bdi>, where it won’t be
+                  posted.
+                </p>
+              )}
+              {r.drop && <p>Its schedule is canceled. Nothing is posted here.</p>}
+              {action === 'schedule' && isFixed(r) && (
+                <p>The text, cover and video stay as you confirmed them.</p>
+              )}
+              {r.text && !isFixed(r) && action !== 'cancel' && action !== 'resume' && (
                 <>
                   <Summary
                     p={r.provider}
                     text={r.text}
-                    starts={action === 'update' ? r.job!.due : undefined}
+                    starts={
+                      action === 'update' ? (r.from ?? r).job!.due : undefined
+                    }
                   />
-                  {demo && !r.job && (
+                  {demo && !r.job && !r.from && (
                     <label className="check">
                       <input
                         type="checkbox"

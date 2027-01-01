@@ -1,24 +1,17 @@
-import {
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuItemIcon,
-  MenuSeparator,
-  MenuTrigger,
-} from '@ui-sdk/react/menu'
+import { MenuItem, MenuItemIcon, MenuSeparator } from '@ui-sdk/react/menu'
 import {
   CircleCheck,
-  Ellipsis,
   ExternalLink,
   RefreshCw,
   TriangleAlert,
   Unlink,
 } from '../shared/icons'
-import { useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { platformName } from '../compose/draft'
 import { isActive, type Job } from '../publishing/delivery'
 import { addDays, sameDay } from '../shared/dates'
 import { Email } from '../shared/email'
+import { menuItem, RowMenu } from '../shared/menu'
 import { calendar, parts, when } from '../shared/page'
 import { accountGrid, Bone, factGrid } from '../shared/skeleton'
 import { stopped } from '../studio/attention'
@@ -116,8 +109,6 @@ function warning(a: Account, scheduled: Job[]) {
   )
 }
 
-const item =
-  'min-h-8.5 cursor-pointer gap-2.5 rounded-lg px-2.25 py-1.5 leading-[1.4] font-[450] data-highlighted:bg-soft pointer-coarse:min-h-11 '
 const profile = (a: Account) =>
   a.provider === 'instagram'
     ? 'https://www.instagram.com/' + encodeURIComponent(a.label.trim().slice(1))
@@ -136,37 +127,14 @@ function Options({
   renew: () => void
   leave: () => void
 }) {
-  // Runs once the menu is gone, with the focus on its button, which is where a
-  // dialog gives it back.
-  const next = useRef<() => void>(undefined)
-  const button = useRef<HTMLButtonElement>(null)
   return (
-    <Menu
-      onOpenChangeComplete={(open) => {
-        if (open || !next.current) return
-        button.current?.focus()
-        next.current()
-        next.current = undefined
-      }}
-    >
-      <MenuTrigger
-        ref={button}
-        className="menu border-0 bg-transparent p-0 data-open:bg-soft data-open:text-ink"
-        disabled={busy}
-        aria-label={'Options for ' + a.label.trim()}
-      >
-        <Ellipsis />
-      </MenuTrigger>
-      <MenuContent
-        align="end"
-        sideOffset={6}
-        collisionPadding={12}
-        className="min-w-48 origin-(--transform-origin) rounded-card border-0 bg-surface p-1.25 text-sm text-ink shadow-float transition-[opacity,scale] duration-120 ease-out data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0"
-      >
+    <RowMenu label={'Options for ' + a.label.trim()} busy={busy}>
+      {(then) => (
+        <>
         {/* Sample accounts have no page, and their names may be someone's. */}
         {!demo && (
           <MenuItem
-            className={item}
+            className={menuItem}
             render={
               <a href={profile(a)} target="_blank" rel="noreferrer" />
             }
@@ -177,7 +145,7 @@ function Options({
             Open on {platformName[a.provider]}
           </MenuItem>
         )}
-        <MenuItem className={item} onSelect={() => void (next.current = renew)}>
+        <MenuItem className={menuItem} onSelect={() => then(renew)}>
           <MenuItemIcon>
             <RefreshCw />
           </MenuItemIcon>
@@ -185,17 +153,18 @@ function Options({
         </MenuItem>
         <MenuSeparator className="-mx-1.25 my-1.25 h-px bg-line" />
         <MenuItem
-          className={item + 'text-danger'}
+          className={menuItem + 'text-danger'}
           destructive
-          onSelect={() => void (next.current = leave)}
+          onSelect={() => then(leave)}
         >
           <MenuItemIcon>
             <Unlink />
           </MenuItemIcon>
           Disconnect
         </MenuItem>
-      </MenuContent>
-    </Menu>
+        </>
+      )}
+    </RowMenu>
   )
 }
 
