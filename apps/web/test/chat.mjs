@@ -155,7 +155,11 @@ try {
   // What was chosen by hand can be kept for next time.
   await card.getByRole('button', { name: 'Remember' }).click()
   await card.getByText(/^Saved to memory/).waitFor()
-  assert.match((await get('/memories')).memories[0].text, /public.*not made for kids.*made with AI/)
+  assert.deepEqual((await get('/memories')).memories.map((m) => m.text).toSorted(), [
+    'Always label videos as made with AI.',
+    'YouTube videos are not made for kids.',
+    'YouTube videos are public.',
+  ])
   await card.getByRole('button', { name: 'Schedule' }).click()
   await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
   assert.ok(!(await leaving()))
@@ -301,7 +305,7 @@ try {
   assert.deepEqual(asked.at(-1).usual, [yt])
   assert.equal(asked.at(-1).plan, null)
   await p.getByText('Saved to memory: Posts go to YouTube.').waitFor()
-  await p.getByText('This plan was changed or replaced since.').first().waitFor()
+  await p.getByText('Another plan came after this one.').first().waitFor()
   await card.getByText('goes out as soon as you confirm').waitFor()
   await card.getByRole('button', { name: 'Simulate now' }).click()
   await p.getByRole('dialog').getByText('Your post is published').waitFor({ timeout: 20000 })
@@ -335,7 +339,7 @@ try {
   await dialog.getByRole('button', { name: 'Save' }).click()
   await dialog.getByText('Instagram at 20:00').waitFor()
   assert.deepEqual(await barriers(p), [])
-  for (let left = 2; left; left--) {
+  for (let left = 4; left; left--) {
     await dialog.getByRole('button', { name: /^Delete/ }).first().click()
     await p.waitForFunction((n) => document.querySelectorAll('dialog[open] li').length === n, left - 1)
   }
@@ -351,6 +355,12 @@ try {
   await tabs.getByRole('link', { name: 'Chat' }).click()
   await card.waitFor()
   assert.equal(await p.evaluate(() => document.body.scrollWidth - innerWidth), 0)
+  // At the end of the page, the message field covers none of the card.
+  const [end, form] = await p.evaluate(() => {
+    scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+    return ['.plan', '.prompt'].map((x) => document.querySelector(x).getBoundingClientRect())
+  })
+  assert.ok(end.bottom <= form.top, `The message field covers ${end.bottom - form.top}px of the card`)
   await click('New chat')
   await p.getByRole('heading', { name: 'What do you want to post?' }).waitFor()
 

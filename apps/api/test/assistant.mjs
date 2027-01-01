@@ -146,7 +146,7 @@ const proposed = (rest = {}) => ({
 const memories = async (w, user = 'owner') => (await w.call(user, 'GET /api/memories')).json.memories.map((m) => m.text)
 
 test('a message becomes a plan for the creator’s own accounts, and nothing else', async (t) => {
-  const w = world(t, [answer(['plan_post', proposed({ note: ' No LinkedIn. ' })])])
+  const w = world(t, [answer(['plan_post', proposed({ named: ['instagram', 'youtube'], note: ' No LinkedIn. ' })])])
   const { status, outputs } = await w.chat('instagram at 10 pm, youtube at 11 pm', {
     video: { id: video, name: 'x' },
   })
@@ -186,12 +186,12 @@ test('a plan that can’t be is sent back with the reason', async (t) => {
   assert.ok(errors.every((e) => !/has passed/.test(e)))
 })
 test('every limit of the platforms holds for a plan', () => {
-  const accounts = new Map([['a1', { id: ig, provider: 'instagram' }], ['a2', { id: yt, provider: 'youtube' }]])
+  const accounts = new Map([['a1', { id: ig, provider: 'instagram', usual: true }], ['a2', { id: yt, provider: 'youtube', usual: true }]])
   const now = '2027-01-02T14:10'
   const settle = (rest) => settlePlan(proposed(rest), accounts, now)
   const only = (at, account = 'a1') => ({ destinations: [to(account, at)] })
   for (const [rest, why] of [
-    [{ destinations: [] }, /at least one/],
+    [{ destinations: [] }, /none of these accounts is a default/],
     [only(null, 'a9'), /no account a9/],
     [{ destinations: [to('a1', null), to('a1', null)] }, /twice/],
     [{ destinations: [to('a1', '2027-01-03T09:00', 'today')] }, /said today/],
@@ -221,7 +221,7 @@ test('every limit of the platforms holds for a plan', () => {
   assert.deepEqual([tidy.tags, tidy.collaborators], [['chai'], ['second.creator']])
 })
 test('a new plan goes where the creator said, and a changed one keeps the rest', () => {
-  const accounts = new Map([['a1', { id: ig, provider: 'instagram' }], ['a2', { id: yt, provider: 'youtube' }]])
+  const accounts = new Map([['a1', { id: ig, provider: 'instagram', usual: true }], ['a2', { id: yt, provider: 'youtube', usual: true }]])
   const settle = (rest, current) =>
     settlePlan(proposed(rest), accounts, '2027-01-02T14:10', current).destinations
   const [first, second] = [{ account: ig, at: '2999-01-02T22:00' }, { account: yt, at: '2999-01-02T23:00' }]
@@ -230,6 +230,13 @@ test('a new plan goes where the creator said, and a changed one keeps the rest',
   assert.throws(() => settle({ named: ['other', 'instagram'] }), /The plan has youtube, and named doesn’t/)
   assert.throws(() => settle({ named: ['other'] }), /The plan has instagram and youtube, and named doesn’t/)
   assert.deepEqual(settle({ named: ['other', 'instagram'], destinations: [to('a1', first.at)] }), [first])
+  // What is switched off needs to be named.
+  const off = new Map([...accounts, ['a1', { id: ig, provider: 'instagram', usual: false }]])
+  const pick = (rest) => settlePlan(proposed(rest), off, '2027-01-02T14:10').destinations
+  assert.deepEqual(pick({}), [second])
+  assert.throws(() => pick({ destinations: [to('a1', first.at)] }), /none of these accounts is a default/)
+  assert.deepEqual(pick({ destinations: [to('a2', second.at)] }), [second])
+  assert.deepEqual(pick({ named: ['instagram', 'youtube'] }), [first, second])
   // Only the destinations tell which account was named.
   assert.deepEqual(settle({ named: ['account', 'youtube'] }), [first, second])
   const later = to('a2', '2999-01-03T00:00')
@@ -263,7 +270,7 @@ test('times go by the creator’s clock', () => {
 test('a preference is saved first, and then used for the plan', async (t) => {
   const w = world(t, [
     answer(['save_memory', { text: ' Always label as AI. ', replaces: null }]),
-    answer(['plan_post', proposed({ ai: true })]),
+    answer(['plan_post', proposed({ ai: true, destinations: [to('a2', null)] })]),
   ])
   const { outputs } = await w.chat('remember my videos are AI. post this at 6')
   assert.equal(outputs[0].text, 'Always label as AI.')
@@ -275,7 +282,7 @@ test('the assistant replaces and forgets only what it was shown', async (t) => {
   const w = world(t, [
     answer(['save_memory', { text: 'Never label as AI.', replaces: 'm1' }]),
     answer('Done.'),
-    answer(['forget_memory', { id: 'm1' }], ['forget_memory', { id: 'm7' }], ['save_memory', { text: 'x', replaces: 'm7' }], ['save_memory', { text: 'x'.repeat(301), replaces: null }]),
+    answer(['forget_memory', { id: 'm1', rest: null }], ['forget_memory', { id: 'm7', rest: null }], ['save_memory', { text: 'x', replaces: 'm7' }], ['save_memory', { text: 'x'.repeat(301), replaces: null }]),
     answer('Done.'),
   ])
   await w.call('owner', 'POST /api/memories', { text: 'Always label as AI.' })
@@ -288,6 +295,12 @@ test('the assistant replaces and forgets only what it was shown', async (t) => {
   assert.equal(outputs.length, 1)
   assert.deepEqual(await memories(w), [])
   assert.deepEqual(await memories(w, 'other'), ['Private preference'])
+})
+test('forgetting one thing keeps what else the memory says', async (t) => {
+  const w = world(t, [answer(['forget_memory', { id: 'm1', rest: ' YouTube is public. ' }]), answer('Done.')])
+  await w.call('owner', 'POST /api/memories', { text: 'Label as AI. YouTube is public.' })
+  await w.chat('forget that my videos are AI')
+  assert.deepEqual(await memories(w), ['YouTube is public.'])
 })
 test('memories have a limit, and need something in them', async (t) => {
   const w = world(t)

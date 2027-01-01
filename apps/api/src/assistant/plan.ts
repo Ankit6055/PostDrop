@@ -68,7 +68,7 @@ export const proposal = z.object({
   collaborators: shared.collaborators.describe('Instagram usernames'),
   note: z
     .string()
-    .describe('One short sentence if something needs saying. Otherwise empty.'),
+    .describe('One short sentence if something needs saying, in the language of the creator’s message. Otherwise empty.'),
 })
 
 // What the page gets from each tool.
@@ -84,7 +84,7 @@ export type ChatMessage = UIMessage<
       input: { text: string; replaces: string | null }
       output: { id: string; text: string }
     }
-    forget_memory: { input: { id: string }; output: { id: string } }
+    forget_memory: { input: { id: string; rest: string | null }; output: { id: string } }
   }
 >
 
@@ -95,7 +95,12 @@ const exists = (at: string) => {
 const nextDay = (now: string) =>
   new Date(Date.parse(now.slice(0, 10)) + 86400000).toISOString().slice(0, 10)
 // An account by the name the model has for it.
-type Known = { id: string; provider: string }
+type Known = {
+  id: string
+  provider: string
+  // Whether it's switched on for posts that name nothing.
+  usual: boolean
+}
 // Turns what the model filled in into a plan, or says what's wrong with it.
 export function settlePlan(
   { note: _, named, removed, destinations, ...rest }: z.infer<typeof proposal>,
@@ -112,10 +117,10 @@ export function settlePlan(
   const kept = new Map(current?.destinations.map((d) => [d.account, d.at]))
   const seen = new Set<string>()
   let list = destinations.map(({ account, said, at }) => {
-    const { id, provider } = find(account)
+    const { id, provider, usual } = find(account)
     if (seen.has(id)) refuse(`${account} is listed twice. Each account gets a post once.`)
     seen.add(id)
-    const place = { provider, account: id }
+    const place = { provider, usual, account: id }
     if (at !== null && !(momentRe.test(at) && exists(at)))
       refuse(`${at} isn’t a time. Write YYYY-MM-DDTHH:MM.`)
     if (at === null && said && !current)
@@ -136,11 +141,16 @@ export function settlePlan(
   if (current) {
     // What nobody asked to take out stays, since leaving it out would cancel it.
     const out = new Set(removed.map((ref) => find(ref).id))
-    for (const { id, provider } of accounts.values())
+    for (const { id, provider, usual } of accounts.values())
       if (kept.has(id) && !seen.has(id) && !out.has(id))
-        list.push({ provider, account: id, at: kept.get(id)! })
+        list.push({ provider, usual, account: id, at: kept.get(id)! })
     list = list.filter((d) => !out.has(d.account))
-  } else if (named.length && !named.includes('account')) {
+  } else if (!named.length) {
+    // What the creator switched off has to be named.
+    list = list.filter((d) => d.usual)
+    if (!list.length)
+      refuse('The creator named nothing, and none of these accounts is a default. Use the defaults, or ask in text where to post if there are none.')
+  } else if (!named.includes('account')) {
     // The defaults are only for posts that name nothing. Which of the two is
     // wrong only the conversation tells, so nothing is left out in silence.
     const asked = new Set<string>(named)

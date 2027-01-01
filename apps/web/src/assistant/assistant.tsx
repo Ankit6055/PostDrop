@@ -468,23 +468,23 @@ export function Assistant({
       problems={problems}
       confirm={confirm}
       open={goOn}
-      remember={(text) =>
-        api('/memories', { text })
-          .then(reload)
-          .then(
-            () => true,
-            (e) => {
-              say(e.message)
-              return false
-            },
-          )
-      }
+      remember={async (texts) => {
+        try {
+          for (const text of texts) await api('/memories', { text })
+          return true
+        } catch (e) {
+          say((e as Error).message)
+          return false
+        } finally {
+          await reload().catch(() => {})
+        }
+      }}
     />
   )
 
   return (
     <section
-      className={page + 'flex min-h-full flex-col pb-0! [--content:720px]'}
+      className={page + 'flex min-h-full flex-col pb-0! [--content:720px] max-md:pb-(--bar)!'}
       hidden={!active}
       onDragOver={(e) => {
         e.preventDefault()
@@ -610,7 +610,7 @@ export function Assistant({
                 ? card
                 : m.parts.some(
                     (p) => p.type === 'tool-plan_post' && p.state === 'output-available',
-                  ) && <small>This plan was changed or replaced since.</small>}
+                  ) && <small>Another plan came after this one.</small>}
             </div>
           )
         })}

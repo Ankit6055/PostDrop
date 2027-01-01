@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { draft } from '../../api/src/media/media.ts'
-import { canceled, changesFor, lacking, preference, rowsOf, toDraft, wordsOf } from '../src/assistant/plan.ts'
+import { canceled, changesFor, lacking, preferences, rowsOf, toDraft, wordsOf } from '../src/assistant/plan.ts'
 import { refuseFile } from '../src/shared/video-file.ts'
 
 const ids = [1, 2, 3].map((n) => `${n}`.repeat(8) + '-1111-4111-8111-111111111111')
@@ -124,13 +124,13 @@ test('only the words of a conversation go back', () => {
   assert.equal(wordsOf(long).length, 20)
 })
 test('what was chosen by hand can be said as a preference', () => {
-  const say = (plan, ...chosen) => preference(plan, new Set(chosen))
+  const say = (plan, ...chosen) => preferences(plan, new Set(chosen)).join(' | ')
   assert.equal(say(make()), '')
   assert.equal(
     say(make(), 'visibility', 'kids', 'ai'),
-    'YouTube videos are public. YouTube videos are not made for kids. Always label videos as made with AI.',
+    'YouTube videos are public. | YouTube videos are not made for kids. | Always label videos as made with AI.',
   )
-  assert.equal(say(make({ kids: true, ai: false }), 'kids', 'ai'), 'YouTube videos are made for kids. Don’t label videos as made with AI.')
+  assert.equal(say(make({ kids: true, ai: false }), 'kids', 'ai'), 'YouTube videos are made for kids. | Don’t label videos as made with AI.')
   assert.equal(say(make({ visibility: null, kids: null }), 'visibility', 'kids'), '')
 })
 test('a file that can’t be a post is refused at once', () => {

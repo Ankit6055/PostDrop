@@ -12,7 +12,7 @@ import type { Video } from '../studio/studio'
 import {
   changesFor,
   lacking,
-  preference,
+  preferences,
   rowsOf,
   timeOf,
   type Plan,
@@ -61,7 +61,7 @@ export function PlanCard({
   // Goes on in Create, with everything else a post can have.
   open: () => void
   // Resolves to whether it was saved.
-  remember: (text: string) => Promise<boolean>
+  remember: (texts: string[]) => Promise<boolean>
 }) {
   const [chosen, choose] = useState<ReadonlySet<Chosen>>(new Set())
   const [kept, keep] = useState('')
@@ -70,7 +70,9 @@ export function PlanCard({
   const has = (p: string) => rows.some((r) => r.account.provider === p)
   const changes = changesFor(rows, accounts, jobs, unsaved)
   const disconnected = loose.find((r) => expired(r.account))
-  const missing = !rows.length
+  const missing = !plan.destinations.length
+    ? 'This doesn’t go anywhere now. Say where it should go.'
+    : !rows.length
     ? 'None of these accounts is connected anymore. Say where it should go.'
     : changes.length === 0
       ? ''
@@ -94,7 +96,8 @@ export function PlanCard({
     if (by) choose(new Set(chosen).add(by))
   }
   const now = loose.filter((r) => !r.at).length
-  const words = preference(plan, chosen)
+  const wanted = preferences(plan, chosen)
+  const words = wanted.join(' ')
   const action =
     waiting && !now
       ? 'Update schedule'
@@ -318,7 +321,7 @@ export function PlanCard({
                     type="button"
                     className="quiet"
                     onClick={() =>
-                      void remember(words).then((saved) => saved && keep(words))
+                      void remember(wanted).then((saved) => saved && keep(words))
                     }
                   >
                     Remember

@@ -116,7 +116,7 @@ function toolsFor(
       }),
     }),
     save_memory: tool({
-      description: 'Saves a lasting preference, or replaces one.',
+      description: 'Saves one lasting preference, or replaces one. Call it once for each.',
       inputSchema: z.object({
         text: z.string().describe(`At most ${longest} characters`),
         replaces: z.string().nullable().describe('From Memories, as in m1'),
@@ -132,11 +132,19 @@ function toolsFor(
     }),
     forget_memory: tool({
       description: 'Deletes a saved preference.',
-      inputSchema: z.object({ id: z.string().describe('From Memories, as in m1') }),
-      execute: async ({ id }) => {
+      inputSchema: z.object({
+        id: z.string().describe('From Memories, as in m1'),
+        rest: z
+          .string()
+          .nullable()
+          .describe('What else this memory says, which stays. Null if it only says what to forget.'),
+      }),
+      execute: async ({ id, rest }) => {
         const old = saved.get(id)
         check(old, `There is no memory ${id}.`)
-        await forget(e, owner, old)
+        const left = rest?.trim().slice(0, longest)
+        if (left) await rewrite(e, owner, old, left)
+        else await forget(e, owner, old)
         return { id: old }
       },
     }),
@@ -175,7 +183,11 @@ export function chatRoutes(app: Hono<AppEnv>) {
     ])
     const accounts = connected
       .filter((a) => asked.accounts.includes(a.id))
-      .map((a, i) => ({ ...a, ref: 'a' + (i + 1) }))
+      .map((a, i) => ({
+        ...a,
+        ref: 'a' + (i + 1),
+        usual: asked.usual.includes(a.id),
+      }))
     const memories = saved.map((m, i) => ({ ...m, ref: 'm' + (i + 1) }))
     await take(e, owner)
     const shown = asked.plan && {
@@ -188,7 +200,7 @@ export function chatRoutes(app: Hono<AppEnv>) {
     const context = describe({
       now,
       zone,
-      accounts: accounts.map((a) => ({ ...a, usual: asked.usual.includes(a.id) })),
+      accounts,
       closed: ['instagram', 'youtube'].filter((p) => !opened(e, p)),
       video: footage,
       memories,

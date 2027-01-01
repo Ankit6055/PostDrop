@@ -148,14 +148,15 @@ export function wordsOf(messages: ChatMessage[]) {
   return words.slice(-20)
 }
 
-// A preference in words, from what was chosen by hand on the card.
-export function preference(
+// Preferences in words, from what was chosen by hand on the card. Each is a
+// memory of its own, so that one can be forgotten without the others.
+export function preferences(
   plan: Plan,
   chosen: ReadonlySet<'visibility' | 'kids' | 'ai'>,
 ) {
   return [
     chosen.has('visibility') &&
-      plan.visibility &&
+      !!plan.visibility &&
       `YouTube videos are ${plan.visibility}.`,
     chosen.has('kids') &&
       plan.kids !== null &&
@@ -164,7 +165,5 @@ export function preference(
       (plan.ai
         ? 'Always label videos as made with AI.'
         : 'Don’t label videos as made with AI.'),
-  ]
-    .filter(Boolean)
-    .join(' ')
+  ].filter((x) => x !== false)
 }
