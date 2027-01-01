@@ -1,3 +1,4 @@
+import { Captions as CaptionsIcon, Check, CloudUpload, EyeOff, PlaylistAdd, Reply, Send } from '../shared/icons'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   byteLength,
@@ -164,6 +165,7 @@ function Thread({
             disabled={busy}
             onClick={() => judge('published')}
           >
+            <Check />
             Approve
           </button>
         )}
@@ -174,6 +176,7 @@ function Thread({
             aria-expanded={answering}
             onClick={() => answer(!answering)}
           >
+            <Reply />
             Reply
           </button>
         )}
@@ -183,6 +186,7 @@ function Thread({
           disabled={busy}
           onClick={() => judge('rejected')}
         >
+          <EyeOff />
           Hide
         </button>
       </div>
@@ -215,6 +219,7 @@ function Thread({
             className={'primary ' + below}
             disabled={busy || !text.trim()}
           >
+            <Send />
             Post reply
           </button>
         </form>
@@ -349,6 +354,7 @@ function Form({ path, details }: { path: string; details: Details }) {
         className={'primary ' + below}
         disabled={busy || !!problem || d === kept}
       >
+        <CloudUpload />
         Save on YouTube
       </button>
       {note}
@@ -404,6 +410,7 @@ export function Playlists({ path }: { path: string }) {
                   )
                 }
               >
+                <PlaylistAdd />
                 Add video
               </button>
               {note}
@@ -515,6 +522,7 @@ export function Captions({ path }: { path: string }) {
           }, 'Sent to YouTube, which may take a few minutes to show them.')
         }
       >
+        <CaptionsIcon />
         Add captions
       </button>
       {note}

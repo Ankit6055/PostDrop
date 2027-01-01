@@ -1,3 +1,4 @@
+import { LogOut, Trash2 } from '../shared/icons'
 import { useRef, useState } from 'react'
 import { api, endSession } from '../shared/api'
 import { openDialog } from '../shared/dialog'
@@ -69,6 +70,7 @@ export function AccountPage({
       </dl>
       <div className="bar px-4 py-3">
         <button className="secondary" disabled={leaving} onClick={signOut}>
+          <LogOut />
           {leaving ? 'Signing out…' : 'Sign out'}
         </button>
         <button
@@ -80,6 +82,7 @@ export function AccountPage({
             openDialog(dialog.current)
           }}
         >
+          <Trash2 />
           Delete account
         </button>
       </div>

@@ -1,5 +1,5 @@
 import { PlatformIcon } from '../shared/brand'
-import { Drafts, Plus } from '../shared/icons'
+import { Clock, Compose, Film, RefreshCw, Drafts, Plus } from '../shared/icons'
 import { useState } from 'react'
 import type { Account } from '../accounts/accounts'
 import { api } from '../shared/api'
@@ -93,6 +93,7 @@ export function Details({
             disabled={busy}
             onClick={move}
           >
+            <Clock />
             Change time
           </button>
           <button
@@ -120,6 +121,7 @@ export function Details({
               open()
             }}
           >
+            {failed ? <RefreshCw /> : waiting ? <Compose /> : done ? <Film /> : <Drafts />}
             {failed
               ? 'Review and retry'
               : waiting

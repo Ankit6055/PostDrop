@@ -194,6 +194,7 @@ function FrameChoice({
           autoFocus
           onClick={instead}
         >
+          <ImageUp />
           Upload an image instead
         </button>
       </div>

@@ -320,6 +320,7 @@ export function AccountRow({
             aria-label={'Reconnect ' + a.label.trim()}
             onClick={renew}
           >
+            <RefreshCw />
             Reconnect
           </button>
         </div>

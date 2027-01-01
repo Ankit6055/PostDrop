@@ -10,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@ui-sdk/react/select'
-import { Check, ChevronDown, Accounts } from './icons'
+import { Check, ChevronDown, AllAccounts } from './icons'
 import { Fragment, type ReactNode } from 'react'
 import type { Platform } from '../accounts/accounts'
 import { platformName, platforms } from '../compose/draft'
@@ -132,7 +132,7 @@ export function AccountChoice({
     label: some ? 'All in view' : 'All accounts',
     icon: (
       <span className="grid size-5 flex-none place-items-center text-muted">
-        <Accounts />
+        <AllAccounts />
       </span>
     ),
   }
