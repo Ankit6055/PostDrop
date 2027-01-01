@@ -54,10 +54,18 @@ async function server() {
     assert.equal(r.status, 404, path)
     assert.equal(r.headers.get('cache-control'), 'no-store', path)
   }
-  for (const path of ['sign-in', 'sign-up', 'privacy', 'terms', 'home']) {
+  for (const path of ['sign-in', 'sign-up', 'home', 'changelog/nothing']) {
     const r = await get(path)
     assert.equal(r.status, 200, path)
     assert.equal(await r.text(), home, path)
+    assert.match(r.headers.get('content-security-policy'), /script-src/, path)
+    assert.match(r.headers.get('cache-control'), /must-revalidate/, path)
+  }
+  // These are files of their own, which need no app.
+  for (const path of ['changelog', 'guides/instagram-reel-300-mb-limit', 'privacy', 'terms']) {
+    const r = await get(path)
+    assert.equal(r.status, 200, path)
+    assert.ok((await r.text()).includes(`rel="canonical" href="https://postdrop.stream/${path}"`), path)
     assert.match(r.headers.get('content-security-policy'), /script-src/, path)
     assert.match(r.headers.get('cache-control'), /must-revalidate/, path)
   }
