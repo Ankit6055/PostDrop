@@ -43,7 +43,7 @@ export const proposal = z.object({
   // What was understood, which settlePlan holds the destinations to.
   named: z
     .array(z.enum(['instagram', 'youtube', 'account', 'other']))
-    .describe('Everything the creator names to post to for this post, in this message and in earlier ones that no plan came of: each platform, other for a platform PostDrop doesn’t have, and account only if they write the name of an account, as in @name. Everywhere and both mean instagram and youtube. Empty if nothing.'),
+    .describe('Everything the creator names to post to for this post, in this message and in earlier ones that no plan came of: each platform, other for a platform PostDrop doesn’t have, and account only if they write the name of an account, as in @name. What they say last counts. Everywhere and both mean instagram and youtube. Empty if nothing, or if they want their usual accounts.'),
   removed: z
     .array(z.string())
     .describe('Accounts of the current plan that the creator asks to take out, as in a1. Usually empty.'),
@@ -108,7 +108,7 @@ export function settlePlan(
     throw Error(why)
   }
   const find = (ref: string) =>
-    accounts.get(ref) ?? refuse(`There is no account ${ref}.`)
+    accounts.get(ref) ?? refuse(`There is no account ${ref}. Write one of ${[...accounts.keys()].join(', ')}.`)
   const kept = new Map(current?.destinations.map((d) => [d.account, d.at]))
   const seen = new Set<string>()
   let list = destinations.map(({ account, said, at }) => {
@@ -141,11 +141,12 @@ export function settlePlan(
         list.push({ provider, account: id, at: kept.get(id)! })
     list = list.filter((d) => !out.has(d.account))
   } else if (named.length && !named.includes('account')) {
-    // The defaults are only for posts that name nothing.
+    // The defaults are only for posts that name nothing. Which of the two is
+    // wrong only the conversation tells, so nothing is left out in silence.
     const asked = new Set<string>(named)
-    list = list.filter((d) => asked.has(d.provider))
-    if (!list.length)
-      refuse(`The creator asked for ${named.join(' and ')}, and none of these accounts is that. Use theirs, or say in text why it can’t be and don’t plan.`)
+    const extra = [...new Set(list.map((d) => d.provider))].filter((x) => !asked.has(x))
+    if (extra.length)
+      refuse(`The plan has ${extra.join(' and ')}, and named doesn’t. If the creator asked for it, in this message or an earlier one that no plan came of, put it in named too. Otherwise take it out of destinations. If nothing is left, don’t plan, and say why in text.`)
   }
   if (!list.length) refuse('Choose at least one account.')
   const collaborators = [

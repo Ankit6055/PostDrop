@@ -226,11 +226,12 @@ test('a new plan goes where the creator said, and a changed one keeps the rest',
     settlePlan(proposed(rest), accounts, '2027-01-02T14:10', current).destinations
   const [first, second] = [{ account: ig, at: '2999-01-02T22:00' }, { account: yt, at: '2999-01-02T23:00' }]
   assert.deepEqual(settle({}), [first, second])
-  assert.deepEqual(settle({ named: ['other', 'instagram'] }), [first])
+  // The model has to say which is wrong, since leaving one out could be too.
+  assert.throws(() => settle({ named: ['other', 'instagram'] }), /The plan has youtube, and named doesn’t/)
+  assert.throws(() => settle({ named: ['other'] }), /The plan has instagram and youtube, and named doesn’t/)
+  assert.deepEqual(settle({ named: ['other', 'instagram'], destinations: [to('a1', first.at)] }), [first])
   // Only the destinations tell which account was named.
   assert.deepEqual(settle({ named: ['account', 'youtube'] }), [first, second])
-  for (const [named, destinations] of [[['other']], [['youtube'], [to('a1', null)]]])
-    assert.throws(() => settle({ named, ...(destinations && { destinations }) }), /none of these accounts is that/)
   const later = to('a2', '2999-01-03T00:00')
   const moved = { account: yt, at: later.at }
   // Already out, and left out by the model.
