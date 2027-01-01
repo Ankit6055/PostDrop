@@ -4,7 +4,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@ui-sdk/react/popover'
-import { ChevronDown, TriangleAlert } from '../shared/icons'
+import { Compose, ChevronDown, TriangleAlert } from '../shared/icons'
 import { useRef, useState, type RefObject } from 'react'
 import { expired, type Account, type Platform } from '../accounts/accounts'
 import { Name } from '../shared/choice'
@@ -189,6 +189,7 @@ export function Destinations({
                     show(false)
                   }}
                 >
+                  <Compose />
                   Customize
                 </button>
               )}

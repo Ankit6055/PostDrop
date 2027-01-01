@@ -1,5 +1,5 @@
 import { PlatformIcon } from '../shared/brand'
-import { CircleAlert } from '../shared/icons'
+import { Plus, CircleAlert } from '../shared/icons'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../shared/api'
 import { platformName, platforms } from '../compose/draft'
@@ -347,6 +347,7 @@ export function Connections({
             }
             onClick={() => act('/connect/' + p, {})}
           >
+            <Plus />
             {going === '/connect/' + p && !renewing
               ? 'Opening…'
               : every.length

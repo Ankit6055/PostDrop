@@ -313,7 +313,7 @@ deleted, which History offers once Drafts no longer lists it.
 from R2. It is refused while a destination is scheduled, uploading or processing.
 Publishing history stays. Migration 0006 must be applied before this code is
 deployed. The privacy policy and terms live in `apps/web/src/legal/policy.ts` and are part of
-every build. Sign-in, the connections page and the account page link to them, and signing
+every build, as files of their own (see **Changelog and guides**). Sign-in, the connections page and the account page link to them, and signing
 in means agreeing to them.
 
 Who runs the site is set where it is built, as environment variables or in a `.env` file
@@ -321,6 +321,28 @@ in the top folder: `VITE_OPERATOR_NAME` (legal name), `VITE_OPERATOR_CONTACT` (p
 email) and `VITE_OPERATOR_COUNTRY` (whose law applies). The pages say which of them are
 missing. **All three are still missing, and YouTube requires the contact.** Set them, and
 have the text reviewed, before anyone else connects a real account.
+
+#### Changelog and guides
+`/changelog`, `/guides/*`, `/privacy` and `/terms` are whole HTML files, which `apps/web/pages.ts`
+writes during the build, along with `sitemap.xml`. They need no JavaScript, so search engines
+read them as they are.
+
+To add to the changelog, put an entry first in `apps/web/src/pages/changelog.ts`. Once a week is
+plenty: group what people would notice and leave out the rest. Say nothing that isn't live for
+everyone. Screenshots come from the made-up data (`/?data=demo` in development), never from a
+real account. Each needs four, in `apps/web/public/changelog/`, so that it fits the reader's theme
+and screen: `<name>-light.webp` and `<name>-dark.webp` at 1800 × 1125, and the same of the phone
+layout as `<name>-light-phone.webp` and `<name>-dark-phone.webp` at 780 × 1280. Guides are in `guides.ts` next to it. New ones also go in `llms.txt`.
+
+#### Search engines and AI assistants
+ChatGPT, Claude and Perplexity find the site with crawlers of their own, and `robots.txt` lets all of
+them in. Its `Content-Signal` line also allows training; change `ai-train` to `no` to stop that.
+An address that isn't a page gets a real 404, and `_headers` keeps the copies of the site at
+workers.dev out of search results. A new page of the app has to be added to `shown` in
+`apps/api/src/index.ts`, or it gets that 404 too.
+
+After a deploy that adds or changes a page, run `pnpm indexnow`. It tells Bing and the other search
+engines in IndexNow right away. Google doesn't take part: use Search Console for it.
 
 #### Account deletion and YouTube retention
 `DELETE /api/users/:id` erases the signed-in creator's records, sessions and R2

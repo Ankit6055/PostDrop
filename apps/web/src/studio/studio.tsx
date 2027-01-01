@@ -1,4 +1,4 @@
-import { Scheduled, Clapperboard, CloudUpload, Drafts, Plus, X } from '../shared/icons'
+import { SaveDraft, Scheduled, Clapperboard, CloudUpload, Drafts, Plus, X } from '../shared/icons'
 import '@fontsource-variable/inter'
 import './ui-sdk.css'
 import { Posts } from './dashboard'
@@ -948,6 +948,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
               disabled={busy}
               onClick={keepDraft}
             >
+              <SaveDraft />
               Save draft
             </button>
           </Head>

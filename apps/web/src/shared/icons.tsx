@@ -105,6 +105,12 @@ export const TriangleAlert = icon(
 )
 
 // Accounts and preferences
+export const AllAccounts = icon(
+  <g strokeWidth="2.7">
+    <circle cx="11.6" cy="12" r="4.2" />
+    <path d="M15.8 8v5.2c0 4.5 6.2 3.6 6.2-1.2a10 10 0 1 0-4.9 8.6" />
+  </g>,
+)
 export const Accounts = icon(
   <g {...solid}>
     <circle cx="8.5" cy="7.5" r="4" />

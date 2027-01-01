@@ -46,6 +46,7 @@ function Again({
         renew ? reconnect(account).catch((e) => say(e.message)) : retry()
       }
     >
+      <RefreshCw />
       {renew ? 'Reconnect' : 'Try again'}
     </button>
   )
@@ -81,6 +82,7 @@ export function Notice({
   retry,
   action = retry && (
     <button type="button" className="quiet" onClick={retry}>
+      <RefreshCw />
       Try again
     </button>
   ),

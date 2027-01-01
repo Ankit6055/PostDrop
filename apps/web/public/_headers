@@ -1,5 +1,5 @@
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-pJ57bRXXY16emdeiD1267p3HgVlaRyQg1cnMCDHuoiQ='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://lh3.googleusercontent.com https://*.cdninstagram.com https://*.fbcdn.net https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com https://media.licdn.com; media-src 'self' blob:; connect-src 'self' https://*.r2.cloudflarestorage.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-7hGDhygRN+IWwskCJ1tW6BoAFtyDMzews3BH3d0NY1Y='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://lh3.googleusercontent.com https://*.cdninstagram.com https://*.fbcdn.net https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com https://media.licdn.com; media-src 'self' blob:; connect-src 'self' https://*.r2.cloudflarestorage.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000
@@ -14,3 +14,15 @@
 
 /*.svg
   Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+# Where agents find what the site is about, without reading the page.
+/
+  Link: </llms.txt>; rel="describedby"; type="text/plain", </sitemap.xml>; rel="sitemap"; type="application/xml"
+
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+
+# The same site at its workers.dev address, and every preview. Only
+# postdrop.stream belongs in search results.
+https://:version.:subdomain.workers.dev/*
+  X-Robots-Tag: noindex

@@ -2,54 +2,11 @@
 @import 'tailwindcss';
 @source not '../test';
 
-/* Both palettes set the same names. The studio has its own pair. */
+/* One design in two palettes, for the home page and the studio alike. Themes only
+   swap colors, never sizes or layout: the canvas is the darkest, and whatever
+   sits closer is lighter. Orange marks only the next step. */
 :root {
   color-scheme: light;
-  --paper: #fff8ef;
-  --surface: #fff;
-  --soft: #f6eae0;
-  --ink: #141414;
-  --headline: #470e00;
-  --muted: #594e48;
-  --line: #ead9cd;
-  --accent: #c23c18;
-  --action: #eb5a37;
-  --button: linear-gradient(#d8400a, #bc3204);
-  --rim: #bb3205;
-  --tint: #ffe9dc;
-  --success: #16734f;
-  --danger: #ab2b14;
-  --walk: #fff2e5;
-  --hover: #eedccf;
-  --shadow: 0 12px 38px #4710000d;
-  --display: 'DM Sans Variable', Arial, sans-serif;
-  font: 16px/1.5 var(--display);
-  color: var(--ink);
-  background: var(--paper);
-  -webkit-font-smoothing: antialiased;
-}
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --paper: #171412;
-  --surface: #24211f;
-  --soft: #2c2826;
-  --ink: #fff9f5;
-  --headline: #ffeade;
-  --muted: #c9bfba;
-  --line: #49403b;
-  --accent: #ff916a;
-  --action: #ff7544;
-  --tint: #3b251d;
-  --success: #80dbad;
-  --danger: #ff9988;
-  --walk: #1e1a18;
-  --hover: #403936;
-  --shadow: 0 12px 38px #08030240;
-}
-/* One design in two palettes. Themes only swap colors, never sizes or layout:
-   the canvas is the darkest, and whatever sits closer is lighter. Orange marks
-   only the next step. */
-:root[data-studio] {
   --paper: #eeeeef;
   --main: #f8f8f9;
   --surface: #fff;
@@ -68,9 +25,14 @@
   --danger: #b42318;
   --lift: 0 1px 2px #00000012;
   --shadow: 0 0 0 1px var(--line), 0 12px 32px #0000001f;
-  --display: 'Inter Variable', system-ui, sans-serif;
+  --display: 'DM Sans Variable', Arial, sans-serif;
+  font: 16px/1.5 var(--display);
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
 }
-:root[data-theme='dark'][data-studio] {
+:root[data-theme='dark'] {
+  color-scheme: dark;
   --paper: #08090a;
   --main: #0f1011;
   --surface: #151617;
@@ -89,6 +51,30 @@
   --danger: #ff9086;
   --lift: 0 1px 1px #0000004d;
   --shadow: 0 0 0 1px var(--line), 0 16px 40px #000000a6;
+}
+:root[data-studio] {
+  --display: 'Inter Variable', system-ui, sans-serif;
+}
+/* The sign-in page takes its colors from the sunrise behind it. */
+:root[data-sign-in] {
+  --paper: #fff8ef;
+  --surface: #fff;
+  --ink: #141414;
+  --headline: #470e00;
+  --muted: #594e48;
+  --accent: #c23c18;
+  --tint: #ffe9dc;
+  --danger: #ab2b14;
+}
+:root[data-theme='dark'][data-sign-in] {
+  --paper: #171412;
+  --surface: #24211f;
+  --ink: #fff9f5;
+  --headline: #ffeade;
+  --muted: #c9bfba;
+  --accent: #ff916a;
+  --tint: #3b251d;
+  --danger: #ff9988;
 }
 
 /* The tab bar of phones floats this far from the bottom edge, and clear of the
@@ -203,8 +189,6 @@
   --color-tint: var(--tint);
   --color-success: var(--success);
   --color-danger: var(--danger);
-  --color-walk: var(--walk);
-  --color-hover: var(--hover);
   --shadow-lift: var(--lift);
   --shadow-float: var(--shadow);
 }
@@ -446,19 +430,17 @@
     letter-spacing: -0.015em;
   }
   .primary {
-    color: white;
-    background: var(--button);
+    color: #fff;
+    background: var(--action);
     box-shadow:
-      inset 0 3px 4px #ffb17c,
-      inset 0 -2px 1px var(--rim);
-  }
-  /* Only outside the studio, where buttons stay in place. */
-  @variant mouse {
-    .primary:where(:not(.studio *)):hover:enabled,
-    a.primary:where(:not(.studio *)):hover {
-      color: white;
-      box-shadow: 0 6px 18px #de582939;
-      transform: translateY(-2px);
+      var(--lift),
+      inset 0 0 0 1px #00000014,
+      inset 0 1px 0 #ffffff2e;
+    @variant mouse {
+      &:hover:not(:disabled) {
+        color: #fff;
+        background: var(--press);
+      }
     }
   }
   .platform {
@@ -480,6 +462,9 @@
     background-image: url('/journeys.webp');
     background-size: 300% 100%;
     background-position: 50% 50%;
+    @media (max-width: 760px) {
+      background-image: url('/journeys-768.webp');
+    }
   }
   .photo0 {
     background-position: left center;
@@ -516,21 +501,9 @@
     font-family: 'DM Sans Variable', sans-serif;
   }
   .studio :is(.primary, .secondary, .quiet) {
-    @apply min-h-8.5 transform-none gap-1.5 rounded-control border-0 px-3 py-0 text-sm font-[520] tracking-[-0.006em] whitespace-nowrap max-md:min-h-9.5;
+    @apply min-h-8.5 gap-1.5 rounded-control border-0 px-3 py-0 text-sm font-[520] tracking-[-0.006em] whitespace-nowrap max-md:min-h-9.5;
   }
   .studio .primary {
-    color: #fff;
-    background: var(--action);
-    box-shadow:
-      var(--lift),
-      inset 0 0 0 1px #00000014,
-      inset 0 1px 0 #ffffff2e;
-    @variant mouse {
-      &:hover:not(:disabled) {
-        color: #fff;
-        background: var(--press);
-      }
-    }
     &:disabled {
       opacity: 1;
       color: var(--muted);

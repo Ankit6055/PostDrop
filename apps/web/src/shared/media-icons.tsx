@@ -94,3 +94,25 @@ export const VolumeX = icon(
     <path d="m16.5 9.5 5 5m-5 0 5-5" />
   </>,
 )
+
+export const SaveDraft = icon(
+  <>
+    <path {...tint} d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4-7 4z" />
+    <path d="m9 10 2 2 4-4" />
+  </>,
+)
+export const Reply = icon(
+  <path {...tint} d="M10 4 2 11l8 7v-4c5 0 9 1 12 6-1-9-5-12-12-12z" />,
+)
+export const Captions = icon(
+  <>
+    <rect {...tint} x="2" y="4" width="20" height="16" rx="4" />
+    <path d="M6 11h3m4 0h5M6 15h6m4 0h2" />
+  </>,
+)
+export const PlaylistAdd = icon(
+  <>
+    <path d="M3 5h15M3 10h10M17 13v8m-4-4h8" />
+    <path {...solid} d="M3 14q0-1.4 1.2-.7l5 3q1.2.7 0 1.4l-5 3Q3 21.4 3 20z" />
+  </>,
+)

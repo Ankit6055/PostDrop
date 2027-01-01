@@ -2,6 +2,7 @@ import {
   ChevronRight,
   Check,
   EyeOff,
+  History,
   House,
   Image,
   LogOut,
@@ -290,6 +291,17 @@ export function Profile({
           <a className={item} href="/home">
             <House className="text-muted" />
             Home page
+          </a>
+          {/* Beside the studio, so nothing unsaved is in the way. */}
+          <a
+            className={item}
+            href="/changelog"
+            target="_blank"
+            rel="noreferrer"
+            onClick={close}
+          >
+            <History className="text-muted" />
+            What’s new
           </a>
         </div>
         <div>

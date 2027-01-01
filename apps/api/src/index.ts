@@ -149,15 +149,24 @@ jobRoutes(app)
 insightRoutes(app)
 videoRoutes(app)
 
-// Every page is the same file, and the address says what it shows. A file that
-// is gone must not get that page: as a script it can't run, and a browser that
-// keeps it shows nothing, even after a refresh.
+// The pages of the app are the same file, and the address says what it shows.
+// Any other address is a real 404, or search engines would take each one for a
+// copy of the home page. A file that is gone gets no page at all: as a script it
+// can't run, and a browser that keeps it shows nothing, even after a refresh.
 const file = /^\/api\/|\.[^/]*$/
-app.get('*', async (c) =>
-  file.test(c.req.path)
-    ? c.text('Not found', 404, { 'Cache-Control': 'no-store' })
-    : c.env.ASSETS.fetch(new Request(new URL('/', c.req.url), c.req.raw)),
-)
+const shown = /^\/(home|sign-in|sign-up)?\/?$/
+app.get('*', async (c) => {
+  if (file.test(c.req.path))
+    return c.text('Not found', 404, { 'Cache-Control': 'no-store' })
+  if (shown.test(c.req.path))
+    return c.env.ASSETS.fetch(new Request(new URL('/', c.req.url), c.req.raw))
+  // Without the request's own headers, which could get a 304 and no page.
+  const page = await c.env.ASSETS.fetch(new URL('/404', c.req.url))
+  const headers = new Headers(page.headers)
+  headers.delete('ETag')
+  headers.set('Cache-Control', 'no-store')
+  return new Response(page.body, { status: 404, headers })
+})
 
 export { PublishWorkflow } from './publishing/workflow'
 export default {

@@ -1,4 +1,4 @@
-import type { IconComponent } from './icons'
+import { AllAccounts, Plus, type IconComponent } from './icons'
 import {
   useLayoutEffect,
   useRef,
@@ -197,6 +197,7 @@ export function Empty({
       <p>{children}</p>
       {'href' in action ? (
         <a className="secondary mt-3.5" href={action.href}>
+          <Plus />
           {action.label}
         </a>
       ) : (
@@ -208,6 +209,7 @@ export function Empty({
             action.run()
           }}
         >
+          <AllAccounts />
           {action.label}
         </button>
       )}

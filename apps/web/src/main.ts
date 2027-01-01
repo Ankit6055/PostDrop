@@ -83,9 +83,13 @@ function renderUnavailable(retry: () => void) {
     .addEventListener('click', retry)
 }
 
+// Whether someone signed in here before, or is on the way back from Google.
 function hasSessionHint() {
   try {
-    return localStorage.getItem('postdrop-signed-in') === '1'
+    return (
+      localStorage.getItem('postdrop-signed-in') === '1' ||
+      !!sessionStorage.getItem('postdrop-signing-in')
+    )
   } catch {
     return false
   }
@@ -100,14 +104,6 @@ function setSessionHint(signedIn: boolean) {
 }
 
 async function route() {
-  // Policies stay readable without a session or a working API.
-  if (location.pathname === '/privacy' || location.pathname === '/terms') {
-    // index.html names the home page, which would hide these from search.
-    document.querySelector<HTMLLinkElement>('link[rel=canonical]')!.href =
-      'https://postdrop.stream' + location.pathname
-    const { mountLegal } = await import('./legal/legal')
-    return mountLegal(app, location.pathname)
-  }
   const path = location.pathname
   const isAuthPage = path === '/sign-in' || path === '/sign-up'
   // Overlap likely route bundle download with the session check.
@@ -119,11 +115,19 @@ async function route() {
     !isAuthPage && !studioMod ? import('./landing/landing') : undefined
   const signInMod = isAuthPage ? import('./sign-in/sign-in') : undefined
 
+  // Someone who hasn't signed in here sees the home page right away. If they
+  // turn out to have a session, the page they should get replaces it below.
+  const early =
+    landingMod && !hasSessionHint()
+      ? (await landingMod).mountLanding(app)
+      : undefined
+
   const { authClient } = await import('./lib/auth-client.ts')
   const { data, error } = await authClient
     .getSession()
     .catch(() => ({ data: null, error: true }))
   if (error) {
+    if (early) return
     if (path === '/' || path === '/home') {
       const { mountLanding } = await (landingMod ?? import('./landing/landing'))
       return mountLanding(app)
@@ -131,6 +135,7 @@ async function route() {
     return renderUnavailable(start)
   }
   if (data?.user) {
+    early?.unmount()
     setSessionHint(true)
     if (sessionStorage.getItem('postdrop-signing-in')) {
       sessionStorage.removeItem('postdrop-signing-in')
@@ -151,6 +156,7 @@ async function route() {
     })
   }
   setSessionHint(false)
+  if (early) return
   if (isAuthPage) return renderAuth(authClient, signInMod)
   const { mountLanding } = await (landingMod ?? import('./landing/landing'))
   mountLanding(app)

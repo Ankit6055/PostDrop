@@ -54,10 +54,31 @@ async function server() {
     assert.equal(r.status, 404, path)
     assert.equal(r.headers.get('cache-control'), 'no-store', path)
   }
-  for (const path of ['sign-in', 'sign-up', 'privacy', 'terms', 'home']) {
+  for (const path of ['sign-in', 'sign-up', 'home']) {
     const r = await get(path)
     assert.equal(r.status, 200, path)
     assert.equal(await r.text(), home, path)
+    assert.match(r.headers.get('content-security-policy'), /script-src/, path)
+    assert.match(r.headers.get('cache-control'), /must-revalidate/, path)
+  }
+  for (const path of ['nothing', 'changelog/nothing']) {
+    const r = await get(path)
+    assert.equal(r.status, 404, path)
+    assert.match(await r.text(), /name="robots" content="noindex"[\s\S]*There’s no page here/, path)
+    assert.match(r.headers.get('content-security-policy'), /script-src/, path)
+  }
+  // What crawlers and agents ask for first.
+  const about = await get('llms.txt')
+  assert.equal(about.headers.get('content-type'), 'text/plain; charset=utf-8')
+  assert.match((await get('')).headers.get('link'), /<\/llms\.txt>; rel="describedby"/)
+  assert.match(await (await get('robots.txt')).text(), /^Content-Signal: search=yes/m)
+  // Only the copies at workers.dev stay out of search engines.
+  assert.equal(about.headers.get('x-robots-tag'), null)
+  // These are files of their own, which need no app.
+  for (const path of ['changelog', 'guides/instagram-reel-300-mb-limit', 'privacy', 'terms']) {
+    const r = await get(path)
+    assert.equal(r.status, 200, path)
+    assert.ok((await r.text()).includes(`rel="canonical" href="https://postdrop.stream/${path}"`), path)
     assert.match(r.headers.get('content-security-policy'), /script-src/, path)
     assert.match(r.headers.get('cache-control'), /must-revalidate/, path)
   }
@@ -68,7 +89,8 @@ async function once(name, ending, answer, user) {
   const { p, settled, lose, close } = await tab({ user })
   await lose(`**/static/${name}-*.${ending}`, answer)
   await p.goto(url)
-  await p.locator('main h1').first().waitFor()
+  // A creator who hasn't been here before sees the home page for a moment.
+  await p.locator((user ? '[data-studio] ' : '') + 'main h1').first().waitFor()
   await settled(2)
   assert.equal(await p.getByText('PostDrop didn’t load').isVisible(), false)
   await close()

@@ -1,5 +1,5 @@
 import { PlatformIcon } from '../shared/brand'
-import { Scheduled, Send } from '../shared/icons'
+import { Clock, Plus, RefreshCw, Scheduled, Send } from '../shared/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { expired, type Account, type Platform } from '../accounts/accounts'
 import {
@@ -628,6 +628,7 @@ export function Publishing({
                           }
                           onClick={() => ask('publish', [r])}
                         >
+                          <Send />
                           {demo ? 'Simulate now' : 'Publish now'}
                         </button>
                       )}
@@ -637,6 +638,7 @@ export function Publishing({
                         aria-label={'Change time for ' + r.label}
                         onClick={() => ask('schedule', [r], slot ?? job.due)}
                       >
+                        <Clock />
                         Change time
                       </button>
                       <button
@@ -657,6 +659,7 @@ export function Publishing({
                       aria-label={'Retry ' + r.label}
                       onClick={() => ask('publish', [r])}
                     >
+                      <RefreshCw />
                       Retry
                     </button>
                   )}
@@ -669,6 +672,7 @@ export function Publishing({
                       }
                       onClick={() => ask('resume', [r])}
                     >
+                      <RefreshCw />
                       {reconnect ? 'Resume' : 'Check again'}
                     </button>
                   ) : (
@@ -681,6 +685,7 @@ export function Publishing({
                         aria-label={'Reconnect ' + r.label}
                         onClick={() => manage(r.provider, r.account)}
                       >
+                        <RefreshCw />
                         Reconnect
                       </button>
                     )
@@ -719,9 +724,10 @@ export function Publishing({
                       <div className={acts}>
                         <button
                           type="button"
-                          className="secondary"
+                          className="secondary max-w-full whitespace-normal"
                           onClick={() => manage(p)}
                         >
+                          <Plus />
                           Connect {platformName[p]}
                         </button>
                       </div>
@@ -754,6 +760,7 @@ export function Publishing({
               disabled={paused && changes.some((r) => !('drop' in r))}
               onClick={() => ask('update', changes)}
             >
+              <Scheduled />
               {rearranged
                 ? 'Update schedule'
                 : outdated.length === 1
