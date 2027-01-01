@@ -31,7 +31,7 @@ ${picture('move-a-scheduled-post', 'The Scheduled page, with posts grouped by da
     title: 'Analytics that start with your newest post',
     body: `
 <p>A post shows up in Analytics soon after it goes out, with the numbers the platform has so far. Before, it could take days.</p>
-${picture('analytics', 'Analytics of a sample Instagram account: followers, views, reach, interactions and engagement, above a chart of views by day.')}
+${picture('analytics', 'Analytics of a sample Instagram account: its followers, views and reach in the last 30 days.')}
 <ul>
 <li><b>More about each account.</b> See how a post grows, what did best, who interacted and, on Instagram, when your followers are online.</li>
 <li><b>Clear about gaps.</b> If a platform doesn’t answer, the rest still loads, and the page says what is missing or older.</li>
@@ -59,7 +59,7 @@ ${picture('accounts', 'The Connected accounts page with one sample Instagram acc
     title: 'Publishing to YouTube Shorts is on',
     body: `
 <p>PostDrop now publishes real posts. Connect a YouTube channel, upload a video, and post it right away or schedule it. Nothing goes out until you confirm it.</p>
-${picture('create', 'The Create page with a Reel caption and a Short title side by side with a phone that previews the post.')}
+${picture('create', 'The Create page, where a phone previews the post with its cover.')}
 <ul>
 <li><b>Covers from the preview.</b> Pick a frame of your video or use your own image, and see it on the phone as you choose.</li>
 <li><b>Follow each post.</b> After you publish, see how far it has got on every account.</li>
