@@ -168,6 +168,31 @@ try {
   await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
   assert.equal((await get('/jobs')).find((j) => j.status === 'scheduled').title, 'Better')
 
+  // An account that is refused doesn't cost the post its old place.
+  const refuse = (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 409, json: { error: 'Choose another day.' } })
+      : route.continue()
+  await p.route('**/api/jobs', refuse)
+  await say('On Instagram instead', ({ plan }) => [
+    ['plan_post', { note: '', plan: { ...plan, destinations: [{ account: ig, at: day + 'T22:00' }] } }],
+  ])
+  // It was there before, and canceled, so this is a retry.
+  await p.route('**/api/jobs/*', (route) =>
+    route.request().postDataJSON().action === 'retry'
+      ? route.fulfill({ status: 409, json: { error: 'Choose another day.' } })
+      : route.continue(),
+  )
+  await card.getByRole('button', { name: 'Update schedule' }).click()
+  await card.getByText('Choose another day.').waitFor()
+  await p.getByText('Sample channel stays scheduled until the rest goes through.').waitFor()
+  assert.deepEqual(await times(), { youtube: day + 'T23:30' })
+  await p.unroute('**/api/jobs', refuse)
+  await p.unroute('**/api/jobs/*')
+  await card.getByRole('button', { name: 'Update schedule' }).click()
+  await card.locator('.strip').getByText('Scheduled', { exact: true }).waitFor()
+  assert.deepEqual(await times(), { instagram: day + 'T22:00' })
+
   // Another video is another post. This one goes out at once.
   await p.getByRole('button', { name: '@sample.creator' }).click()
   await attach('second.mp4', another)

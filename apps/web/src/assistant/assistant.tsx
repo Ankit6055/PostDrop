@@ -299,6 +299,12 @@ export function Assistant({
       try {
         for (const c of changes) {
           if (c.kind === 'cancel') {
+            // These come last. One whose replacement was refused stays, or
+            // nothing would go out at all.
+            if (Object.keys(failed).length) {
+              say(`${c.label.trim()} stays scheduled until the rest goes through.`)
+              continue
+            }
             await api(
               '/jobs/' + c.job.id,
               { action: 'cancel', version: c.job.version },
