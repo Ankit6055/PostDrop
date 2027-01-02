@@ -141,7 +141,7 @@ const platforms = { instagram: /insta|\big\b|reels?\b/i, youtube: /youtube|\byt\
 
 // Turns what the model filled in into a plan, or says what's wrong with it.
 export function settlePlan(
-  { note: _, named, memory, removed, destinations, ...rest }: z.infer<typeof proposal>,
+  { note, named, memory, removed, destinations, ...rest }: z.infer<typeof proposal>,
   accounts: Map<string, Known>,
   now: string,
   // What the creator said in this conversation, and has saved, by its name.
@@ -226,19 +226,25 @@ export function settlePlan(
     return heard.barred?.includes(provider) && !kept.has(id) && !heard.asked?.has('unfit ' + id)
   })
   if (unfit.length && heard.asked) {
+    const fit = destinations.filter((d) => !heard.barred?.includes(find(d.account).provider)).map((d) => d.account)
+    heard.asked.add('silent')
     for (const d of unfit) heard.asked.add('unfit ' + find(d.account).id)
-    refuse(`${unfit.map((d) => d.account).join(' and ')} can’t be posted to now, for the reason given with the video or the account. Take it out of destinations, and of named, and say why in note. If nothing is left, don’t plan, and say why in text.`)
+    refuse(`${unfit.map((d) => d.account).join(' and ')} can’t be posted to now, for the reason given with the video or the account. ${fit.length ? `Plan only ${fit.join(' and ')}, which can be posted to, and say in note why the rest is left out` : 'Don’t plan, and say why in text'}.`)
   }
   // No default is left out without a word. This comes before the hours, so that
   // those are asked about for all accounts at once.
   if (!current && !named.length && !chosen && heard.asked && !heard.asked.has('missing')) {
     const given = destinations.map((d) => find(d.account))
-    const missing = [...accounts]
-      .filter(([, a]) => a.usual && !heard.barred?.includes(a.provider) && !given.some((g) => g.id === a.id))
-      .map(([ref]) => ref)
+    const left = [...accounts].filter(([, a]) => a.usual && !given.some((g) => g.id === a.id))
+    const missing = left.filter(([, a]) => !heard.barred?.includes(a.provider)).map(([ref]) => ref)
+    const silent = left.filter(([, a]) => heard.barred?.includes(a.provider)).map(([ref]) => ref)
     if (given.length && given.every((g) => g.usual) && missing.length) {
       heard.asked.add('missing')
       refuse(`named is empty, so this goes to every default, but ${missing.join(' and ')} isn’t in destinations. Add it. Only if the creator left it out themselves, send the same plan again, or put the platforms they asked for in named.`)
+    }
+    if (given.length && silent.length && !note.trim() && !heard.asked.has('silent')) {
+      heard.asked.add('silent')
+      refuse(`${silent.join(' and ')} is a default, and rightly left out, but the creator doesn’t know why. Send the same plan again, and say why in note.`)
     }
   }
   let list = destinations.map(({ account, said: claimed, words, at }) => {

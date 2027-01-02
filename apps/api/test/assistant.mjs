@@ -454,12 +454,20 @@ test('a post that is out keeps its time while another one moves', async (t) => {
   assert.deepEqual(outputs[0].plan.destinations, [{ account: ig, at: out.at }, { account: yt, at: moved.at }])
 })
 test('a default that can’t take the video may be left out', async (t) => {
-  const only = ['plan_post', proposed({ destinations: [to('a1', null, null)] })]
+  const only = ['plan_post', proposed({ note: 'YouTube takes 3 minutes at most.', destinations: [to('a1', null, null)] })]
   const long = world(t, [answer(only)])
   long.db.prepare('UPDATE media_assets SET info=?').run(facts.replace('"duration":4', '"duration":240'))
   const { outputs } = await long.chat('Post this', { usual: [ig, yt], video: { id: video, name: 'chai.mp4' } })
   assert.match(long.told(), /can’t go to YouTube/)
   assert.deepEqual(outputs[0].plan.destinations, [{ account: ig, at: null }])
+})
+test('a default is never left out without a reason', async (t) => {
+  const plan = (note) => answer(['plan_post', proposed({ note, destinations: [to('a1', null, null)] })])
+  const w = world(t, [plan(' '), plan('It is too long for YouTube.')])
+  w.db.prepare('UPDATE media_assets SET info=?').run(facts.replace('"duration":4', '"duration":240'))
+  const { outputs } = await w.chat('Post this', { usual: [ig, yt], video: { id: video, name: 'chai.mp4' } })
+  assert.equal(outputs[0].note, 'It is too long for YouTube.')
+  assert.match(JSON.stringify(w.sent[1].input), /rightly left out/)
 })
 test('an account that can’t take the video is taken out again', async (t) => {
   const plan = (...refs) => answer(['plan_post', proposed({ destinations: refs.map((a) => to(a, null, null)) })])
@@ -467,6 +475,14 @@ test('an account that can’t take the video is taken out again', async (t) => {
   w.db.prepare('UPDATE media_assets SET info=?').run(facts.replace('"duration":4', '"duration":240'))
   const { outputs } = await w.chat('Post this', { usual: [ig, yt], video: { id: video, name: 'chai.mp4' } })
   assert.deepEqual(outputs[0].plan.destinations, [{ account: ig, at: null }])
+})
+test('no other platform takes the place of one that can’t take the video', async (t) => {
+  const plan = (ref) => answer(['plan_post', proposed({ named: ['youtube'], destinations: [to(ref, null, null)] })])
+  const w = world(t, [plan('a2'), plan('a1'), answer('YouTube can’t take this video.')])
+  w.db.prepare('UPDATE media_assets SET info=?').run(facts.replace('"duration":4', '"duration":240'))
+  const { outputs } = await w.chat('Post this on YouTube', { usual: [ig, yt], video: { id: video, name: 'chai.mp4' } })
+  assert.deepEqual(outputs, [])
+  assert.match(JSON.stringify(w.sent[1].input), /Don’t plan, and say why in text/)
 })
 test('a default that can take the video is asked about', async (t) => {
   const plan = (...refs) => answer(['plan_post', proposed({ destinations: refs.map((a) => to(a, null, null)) })])
