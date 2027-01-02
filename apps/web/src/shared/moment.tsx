@@ -12,7 +12,7 @@ import {
 import { Listbox, ListboxItem } from '@ui-sdk/react/listbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { CalendarDays, ChevronLeft, ChevronRight } from './icons'
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { local, zone } from '../publishing/delivery'
 import { firstDay, nextFree } from './dates'
 import { useTouch } from './page'
@@ -32,7 +32,7 @@ export function MomentField({
   set,
   late,
 }: {
-  label: string
+  label: ReactNode
   // As in 2026-12-31T18:00, or nothing yet.
   value: string
   set: (value: string) => void

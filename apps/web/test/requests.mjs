@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { setImmediate as settled } from 'node:timers/promises'
 import { api, endSession, patiently, upload } from '../src/shared/api.ts'
-import { forget, recall, release, remember } from '../src/shared/keep.ts'
+import { forget, forgetAll, recall, release, remember } from '../src/shared/keep.ts'
 import { empty } from '../src/compose/draft.ts'
 import { learn, withUsual } from '../src/compose/usual.ts'
 
@@ -44,14 +44,32 @@ const answers = (t, fn) => {
 test('a refresh starts over, while leaving by itself keeps the work once', () => {
   page()
   const work = { user: 'u', id: '1' }
+  sessionStorage.setItem('postdrop-work', JSON.stringify(work))
+  // React may read it more than once before the view shows.
+  assert.deepEqual(recall('u'), work)
+  assert.deepEqual(recall('u'), work)
   remember(work)
   assert.equal(recall('u'), null)
   release()
   assert.deepEqual(recall('u'), work)
-  assert.equal(recall('u'), null)
   // What changes on the way out is kept too.
   remember({ ...work, slot: 5 })
   assert.deepEqual(recall('u'), { ...work, slot: 5 })
+})
+test('Chat and Create keep their work apart', () => {
+  page()
+  const [mine, chat] = [{ user: 'u', id: '1' }, { user: 'u', plan: 1 }]
+  remember(mine)
+  remember(chat, 'chat')
+  assert.deepEqual(recall('u', 'chat'), chat)
+  assert.deepEqual(recall('u'), mine)
+  remember(chat, 'chat')
+  forget()
+  assert.equal(recall('u'), null)
+  assert.deepEqual(recall('u', 'chat'), chat)
+  remember(chat, 'chat')
+  forgetAll()
+  assert.equal(recall('u', 'chat'), null)
 })
 test('a request sends JSON or a file, and resolves to the answer', async (t) => {
   page()

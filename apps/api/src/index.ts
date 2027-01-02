@@ -15,6 +15,8 @@ import { gather } from './insights/stories'
 import { track } from './insights/track'
 import { videoRoutes } from './videos/videos'
 import { draftRoutes } from './publishing/drafts'
+import { chatRoutes } from './assistant/chat'
+import { memoryRoutes } from './assistant/memories'
 import { jobRoutes } from './publishing/jobs'
 import { recover } from './publishing/dispatch'
 import { retain } from './accounts/retention'
@@ -146,6 +148,8 @@ accountRoutes(app)
 pictureRoutes(app)
 draftRoutes(app)
 jobRoutes(app)
+memoryRoutes(app)
+chatRoutes(app)
 insightRoutes(app)
 videoRoutes(app)
 

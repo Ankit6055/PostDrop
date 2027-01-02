@@ -68,11 +68,18 @@ for group in test:publishing test:accounts; do
   pnpm run "$group" >"$D1_STATE/$group.log" 2>&1 &
   pids="$pids $!"
 done
-for group in test:worst test:planning test:switcher test:update test:reschedule test:phone; do
+# All the browsers at once would starve each other.
+for group in test:planning test:switcher test:chat; do
   pnpm run "$group" &
   pids="$pids $!"
 done
 pnpm run test:web || failed=1
+for pid in $pids; do wait "$pid" || failed=1; done
+pids=
+for group in test:worst test:update test:reschedule test:phone; do
+  pnpm run "$group" &
+  pids="$pids $!"
+done
 for pid in $pids; do wait "$pid" || failed=1; done
 for log in "$D1_STATE"/test:*.log; do
   grep -E '^(✖|ℹ (pass|fail|all files|Error: .*coverage))' "$log" || true

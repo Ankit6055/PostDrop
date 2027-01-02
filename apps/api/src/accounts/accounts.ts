@@ -113,7 +113,7 @@ export async function unseal(e: Env, context: string, value: string) {
   )
 }
 // A platform opens once PostDrop has its keys. The demo needs none.
-const opened = (e: Env, p: string) =>
+export const opened = (e: Env, p: string) =>
   mode(e) === 'demo' ||
   !!(p === 'instagram'
     ? e.IG_CLIENT_ID && e.IG_CLIENT_SECRET && e.IG_CONFIG_ID && e.IG_VERSION

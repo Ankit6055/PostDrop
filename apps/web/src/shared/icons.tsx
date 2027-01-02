@@ -12,6 +12,13 @@ export const Compose = icon(
     <path {...solid} d="m8.1 14.8.8-3.5L15.3 5 19 8.7 12.7 15l-3.5.9a.9.9 0 0 1-1.1-1.1ZM16.6 3.7l1-1a2.62 2.62 0 0 1 3.7 3.7l-1 1z" />
   </>,
 )
+export const Chat = icon(
+  <>
+    <path {...tint} d="M3 12a8 8 0 0 1 8-8h2a8 8 0 0 1 0 16H5a2 2 0 0 1-2-2Z" />
+    <path d="M12.5 4H11a8 8 0 0 0-8 8v6a2 2 0 0 0 2 2h8a8 8 0 0 0 8-7" />
+    <path {...solid} d="M18.5 1.5q.5 3.5 4 4-3.5.5-4 4-.5-3.5-4-4 3.5-.5 4-4ZM11 8.5q.5 3.5 4 4-3.5.5-4 4-.5-3.5-4-4 3.5-.5 4-4Z" />
+  </>,
+)
 export const CalendarDays = icon(
   <>
     <path {...tint} d="M3 9a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v1H3Z" />
@@ -51,6 +58,7 @@ export const History = icon(
 const line = (d: string) => icon(<path d={d} />)
 export const ArrowLeft = line('M21 12H3m7-7-7 7 7 7')
 export const ArrowRight = line('M3 12h18m-7-7 7 7-7 7')
+export const ArrowUp = line('M12 21V3m-7 7 7-7 7 7')
 export const ArrowDown = line('M12 3v18m-7-7 7 7 7-7')
 export const ArrowUpRight = line('M5 19 19 5M6 5h13v13')
 export const ArrowDownRight = line('M5 5l14 14M6 19h13V6')

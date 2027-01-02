@@ -24,9 +24,9 @@ import {
 // Grows with its text from 4 lines to 12, then scrolls. Browsers that can't size
 // a field to its text keep the resize handle. Not for every textarea, because
 // ui-sdk hides one in each dropdown.
-const writing =
+export const writing =
   'field-sizing-content min-h-[calc(4lh+16px)] max-h-[min(calc(12lh+16px),50dvh)] supports-[field-sizing:content]:resize-none'
-const visibilityGroups = [
+export const visibilityGroups = [
   {
     options: ['private', 'unlisted', 'public'].map((v) => ({
       value: v,
@@ -34,7 +34,7 @@ const visibilityGroups = [
     })),
   },
 ]
-const audienceGroups = [
+export const audienceGroups = [
   {
     options: [
       { value: 'kids', label: 'Yes' },

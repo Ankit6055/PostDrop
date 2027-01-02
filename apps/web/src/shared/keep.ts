@@ -15,46 +15,59 @@ export type Work = {
   // The time planned for it.
   slot?: number
 }
-const key = 'postdrop-work'
-let current: Work | null = null
+// Create and Chat each have work of their own.
+type Place = 'work' | 'chat'
+const current: Partial<Record<Place, { user: string }>> = {}
 let released = false
 // Written once the page is leaving by itself, so a refresh finds nothing. A phone
 // closes a page it has no room for while another app is open, and an iPhone doesn't
 // ask before it leaves or refreshes one. So there it's also written whenever the
 // page goes out of sight.
 export function store() {
-  if (!current) return
   try {
-    sessionStorage.setItem(key, JSON.stringify(current))
+    for (const [place, work] of Object.entries(current))
+      sessionStorage.setItem('postdrop-' + place, JSON.stringify(work))
   } catch {
     // Work can't be kept when storage is blocked.
   }
 }
-function clear() {
+function clear(place: Place) {
   try {
-    sessionStorage.removeItem(key)
+    sessionStorage.removeItem('postdrop-' + place)
   } catch {
     // Nothing was kept when storage is blocked.
   }
 }
-export function forget() {
-  current = null
-  clear()
+export function forget(place: Place = 'work') {
+  delete current[place]
+  clear(place)
 }
-export function remember(work: Work) {
-  current = work
+export function forgetAll() {
+  forget('work')
+  forget('chat')
+}
+export function remember<T extends { user: string } = Work>(
+  work: T,
+  place: Place = 'work',
+) {
+  // The page has it now, so a refresh after this starts over.
+  if (!current[place]) clear(place)
+  current[place] = work
   if (released) store()
 }
-// Work comes back once. A refresh after that starts over too.
-export function recall(user: string): Work | null {
+// Only reads, since React may start a view over before it shows. The work is
+// cleared once the view remembers or forgets it.
+export function recall<T extends { user: string } = Work>(
+  user: string,
+  place: Place = 'work',
+): T | null {
   try {
-    const work = JSON.parse(sessionStorage.getItem(key) ?? 'null')
+    const work = JSON.parse(sessionStorage.getItem('postdrop-' + place) ?? 'null')
     if (work?.user === user) return work
   } catch {
     // Unreadable work can't be restored.
-  } finally {
-    clear()
   }
+  clear(place)
   return null
 }
 

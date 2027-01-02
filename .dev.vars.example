@@ -16,6 +16,10 @@ TRUSTED_ORIGINS=http://localhost:5173
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 
+# The assistant in Chat. Without it, Chat says that it isn't set up.
+# OPENAI_API_KEY=
+# OPENAI_MODEL picks another model than gpt-6-luna.
+
 # Only for local Wrangler. Omit for real private R2.
 LOCAL_UPLOAD=true
 # R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY sign direct part PUTs.

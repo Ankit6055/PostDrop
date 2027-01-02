@@ -422,6 +422,28 @@ and connections leave the others out. The rules are in `studio/scope.ts`.
 - With more than 500 posts, `GET /api/jobs?in=` asks for those of the platforms and
   account IDs it lists.
 
+#### Chat
+Chat comes before Create. A creator adds a video, says where and when it should go out, and
+gets a card with the plan: accounts, times, text and labels. The card can be edited by hand
+or by saying more, and nothing is saved or sent before it's confirmed. Confirming saves an
+ordinary draft and uses the same `/api/jobs` as Create, so every limit and check there holds.
+
+- `POST /api/chat` (`assistant/chat.ts`) uses the Vercel AI SDK with OpenAI. The model has
+  three tools: show a plan, save a memory, forget one. None of them publishes. `plan.ts`
+  checks each plan, and tells the model why one can't be, such as a time that has passed.
+- Times are written by the creator's clock, without a zone, until the browser turns them
+  into a moment. Accounts are called `a1`, `a2` there, so their IDs never leave PostDrop.
+- The conversation lives in the page only, and a refresh starts over. Each message sends its
+  words again with the plan as it is on the card.
+- **Memory** is a list of up to 50 short preferences per creator, in `memories`. All of them
+  go along with every message. What a message says wins over them.
+- It needs `npx wrangler secret put OPENAI_API_KEY`. Without it, Chat says it isn't set up.
+  `OPENAI_MODEL` picks another model than `gpt-6-luna`. A creator can send 100 messages a
+  day, and everyone together 5,000 (`assistant_days`, by UTC day).
+- PostDrop can't publish to LinkedIn or other platforms, and the assistant says so.
+
+Apply migration 0018 before deploying this code.
+
 #### Calendar
 The calendar shows a week or a month of posts, and on a phone a list of days. A post
 to several accounts is one entry. Dragging it, or Change time in its details, moves

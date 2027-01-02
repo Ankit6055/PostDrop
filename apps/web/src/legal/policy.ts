@@ -49,6 +49,7 @@ export function policies(o: Operator) {
   <li><b>Your videos, images and drafts.</b> The files you upload, cover images made from them, their technical details such as length and size, and your captions, titles, descriptions and settings.</li>
   <li><b>Connected accounts.</b> If you connect Instagram or YouTube, we store that account’s ID, its name, and the access tokens needed to work for you. For YouTube, we also store the email address of the Google account you connected it with. The tokens are encrypted. We keep a link to the account’s profile picture for up to 7 days at a time, to show it next to the name.</li>
   <li><b>Statistics,</b> only if you allow them. When you open Analytics, we keep a copy of the answer from Instagram or YouTube: totals such as views, reach, watch time, likes and followers, summaries of your audience by age group, gender, country and city, the hours your followers are online, and the titles, links and numbers of your posts, of posts you’re a collaborator on, and of your stories. For a post you published with PostDrop, we also ask how many views, likes and comments it has by ourselves, during its first week, to show you how it grows. Instagram forgets a story’s numbers after a day, so for a week after you last looked at Analytics, we also read those by ourselves every few hours. For YouTube this also includes what people searched for to find you, how long they keep watching, how often each thumbnail was seen, and, if you allow it, your estimated revenue.</li>
+  <li><b>Memories,</b> only if you use Chat: the preferences you save or ask the assistant to remember. We also count how many messages you send it each day. The conversation itself stays in your browser tab, and we don’t store it.</li>
   <li><b>Publishing history.</b> For each post: the destination, the text you submitted, times, status, any error, and its link or ID.</li>
 </ul>
 <p>Our hosting provider also keeps short-term technical logs of requests and errors. We remove tokens and web addresses from the errors we log.</p>
@@ -79,6 +80,7 @@ export function policies(o: Operator) {
 <ul>
   <li><b>Instagram (Meta) and YouTube (Google)</b> receive the video, image and text of posts you send to them. For Instagram, we create private links to your video and cover that expire after one hour.</li>
   <li><b>Google and Meta</b> also deliver your profile picture, those of your connected accounts and the pictures of your posts in Analytics straight to your browser, so they can see your IP address.</li>
+  <li><b>OpenAI</b>, only when you send a message in Chat. It receives your message and the conversation so far, your memories, the plan you’re working on, your time zone, the names of the connected accounts you’re viewing, and your video’s file name, length and whether each platform takes it. It doesn’t receive the video itself, your email address, your access tokens or your statistics. OpenAI may keep messages and answers for up to 30 days to detect abuse, and doesn’t train its models on them by default, as its ${link('https://developers.openai.com/api/docs/guides/your-data', 'data controls')} explain.</li>
   <li><b>Cloudflare</b> hosts PostDrop, its database and your videos.</li>
   <li><b>Authorities</b>, if the law requires it.</li>
 </ul>
@@ -97,6 +99,7 @@ export function policies(o: Operator) {
 <h2>How long we keep it</h2>
 <ul>
   <li><b>Drafts, videos and images:</b> until you delete the draft. Its files are normally removed within minutes.</li>
+  <li><b>Memories:</b> until you delete them, or your account. The count of messages is deleted after about a week.</li>
   <li><b>Unfinished or unused uploads:</b> removed after about a day.</li>
   <li><b>Statistics:</b> copies are deleted a week after they were read, or when you disconnect the account. The numbers of stories that ended are kept for up to 28 days. How often your YouTube thumbnails were seen, and how many views, likes and comments your posts had at different moments, is kept for 28 days.</li>
   <li><b>Changes on YouTube:</b> we count how many you make each day, to share YouTube’s limits fairly, and delete the count after a week.</li>
@@ -111,8 +114,9 @@ export function policies(o: Operator) {
 <h2 id="delete">Delete your data</h2>
 <ol>
   <li><b>A draft and its video:</b> open Drafts, then choose the bin icon next to the draft. Once it’s published everywhere it goes, it’s in History instead.</li>
+  <li><b>A memory:</b> open Chat, choose Memory, then the bin icon next to it. You can also ask the assistant to forget it.</li>
   <li><b>A connected account:</b> open Connected accounts, then disconnect it.</li>
-  <li><b>Everything, including your PostDrop account:</b> open your account page, then choose Delete account. It deletes your drafts, files, history, statistics and connections, and asks Google to end access to your YouTube channels. It has to wait while a post is being published.</li>
+  <li><b>Everything, including your PostDrop account:</b> open your account page, then choose Delete account. It deletes your drafts, files, memories, history, statistics and connections, and asks Google to end access to your YouTube channels. It has to wait while a post is being published.</li>
 </ol>
 ${contact ? `<p>Can’t sign in? Email ${email} from the address you used for PostDrop, and we’ll delete your data within 7 days.</p>` : ''}
 <p>Deleting data from PostDrop doesn’t remove posts already on Instagram or YouTube. Delete those there.</p>
@@ -134,7 +138,7 @@ ${contact ? `<p>Can’t sign in? Email ${email} from the address you used for Po
 <p>These terms are an agreement between you and ${name || 'the operator of this site'}, who runs PostDrop. By using PostDrop, you accept them. If you don’t, please don’t use it.</p>
 
 <h2>What PostDrop does</h2>
-<p>PostDrop stores videos you upload and publishes them to the Instagram and YouTube accounts you connect, when you choose. Some features may be labeled as a demo. Demo posts are simulated and never reach Instagram or YouTube.</p>
+<p>PostDrop stores videos you upload and publishes them to the Instagram and YouTube accounts you connect, when you choose. In Chat, an AI assistant prepares posts for you. It can get things wrong, so check what it prepared before you confirm it. Some features may be labeled as a demo. Demo posts are simulated and never reach Instagram or YouTube.</p>
 
 <h2>Your account</h2>
 <p>You must be at least 18. Keep your Google account secure, since it’s how you sign in. Only connect accounts you own or are allowed to manage.</p>

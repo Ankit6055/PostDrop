@@ -119,7 +119,7 @@ export async function checkHighlight(p, url) {
   assert.equal(await count(), 0)
   assert.deepEqual(
     await p.locator(side + ' a').evaluateAll((links) => links.map((a) => a.hash)),
-    ['#create', '#calendar', '#scheduled', '#drafts', '#analytics', '#history', '#connections'],
+    ['#chat', '#create', '#calendar', '#scheduled', '#drafts', '#analytics', '#history', '#connections'],
   )
   // Each click but the first comes while the highlight is on its way.
   for (const name of ['Expand sidebar', 'Collapse sidebar']) {

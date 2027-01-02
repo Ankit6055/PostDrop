@@ -1,6 +1,6 @@
 import '@fontsource-variable/dm-sans'
 import './style.css'
-import { forget, release } from './shared/keep'
+import { forgetAll, release } from './shared/keep'
 import { whenIdle } from './shared/idle'
 import { erase, lastUser, rememberUser, stopKeeping } from './shared/last'
 
@@ -261,7 +261,7 @@ window.addEventListener('pageshow', (event) => {
 window.addEventListener('storage', (event) => {
   if (event.key !== 'postdrop-session') return
   if (event.newValue?.startsWith('ended')) {
-    forget()
+    forgetAll()
     stopKeeping()
   }
   release()

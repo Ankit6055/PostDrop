@@ -16,13 +16,8 @@ import { capitalize, when } from '../shared/page'
 import type { Target } from './progress'
 import { MomentField } from '../shared/moment'
 import { soon } from '../shared/dates'
+import { missing } from './missing'
 import { Summary } from './summary'
-import {
-  badPartner,
-  crowded,
-  isPartner,
-  tagLength,
-} from '../../../api/src/publishing/text'
 export type Job = {
   title: string
   id: string
@@ -150,31 +145,6 @@ export const local = (time: number) =>
     .slice(0, 16)
 export const count = (n: number) => (n === 1 ? '1 account' : n + ' accounts')
 
-const listFormat = new Intl.ListFormat('en')
-const encoder = new TextEncoder()
-const angleRe = /[<>]/
-function missing(p: Platform, t: Text) {
-  if (p === 'instagram')
-    return crowded(t.caption)
-      ? 'Use up to 30 hashtags and 20 mentions in the caption.'
-      : ''
-  const parts = [
-    !t.title.trim() && 'a title',
-    !t.privacy && 'the visibility',
-    !t.audience && 'the audience',
-  ].filter((x) => x !== false)
-  if (parts.length)
-    return 'Add ' + listFormat.format(parts) + ' first.'
-  // YouTube counts bytes, and most letters outside English take two or more.
-  if (encoder.encode(t.description).length > 5000)
-    return 'Shorten the description. Emoji and non-English letters count as more than one character on YouTube.'
-  if (tagLength(t.short?.tags ?? []) > 500)
-    return 'Remove some tags. Together they can have up to 500 characters.'
-  if (t.short?.partner && !isPartner(t.short.partner)) return badPartner
-  return angleRe.test(t.title) || angleRe.test(t.description)
-    ? 'Remove < and > from the title and description.'
-    : ''
-}
 function rowsFor(
   d: Snapshot,
   accounts: Account[],

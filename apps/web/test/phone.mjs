@@ -181,7 +181,7 @@ async function fingers() {
     await route.continue()
   })
   assert.equal(await p.evaluate(() => window.awake), 0)
-  await p.locator('.composer input[accept^=video]').first().setInputFiles({
+  const clip = {
     name: 'awake.mp4',
     mimeType: 'video/mp4',
     buffer: execFileSync(
@@ -190,10 +190,16 @@ async function fingers() {
         ' ',
       ),
     ),
-  })
+  }
+  await p.locator('.composer input[accept^=video]').first().setInputFiles(clip)
   await p.waitForFunction(() => window.awake === 1)
   go()
   await p.getByText('Video uploaded.').waitFor({ timeout: 15000 })
+  await p.waitForFunction(() => window.awake === 0)
+  await p.evaluate(() => (location.hash = '#chat'))
+  await p.getByLabel('Add video').setInputFiles(clip)
+  await p.waitForFunction(() => window.awake === 1)
+  await p.getByRole('button', { name: 'Remove video' }).waitFor({ timeout: 15000 })
   await p.waitForFunction(() => window.awake === 0)
   await context.close()
 }

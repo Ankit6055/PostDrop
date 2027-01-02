@@ -12,6 +12,8 @@ const tables = [
   'publish_jobs',
   'connected_accounts',
   'oauth_grants',
+  'memories',
+  'assistant_days',
 ]
 const left = (db, id) =>
   tables
@@ -29,6 +31,7 @@ test('delete an account with its videos, history and sessions, and no one elseâ€
   await until(cookie, (r) => r[0]?.status === 'published')
   const due = Date.now() + 3600000
   await api('/jobs', cookie, { ...job('youtube'), due })
+  await api('/memories', cookie, { text: 'Always public' })
   const remove = (c) =>
     request('/users/' + user.id, c, undefined, 'DELETE')
   assert.equal((await remove(other.cookie)).status, 404)
@@ -89,13 +92,15 @@ test('a storage failure can be finished by trying again', async () => {
 })
 test('what an account used today still counts for everyone after itâ€™s gone', async () => {
   const { db, e } = world('scheduled')
-  db.exec("INSERT INTO youtube_quota(day,owner,used) VALUES('2026-07-10','u',500),('2026-07-10','v',50),('2026-07-10','',7)")
+  for (const table of ['youtube_quota', 'assistant_days'])
+    db.exec(`INSERT INTO ${table}(day,owner,used) VALUES('2026-07-10','u',500),('2026-07-10','v',50),('2026-07-10','',7)`)
   await removeUser(e, 'u')
   await removeUser(e, 'u')
-  assert.deepEqual(
-    db.prepare('SELECT owner,used FROM youtube_quota ORDER BY owner').all().map((r) => ({ ...r })),
-    [{ owner: '', used: 507 }, { owner: 'v', used: 50 }],
-  )
+  for (const table of ['youtube_quota', 'assistant_days'])
+    assert.deepEqual(
+      db.prepare(`SELECT owner,used FROM ${table} ORDER BY owner`).all().map((r) => ({ ...r })),
+      [{ owner: '', used: 507 }, { owner: 'v', used: 50 }],
+    )
 })
 test('a post whose channel was erased can be sent to the account now confirmed', async () => {
   const { cookie, job } = await setup()

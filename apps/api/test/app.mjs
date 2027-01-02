@@ -30,7 +30,7 @@ const origin = 'http://localhost:5173'
 const secret = 'fixture-secret-that-is-long-enough-to-use'
 const print = 'f'.repeat(64)
 const id = Object.fromEntries(
-  ['video', 'unfinished', 'image', 'account', 'grant', 'post', 'job', 'theirs'].map(
+  ['video', 'unfinished', 'image', 'account', 'grant', 'post', 'job', 'theirs', 'memory'].map(
     (name, i) => [name, `${i + 1}`.repeat(8) + '-1111-4111-8111-111111111111'],
   ),
 )
@@ -94,6 +94,7 @@ function world(t, extra = {}) {
   db.prepare(
     "INSERT INTO publish_attempts(job,version,at,status,reason) VALUES(?,1,1,'failed','Private reason')",
   ).run(id.job)
+  db.prepare("INSERT INTO memories(id,owner,updated,text) VALUES(?,'owner',1,'Private preference')").run(id.memory)
   const stored = new Map([id.video, id.image, id.theirs].map((key) => [key, 'data']))
   const env = {
     DB,
@@ -155,7 +156,7 @@ function world(t, extra = {}) {
     JSON.stringify([
       stored.has(id.video) && stored.has(id.image),
       db.prepare("SELECT * FROM user WHERE id='owner'").all(),
-      ...['media_assets', 'connected_accounts', 'oauth_grants', 'posts', 'publish_jobs'].map(
+      ...['media_assets', 'connected_accounts', 'oauth_grants', 'posts', 'publish_jobs', 'memories'].map(
         (table) => db.prepare(`SELECT * FROM ${table} WHERE owner='owner' ORDER BY id`).all(),
       ),
       db.prepare('SELECT * FROM publish_attempts').all(),
@@ -213,6 +214,17 @@ const requests = {
     owner: 409,
   },
   'PATCH /api/jobs/:id': { path: '/api/jobs/' + id.job, body: { version: 1, action: 'cancel' }, other: 404 },
+  'GET /api/memories': { other: empty },
+  // A memory of one's own, so nothing of the owner changes.
+  'POST /api/memories': { body: { text: 'Mine' }, other: empty },
+  'PUT /api/memories/:id': { path: '/api/memories/' + id.memory, body: { text: 'Mine' }, other: 404 },
+  'DELETE /api/memories/:id': { path: '/api/memories/' + id.memory, other: empty },
+  // There is no key here. What it does with one is in assistant.mjs.
+  'POST /api/chat': {
+    body: { messages: [{ role: 'user', text: 'Hi' }], zone: 'UTC', accounts: [], usual: [], video: null, plan: null, scheduled: false },
+    other: 503,
+    owner: 503,
+  },
   'GET /api/analytics/:id': { path: '/api/analytics/' + id.account, other: 404 },
   'GET /api/analytics/:id/posts': { path: `/api/analytics/${id.account}/posts`, other: 404 },
   'GET /api/analytics/:id/posts/:post': { path: `/api/analytics/${id.account}/posts/v1`, other: 404 },

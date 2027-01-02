@@ -221,6 +221,26 @@ export const uploadDays = sqliteTable('youtube_uploads', {
   day: text().primaryKey(),
   used: integer().notNull(),
 })
+// What a creator wants the assistant to know for every post.
+export const memories = sqliteTable(
+  'memories',
+  {
+    ...owned(),
+    text: text().notNull(),
+  },
+  (t) => [index('memory_owner').on(t.owner, t.updated)],
+)
+// How many messages each creator sent the assistant, by UTC day.
+export const assistantDays = sqliteTable(
+  'assistant_days',
+  {
+    // As YYYY-MM-DD.
+    day: text().notNull(),
+    owner: text().notNull(),
+    used: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.owner] })],
+)
 export const jobs = sqliteTable(
   'publish_jobs',
   {

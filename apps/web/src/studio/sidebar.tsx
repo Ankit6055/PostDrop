@@ -7,6 +7,7 @@ import {
   Accounts,
   PanelLeftClose,
   PanelLeftOpen,
+  Chat,
   Compose,
   type IconComponent,
 } from '../shared/icons'
@@ -19,6 +20,7 @@ import {
 import { usePhone, useSlide, useTablet } from '../shared/page'
 
 export const views = {
+  chat: 'Chat',
   create: 'Create',
   calendar: 'Calendar',
   scheduled: 'Scheduled',
@@ -30,6 +32,7 @@ export const views = {
 }
 export type View = keyof typeof views
 const icons: Partial<Record<View, IconComponent>> = {
+  chat: Chat,
   create: Compose,
   calendar: CalendarDays,
   scheduled: Scheduled,
@@ -82,7 +85,9 @@ export function useView() {
   return view
 }
 
-// Seven tabs don't fit on a phone, so these sit together under Calendar.
+// Eight tabs don't fit on a phone, so these sit together under Create and under
+// Calendar.
+const making: View[] = ['chat', 'create']
 const planning: View[] = ['calendar', 'scheduled', 'history']
 type Badge = { text: string; label: string; alert?: boolean }
 type Badges = Partial<Record<View, Badge | false | 0>>
@@ -207,12 +212,14 @@ function useShrunk(view: View, phone: boolean) {
   return shrunk
 }
 export function Planning({ view, badges }: { view: View; badges: Badges }) {
-  const shown = usePhone() && planning.includes(view)
+  const phone = usePhone()
+  const group = [making, planning].find((list) => list.includes(view))
+  const shown = phone && !!group
   const nav = useSlide<HTMLElement>(view, shown)
   if (!shown) return null
   return (
-    <nav ref={nav} className="planning isolate mx-4 mt-3 flex gap-0.5 rounded-control bg-soft p-0.5" aria-label="Calendar and lists">
-      {planning.map((key) => (
+    <nav ref={nav} className="planning isolate mx-4 mt-3 flex gap-0.5 rounded-control bg-soft p-0.5" aria-label={group === making ? 'Chat and Create' : 'Calendar and lists'}>
+      {group.map((key) => (
         <Tab
           key={key}
           to={key}
@@ -356,7 +363,13 @@ export function Sidebar({
       >
         {phone ? (
           <>
-            {link('create')}
+            <Tab
+              to="create"
+              onClick={tap('create')}
+              look={side}
+              current={making.includes(view)}
+              badge={badges.create || badges.chat}
+            />
             <Tab
               to="calendar"
               onClick={tap('calendar')}
@@ -373,6 +386,7 @@ export function Sidebar({
             <div className="grow-0 folding:transition-[flex-grow] in-[.narrow]:grow" />
             {(
               [
+                'chat',
                 'create',
                 'calendar',
                 'scheduled',

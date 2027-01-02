@@ -144,7 +144,7 @@ async function pages() {
   await s.panel.getByLabel('Include ' + yt).focus()
   await p.keyboard.press('Tab')
   await s.panel.waitFor({ state: 'hidden' })
-  assert.equal(await s.focused(), 'Create')
+  assert.equal(await s.focused(), 'Chat')
 
   // Only YouTube, on every page.
   await only(yt)
