@@ -18,7 +18,7 @@ import { asset, verdict } from '../media/media'
 import type { Facts } from '../media/video'
 import { check, input, report } from '../shared'
 import { forget, longest, memoriesOf, remember, rewrite } from './memories'
-import { plan, proposal, samePlan, settlePlan, type Plan } from './plan'
+import { leftOut, plan, proposal, samePlan, settlePlan, type Plan } from './plan'
 import { clock, describe, instructions } from './prompt'
 
 type Env = CloudflareBindings
@@ -84,8 +84,8 @@ async function take(e: Env, owner: string) {
 }
 
 async function video(e: Env, owner: string, v: z.infer<typeof body>['video']) {
-  if (!v) return { text: 'none yet', barred: [] }
-  if (!v.id) return { text: JSON.stringify(v.name) + ', still uploading', barred: [] }
+  if (!v) return { text: 'none yet', problems: null }
+  if (!v.id) return { text: JSON.stringify(v.name) + ', still uploading', problems: null }
   const a = await asset(e, owner, v.id)
   check(a.status === 'ready', 'Finish uploading first')
   const problems = await verdict(e, a)
@@ -98,7 +98,7 @@ async function video(e: Env, owner: string, v: z.infer<typeof body>['video']) {
   ]
     .filter(Boolean)
     .join(', ')
-  return { text, barred: (['instagram', 'youtube'] as const).filter((p) => problems?.[p]) }
+  return { text, problems }
 }
 
 function toolsFor(
@@ -109,7 +109,7 @@ function toolsFor(
   saved: Map<string, { id: string; text: string; updated: number }>,
   said: string[],
   lately: string | undefined,
-  barred: string[],
+  barred: Map<string, string>,
   current: Plan | null,
 ) {
   // Saved by this message, and already true for its plan.
@@ -126,12 +126,14 @@ function toolsFor(
         // Without the answer that is being given now.
         const given = messages.slice(messages.findLastIndex((m) => m.role === 'user'))
         const final = given.filter((m) => m.role === 'assistant').length >= steps - 1
-        const plan = settlePlan(asked, accounts, now, { said: said.join(' | '), last: said.at(-1) ?? '', lately, saved: new Map([...saved, ...fresh]), asked: doubted, barred, final }, current)
+        const known = new Map<string, { text: string }>([...saved, ...fresh])
+        const plan = settlePlan(asked, accounts, now, { said: said.join(' | '), last: said.at(-1) ?? '', lately, saved: known, asked: doubted, barred: [...barred.keys()], final }, current)
         check(
           !current || asked.note.trim() || !samePlan(plan, current),
           'This plan changes nothing. Make the change the creator asked for. If there is nothing to change, say so in text.',
         )
-        return { plan, note: asked.note.trim() }
+        const left = current ? '' : leftOut(asked, plan, accounts, known, barred)
+        return { plan, note: [asked.note.trim(), left].filter(Boolean).join(' ') }
       },
     }),
     save_memory: tool({
@@ -222,6 +224,11 @@ export function chatRoutes(app: Hono<AppEnv>) {
       }),
     }
     const closed = ['instagram', 'youtube'].filter((p) => !opened(e, p))
+    const barred = new Map<string, string>()
+    for (const p of ['instagram', 'youtube'] as const) {
+      const why = closed.includes(p) ? 'It isn’t open for posting yet' : footage.problems?.[p]
+      if (why) barred.set(p, why)
+    }
     const context = describe({
       now,
       zone,
@@ -251,7 +258,7 @@ export function chatRoutes(app: Hono<AppEnv>) {
         new Map(memories.map((m) => [m.ref, m])),
         asked.messages.flatMap((m) => (m.role === 'user' ? m.text : [])),
         planned < 0 ? undefined : asked.messages.slice(planned + 1).map((m) => m.text).join(' | '),
-        [...closed, ...footage.barred],
+        barred,
         asked.plan,
       ),
       // A plan that was accepted says everything, so no more is paid for.

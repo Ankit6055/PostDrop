@@ -139,9 +139,45 @@ const orderRe = new RegExp(
 // Only good for a second look, since a preference can be in any language.
 const platforms = { instagram: /insta|\big\b|reels?\b/i, youtube: /youtube|\byt\b|shorts?\b/i }
 
+const plain = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim()
+
+const isSaved = (memory: string | null, saved: Map<string, { text: string }>) =>
+  memory !== null &&
+  (saved.has(memory) || [...saved.values()].some((m) => plain(memory).endsWith(plain(m.text))))
+
+// The card only shows where a new post goes, so this says which accounts the
+// creator would expect there and won't find.
+export function leftOut(
+  { note, named, memory }: z.infer<typeof proposal>,
+  plan: Plan,
+  accounts: Map<string, Known>,
+  saved: Map<string, { text: string }>,
+  // Why a platform can't be posted to now.
+  reasons: Map<string, string>,
+) {
+  if (!named.length && isSaved(memory, saved)) return ''
+  const on = (id: string) => [...accounts.values()].find((a) => a.id === id)?.provider
+  return [...accounts.values()]
+    .filter(
+      (a) =>
+        a.usual &&
+        !plan.destinations.some((d) => d.account === a.id) &&
+        // One account of a platform they named can be all they meant.
+        (!named.length ||
+          (named.some((x) => x === a.provider) &&
+            !plan.destinations.some((d) => on(d.account) === a.provider))),
+    )
+    .map((a) => {
+      const name = `${a.label} (${a.provider === 'youtube' ? 'YouTube' : 'Instagram'})`
+      const why = !note.trim() && reasons.get(a.provider)
+      return why ? `Left out: ${name}. ${why.replace(/\.$/, '')}.` : `Left out: ${name}.`
+    })
+    .join(' ')
+}
+
 // Turns what the model filled in into a plan, or says what's wrong with it.
 export function settlePlan(
-  { note, named, memory, removed, destinations, ...rest }: z.infer<typeof proposal>,
+  { note: _, named, memory, removed, destinations, ...rest }: z.infer<typeof proposal>,
   accounts: Map<string, Known>,
   now: string,
   // What the creator said in this conversation, and has saved, by its name.
@@ -165,7 +201,6 @@ export function settlePlan(
   const refuse = (why: string): never => {
     throw Error(why)
   }
-  const plain = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim()
   // The model often writes the name instead, which is as good if only one has it.
   const find = (ref: string) => {
     const same = [...accounts.values()].filter((a) => plain(a.label) === plain(ref))
@@ -218,10 +253,7 @@ export function settlePlan(
     .map(({ account }) => ({ account, id: find(account).id }))
     // On the card it may go out right away already, which only an order changes.
     .filter((d) => ordered || kept.get(d.id) !== null)
-  const chosen =
-    memory !== null &&
-    (heard.saved.has(memory) ||
-      [...heard.saved.values()].some((m) => plain(memory).endsWith(plain(m.text))))
+  const chosen = isSaved(memory, heard.saved)
   // The card can't be confirmed with an account that can't take the video.
   const unfit = destinations.filter((d) => {
     const { id, provider } = find(d.account)
@@ -230,30 +262,25 @@ export function settlePlan(
   if (unfit.length && heard.asked && !heard.final) {
     const fit = destinations
       .filter((d) => {
-        const { provider } = find(d.account)
+        const { id, provider } = find(d.account)
         // A name for a single account doesn't tell its platform.
-        const meant = !named.length || named.includes('account') || named.some((x) => x === provider)
+        const meant = kept.has(id) || !named.length || named.includes('account') || named.some((x) => x === provider)
         return meant && !heard.barred?.includes(provider)
       })
       .map((d) => d.account)
-    heard.asked.add('silent')
     for (const d of unfit) heard.asked.add('unfit ' + find(d.account).id)
     refuse(`${unfit.map((d) => d.account).join(' and ')} can’t be posted to now, for the reason given with the video or the account. ${fit.length ? `Plan only ${fit.join(' and ')}, which can be posted to, and say in note why the rest is left out` : 'Don’t plan, and say why in text'}.`)
   }
-  // No default is left out without a word. This comes before the hours, so that
-  // those are asked about for all accounts at once.
+  // This comes before the hours, so that those are asked about for all accounts
+  // at once.
   if (!current && !named.length && !chosen && !heard.final && heard.asked && !heard.asked.has('missing')) {
     const given = destinations.map((d) => find(d.account))
-    const left = [...accounts].filter(([, a]) => a.usual && !given.some((g) => g.id === a.id))
-    const missing = left.filter(([, a]) => !heard.barred?.includes(a.provider)).map(([ref]) => ref)
-    const silent = left.filter(([, a]) => heard.barred?.includes(a.provider)).map(([ref]) => ref)
+    const missing = [...accounts]
+      .filter(([, a]) => a.usual && !heard.barred?.includes(a.provider) && !given.some((g) => g.id === a.id))
+      .map(([ref]) => ref)
     if (given.length && given.every((g) => g.usual) && missing.length) {
       heard.asked.add('missing')
       refuse(`named is empty, so this goes to every default, but ${missing.join(' and ')} isn’t in destinations. Add it. Only if the creator left it out themselves, send the same plan again, or put the platforms they asked for in named.`)
-    }
-    if (given.length && silent.length && !note.trim() && !heard.asked.has('silent')) {
-      heard.asked.add('silent')
-      refuse(`${silent.join(' and ')} is a default, and rightly left out, but the creator doesn’t know why. Send the same plan again, and say why in note.`)
     }
   }
   let list = destinations.map(({ account, said: claimed, words, at }) => {

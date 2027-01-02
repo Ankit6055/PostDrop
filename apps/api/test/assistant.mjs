@@ -461,13 +461,40 @@ test('a default that can’t take the video may be left out', async (t) => {
   assert.match(long.told(), /can’t go to YouTube/)
   assert.deepEqual(outputs[0].plan.destinations, [{ account: ig, at: null }])
 })
-test('a default is never left out without a reason', async (t) => {
-  const plan = (note) => answer(['plan_post', proposed({ note, destinations: [to('a1', null, null)] })])
-  const w = world(t, [plan(' '), plan('It is too long for YouTube.')])
+test('the card says which default is left out, and why', async (t) => {
+  const attach = { usual: [ig, yt], video: { id: video, name: 'chai.mp4' } }
+  const ask = async (text, long, fields) => {
+    const only = () => answer(['plan_post', proposed({ destinations: [to('a1', null, null)], ...fields })])
+    const w = world(t, [only, only])
+    if (long) w.db.prepare('UPDATE media_assets SET info=?').run(facts.replace('"duration":4', '"duration":240'))
+    const { outputs } = await w.chat(text, attach)
+    return [outputs.at(-1).note, w.sent.length]
+  }
+  const [bare, calls] = await ask('Post this', true, { note: ' ' })
+  assert.match(bare, /^Left out: .+ \(YouTube\)\. .*3 minutes.*\.$/)
+  assert.equal(calls, 1)
+  assert.match((await ask('Post this', true, { note: 'Too long.' }))[0], /^Too long\. Left out: [^.]+ \(YouTube\)\.$/)
+  assert.match((await ask('Post this on both', true, { named: ['instagram', 'youtube'] }))[0], /^Left out: .+YouTube/)
+  assert.match((await ask('Post this on both', false, { named: ['instagram', 'youtube'] }))[0], /^Left out: .+YouTube/)
+  // The model stood by it.
+  assert.match((await ask('Post this', false, {}))[0], /^Left out: .+ \(YouTube\)\.$/)
+  assert.equal((await ask('Post this on Instagram', false, { named: ['instagram'] }))[0], '')
+})
+test('a change to the card survives a platform that can’t take the video', async (t) => {
+  const card = Object.fromEntries(Object.entries(proposed()).filter(([k]) => !['named', 'memory', 'removed', 'note'].includes(k)))
+  const w = world(t, [
+    answer(['plan_post', proposed({ caption: 'Short', named: ['youtube'], destinations: [to('a1', null, null), to('a2', null, null)] })]),
+    answer(['plan_post', proposed({ caption: 'Short', note: 'Too long for YouTube.', destinations: [to('a1', null, null)] })]),
+  ])
   w.db.prepare('UPDATE media_assets SET info=?').run(facts.replace('"duration":4', '"duration":240'))
-  const { outputs } = await w.chat('Post this', { usual: [ig, yt], video: { id: video, name: 'chai.mp4' } })
-  assert.equal(outputs[0].note, 'It is too long for YouTube.')
-  assert.match(JSON.stringify(w.sent[1].input), /rightly left out/)
+  const first = await w.chat('Shorter caption, and also post it on YouTube', {
+    usual: [ig, yt],
+    video: { id: video, name: 'chai.mp4' },
+    plan: { ...card, destinations: [{ account: ig, at: null }] },
+  })
+  assert.match(JSON.stringify(w.sent[1].input), /Plan only a1/)
+  assert.equal(first.outputs.at(-1).plan.caption, 'Short')
+  assert.equal(first.outputs.at(-1).note, 'Too long for YouTube.')
 })
 test('the last try isn’t lost to a question about what the card shows', async (t) => {
   const save = (text) => answer(['save_memory', { text, replaces: null }])
@@ -477,6 +504,7 @@ test('the last try isn’t lost to a question about what the card shows', async 
   late.db.prepare('UPDATE media_assets SET info=?').run(facts.replace('"duration":4', '"duration":240'))
   const { outputs } = await late.chat('Post this', attach)
   assert.deepEqual(outputs.at(-1).plan.destinations, [{ account: ig, at: null }])
+  assert.match(outputs.at(-1).note, /^Left out: .+YouTube/)
   // A post that would go out early is still refused.
   const early = world(t, [save('One.'), save('Two.'), save('Three.'), plan(null, 'a1', 'a2')])
   const last = await early.chat('', { ...attach, messages: [{ role: 'user', text: 'Post this at 6 pm' }] })
