@@ -351,6 +351,16 @@ test('an hour that was given never turns into right away', () => {
     settlePlan(proposed(text), two, '2027-01-02T14:10', { said: 'my usual ones', last: 'my usual ones', saved: new Map(), asked: some }).destinations.length
   assert.throws(part, /a2 isn’t in destinations/)
   assert.equal(part(), 1)
+  // Then come the hours, for all accounts at once.
+  const both = new Set()
+  const lunch = (...refs) =>
+    settlePlan(
+      proposed({ destinations: refs.map((account) => ({ account, said: null, words: null, at: null })) }),
+      two, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked: both },
+    ).destinations.length
+  assert.throws(() => lunch('a1'), /a2 isn’t in destinations/)
+  assert.throws(() => lunch('a1', 'a2'), /none for a1 and a2/)
+  assert.equal(lunch('a1', 'a2'), 2)
   // Nor does it matter if the other one had that hour before.
   const same = split({ destinations: [{ account: ig, at: null }, { account: 'yt', at: '2027-01-02T18:00' }] })
   assert.throws(same, /right away/)
@@ -442,6 +452,27 @@ test('a post that is out keeps its time while another one moves', async (t) => {
     scheduled: true,
   })
   assert.deepEqual(outputs[0].plan.destinations, [{ account: ig, at: out.at }, { account: yt, at: moved.at }])
+})
+test('a default that can’t take the video may be left out', async (t) => {
+  const only = ['plan_post', proposed({ destinations: [to('a1', null, null)] })]
+  const long = world(t, [answer(only)])
+  long.db.prepare('UPDATE media_assets SET info=?').run(facts.replace('"duration":4', '"duration":240'))
+  const { outputs } = await long.chat('Post this', { usual: [ig, yt], video: { id: video, name: 'chai.mp4' } })
+  assert.match(long.told(), /can’t go to YouTube/)
+  assert.deepEqual(outputs[0].plan.destinations, [{ account: ig, at: null }])
+})
+test('an account that can’t take the video is taken out again', async (t) => {
+  const plan = (...refs) => answer(['plan_post', proposed({ destinations: refs.map((a) => to(a, null, null)) })])
+  const w = world(t, [plan('a1', 'a2'), plan('a1')])
+  w.db.prepare('UPDATE media_assets SET info=?').run(facts.replace('"duration":4', '"duration":240'))
+  const { outputs } = await w.chat('Post this', { usual: [ig, yt], video: { id: video, name: 'chai.mp4' } })
+  assert.deepEqual(outputs[0].plan.destinations, [{ account: ig, at: null }])
+})
+test('a default that can take the video is asked about', async (t) => {
+  const plan = (...refs) => answer(['plan_post', proposed({ destinations: refs.map((a) => to(a, null, null)) })])
+  const w = world(t, [plan('a1'), plan('a1', 'a2')])
+  const { outputs } = await w.chat('Post this', { usual: [ig, yt], video: { id: video, name: 'chai.mp4' } })
+  assert.equal(outputs[0].plan.destinations.length, 2)
 })
 test('times go by the creator’s clock', () => {
   const time = Date.parse('2026-12-31T20:00Z')

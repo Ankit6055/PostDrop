@@ -82,13 +82,13 @@ async function take(e: Env, owner: string) {
 }
 
 async function video(e: Env, owner: string, v: z.infer<typeof body>['video']) {
-  if (!v) return 'none yet'
-  if (!v.id) return JSON.stringify(v.name) + ', still uploading'
+  if (!v) return { text: 'none yet', barred: [] }
+  if (!v.id) return { text: JSON.stringify(v.name) + ', still uploading', barred: [] }
   const a = await asset(e, owner, v.id)
   check(a.status === 'ready', 'Finish uploading first')
   const problems = await verdict(e, a)
   const facts: Facts | null = JSON.parse(a.info ?? 'null')
-  return [
+  const text = [
     JSON.stringify(a.name),
     facts && `${Math.round(facts.duration)} seconds`,
     problems?.instagram && `can’t go to Instagram (${problems.instagram})`,
@@ -96,6 +96,7 @@ async function video(e: Env, owner: string, v: z.infer<typeof body>['video']) {
   ]
     .filter(Boolean)
     .join(', ')
+  return { text, barred: (['instagram', 'youtube'] as const).filter((p) => problems?.[p]) }
 }
 
 function toolsFor(
@@ -106,6 +107,7 @@ function toolsFor(
   saved: Map<string, { id: string; text: string; updated: number }>,
   said: string[],
   lately: string | undefined,
+  barred: string[],
   current: Plan | null,
 ) {
   // Saved by this message, and already true for its plan.
@@ -119,7 +121,7 @@ function toolsFor(
       execute: async (asked) => {
         // One answer can ask for both at once.
         await Promise.allSettled(saves)
-        const plan = settlePlan(asked, accounts, now, { said: said.join(' | '), last: said.at(-1) ?? '', lately, saved: new Map([...saved, ...fresh]), asked: doubted }, current)
+        const plan = settlePlan(asked, accounts, now, { said: said.join(' | '), last: said.at(-1) ?? '', lately, saved: new Map([...saved, ...fresh]), asked: doubted, barred }, current)
         check(
           !current || asked.note.trim() || !samePlan(plan, current),
           'This plan changes nothing. Make the change the creator asked for. If there is nothing to change, say so in text.',
@@ -214,12 +216,13 @@ export function chatRoutes(app: Hono<AppEnv>) {
         return ref ? [{ account: ref, at }] : []
       }),
     }
+    const closed = ['instagram', 'youtube'].filter((p) => !opened(e, p))
     const context = describe({
       now,
       zone,
       accounts,
-      closed: ['instagram', 'youtube'].filter((p) => !opened(e, p)),
-      video: footage,
+      closed,
+      video: footage.text,
       memories,
       plan: shown,
       scheduled: asked.scheduled,
@@ -243,6 +246,7 @@ export function chatRoutes(app: Hono<AppEnv>) {
         new Map(memories.map((m) => [m.ref, m])),
         asked.messages.flatMap((m) => (m.role === 'user' ? m.text : [])),
         planned < 0 ? undefined : asked.messages.slice(planned + 1).map((m) => m.text).join(' | '),
+        [...closed, ...footage.barred],
         asked.plan,
       ),
       // A plan that was accepted says everything, so no more is paid for.

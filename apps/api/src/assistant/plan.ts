@@ -154,6 +154,8 @@ export function settlePlan(
     // What the model was asked to look at again in this answer. What it stands
     // by then counts, since words can't be told apart for certain.
     asked?: Set<string>
+    // Platforms that can't take this video, or aren't open yet.
+    barred?: string[]
   },
   // The card as it is now, if there is one.
   current: Pick<Plan, 'destinations'> | null = null,
@@ -214,6 +216,31 @@ export function settlePlan(
     .map(({ account }) => ({ account, id: find(account).id }))
     // On the card it may go out right away already, which only an order changes.
     .filter((d) => ordered || kept.get(d.id) !== null)
+  const chosen =
+    memory !== null &&
+    (heard.saved.has(memory) ||
+      [...heard.saved.values()].some((m) => plain(memory).endsWith(plain(m.text))))
+  // The card can't be confirmed with an account that can't take the video.
+  const unfit = destinations.filter((d) => {
+    const { id, provider } = find(d.account)
+    return heard.barred?.includes(provider) && !kept.has(id) && !heard.asked?.has('unfit ' + id)
+  })
+  if (unfit.length && heard.asked) {
+    for (const d of unfit) heard.asked.add('unfit ' + find(d.account).id)
+    refuse(`${unfit.map((d) => d.account).join(' and ')} can’t be posted to now, for the reason given with the video or the account. Take it out of destinations, and of named, and say why in note. If nothing is left, don’t plan, and say why in text.`)
+  }
+  // No default is left out without a word. This comes before the hours, so that
+  // those are asked about for all accounts at once.
+  if (!current && !named.length && !chosen && heard.asked && !heard.asked.has('missing')) {
+    const given = destinations.map((d) => find(d.account))
+    const missing = [...accounts]
+      .filter(([, a]) => a.usual && !heard.barred?.includes(a.provider) && !given.some((g) => g.id === a.id))
+      .map(([ref]) => ref)
+    if (given.length && given.every((g) => g.usual) && missing.length) {
+      heard.asked.add('missing')
+      refuse(`named is empty, so this goes to every default, but ${missing.join(' and ')} isn’t in destinations. Add it. Only if the creator left it out themselves, send the same plan again, or put the platforms they asked for in named.`)
+    }
+  }
   let list = destinations.map(({ account, said: claimed, words, at }) => {
     const said = quoted(words, at) ? claimed : null
     const { id, provider, usual } = find(account)
@@ -261,12 +288,7 @@ export function settlePlan(
       if (kept.has(id) && !seen.has(id) && !out.has(id))
         list.push({ ref: id, provider, usual, account: id, at: kept.get(id)! })
     list = list.filter((d) => !out.has(d.account))
-  } else if (
-    !named.length &&
-    memory !== null &&
-    (heard.saved.has(memory) ||
-      [...heard.saved.values()].some((m) => plain(memory).endsWith(plain(m.text))))
-  ) {
+  } else if (!named.length && memory !== null && chosen) {
     // Chosen for good, so neither what is switched on nor named decides.
     const text = heard.saved.get(memory)?.text ?? memory
     const meant = (x: string) => platforms[x as keyof typeof platforms].test(text)
@@ -281,12 +303,6 @@ export function settlePlan(
     if (!list.length) refuse('Choose at least one account, or ask in text where to post.')
     if (off.length)
       refuse(`${off.join(' and ')} isn’t a default, and the creator switched it off. This message doesn’t say where to post, so plan it again with only the defaults. If a saved preference says to post there, put that in memory instead. If no default is left, ask in text where to post.`)
-    // Nor is a default left out without a word.
-    const missing = [...accounts].filter(([, a]) => a.usual && !seen.has(a.id)).map(([ref]) => ref)
-    if (missing.length && heard.asked && !heard.asked.has('missing')) {
-      heard.asked.add('missing')
-      refuse(`named is empty, so this goes to every default, but ${missing.join(' and ')} isn’t in destinations. Add it. Only if the creator left it out themselves, send the same plan again, or put the platforms they asked for in named.`)
-    }
   } else if (!named.includes('account')) {
     // The defaults are only for posts that name nothing. Which of the two is
     // wrong only the conversation tells, so nothing is left out in silence.
