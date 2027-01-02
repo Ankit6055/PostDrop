@@ -141,9 +141,18 @@ const platforms = { instagram: /insta|\big\b|reels?\b/i, youtube: /youtube|\byt\
 
 const plain = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim()
 
-const isSaved = (memory: string | null, saved: Map<string, { text: string }>) =>
+const isSaved = (memory: string | null, saved: Map<string, { text: string }>): memory is string =>
   memory !== null &&
   (saved.has(memory) || [...saved.values()].some((m) => plain(memory).endsWith(plain(m.text))))
+
+const textOf = (memory: string, saved: Map<string, { text: string }>) =>
+  saved.get(memory)?.text ?? memory
+
+// Whether a preference is about where to post, as far as its words tell.
+const saysWhere = (text: string, accounts: Map<string, Known>) =>
+  Object.values(platforms).some((x) => x.test(text)) ||
+  /\b(both|everywhere|accounts?|channels?)\b/i.test(text) ||
+  [...accounts.values()].some((a) => plain(text).includes(plain(a.label)))
 
 // The card only shows where a new post goes, so this says which accounts the
 // creator would expect there and won't find.
@@ -155,18 +164,22 @@ export function leftOut(
   // Why a platform can't be posted to now.
   reasons: Map<string, string>,
 ) {
-  if (!named.length && isSaved(memory, saved)) return ''
-  const on = (id: string) => [...accounts.values()].find((a) => a.id === id)?.provider
-  return [...accounts.values()]
-    .filter(
-      (a) =>
-        a.usual &&
-        !plan.destinations.some((d) => d.account === a.id) &&
-        // One account of a platform they named can be all they meant.
-        (!named.length ||
-          (named.some((x) => x === a.provider) &&
-            !plan.destinations.some((d) => on(d.account) === a.provider))),
-    )
+  const all = [...accounts.values()]
+  const there = (provider: string) =>
+    all.some((a) => a.provider === provider && plan.destinations.some((d) => d.account === a.id))
+  const text = !named.length && isSaved(memory, saved) ? textOf(memory, saved) : ''
+  const chosen = !!text && saysWhere(text, accounts)
+  const expected = (a: Known) => {
+    if (!named.length && !chosen) return a.usual && !plan.destinations.some((d) => d.account === a.id)
+    // One account of a platform can be all they meant.
+    if (there(a.provider)) return false
+    const meant = chosen
+      ? reasons.has(a.provider) && platforms[a.provider as keyof typeof platforms].test(text)
+      : named.some((x) => x === a.provider)
+    return meant && (a.usual || !all.some((b) => b.usual && b.provider === a.provider))
+  }
+  return all
+    .filter(expected)
     .map((a) => {
       const name = `${a.label} (${a.provider === 'youtube' ? 'YouTube' : 'Instagram'})`
       const why = !note.trim() && reasons.get(a.provider)
@@ -273,12 +286,18 @@ export function settlePlan(
   }
   // This comes before the hours, so that those are asked about for all accounts
   // at once.
-  if (!current && !named.length && !chosen && !heard.final && heard.asked && !heard.asked.has('missing')) {
+  if (!current && !named.length && !heard.final && heard.asked) {
     const given = destinations.map((d) => find(d.account))
     const missing = [...accounts]
       .filter(([, a]) => a.usual && !heard.barred?.includes(a.provider) && !given.some((g) => g.id === a.id))
       .map(([ref]) => ref)
-    if (given.length && given.every((g) => g.usual) && missing.length) {
+    // The model sometimes gives a preference about something else, which must not
+    // decide where the post goes.
+    if (chosen && (missing.length || given.some((g) => !g.usual)) && !saysWhere(textOf(memory, heard.saved), accounts) && !heard.asked.has('where')) {
+      heard.asked.add('where')
+      refuse(`Does the saved preference "${textOf(memory, heard.saved)}" say where to post? If so, send the same plan again. If not, memory is null, and the post goes to every default and nowhere else.`)
+    }
+    if (!chosen && !heard.asked.has('missing') && given.length && given.every((g) => g.usual) && missing.length) {
       heard.asked.add('missing')
       refuse(`named is empty, so this goes to every default, but ${missing.join(' and ')} isn’t in destinations. Add it. Only if the creator left it out themselves, send the same plan again, or put the platforms they asked for in named.`)
     }
@@ -332,7 +351,7 @@ export function settlePlan(
     list = list.filter((d) => !out.has(d.account))
   } else if (!named.length && memory !== null && chosen) {
     // Chosen for good, so neither what is switched on nor named decides.
-    const text = heard.saved.get(memory)?.text ?? memory
+    const text = textOf(memory, heard.saved)
     const meant = (x: string) => platforms[x as keyof typeof platforms].test(text)
     const extra = list.filter((d) => !d.usual && !meant(d.provider) && !heard.asked?.has(d.account))
     if (extra.length && list.some((d) => meant(d.provider))) {

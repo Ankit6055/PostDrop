@@ -478,7 +478,36 @@ test('the card says which default is left out, and why', async (t) => {
   assert.match((await ask('Post this on both', false, { named: ['instagram', 'youtube'] }))[0], /^Left out: .+YouTube/)
   // The model stood by it.
   assert.match((await ask('Post this', false, {}))[0], /^Left out: .+ \(YouTube\)\.$/)
+  attach.usual = [ig]
+  assert.match((await ask('Post this on both', true, { named: ['instagram', 'youtube'] }))[0], /^Left out: .+YouTube/)
   assert.equal((await ask('Post this on Instagram', false, { named: ['instagram'] }))[0], '')
+})
+test('a preference about something else doesn’t decide where a post goes', async (t) => {
+  const plan = (memory, ...refs) => () => answer(['plan_post', proposed({ memory, destinations: refs.map((a) => to(a, null, null)) })])
+  const ask = async (text, long, usual, answers) => {
+    const w = world(t, answers)
+    w.db.prepare("INSERT INTO memories(id,owner,updated,text) VALUES(?,'owner',1,?)").run(uuid(7), text)
+    if (long) w.db.prepare('UPDATE media_assets SET info=?').run(facts.replace('"duration":4', '"duration":240'))
+    const { outputs } = await w.chat('Post this', { usual, video: { id: video, name: 'chai.mp4' } })
+    return { ...outputs.at(-1), sent: w.sent }
+  }
+  const label = 'Always label my videos as made with AI.'
+  // The line comes without another call.
+  const long = await ask(label, true, [ig, yt], [plan('m1', 'a1')])
+  assert.match(long.note, /^Left out: .+YouTube/)
+  const missing = await ask(label, false, [ig, yt], [plan('m1', 'a1'), plan(null, 'a1', 'a2')])
+  assert.match(JSON.stringify(missing.sent[1].input), /say where to post/)
+  assert.equal(missing.plan.destinations.length, 2)
+  const off = await ask(label, false, [ig], [plan('m1', 'a1', 'a2'), plan(null, 'a1')])
+  assert.deepEqual(off.plan.destinations, [{ account: ig, at: null }])
+  // The words can be in any language, so the model may stand by it.
+  const hindi = await ask('हमेशा दोनों पर पोस्ट करो', false, [ig], [plan('m1', 'a1', 'a2'), plan('m1', 'a1', 'a2')])
+  assert.equal(hindi.plan.destinations.length, 2)
+  // One that does say where is not asked about.
+  const both = await ask('Always post to Instagram and YouTube.', true, [ig], [plan('m1', 'a1')])
+  assert.match(both.note, /^Left out: .+YouTube.+3 minutes/)
+  const only = await ask('Always post to Instagram only.', false, [ig, yt], [plan('m1', 'a1')])
+  assert.equal(only.note, '')
 })
 test('a change to the card survives a platform that can’t take the video', async (t) => {
   const card = Object.fromEntries(Object.entries(proposed()).filter(([k]) => !['named', 'memory', 'removed', 'note'].includes(k)))
