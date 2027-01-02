@@ -50,10 +50,13 @@ export function remember<T extends { user: string } = Work>(
   work: T,
   place: Place = 'work',
 ) {
+  // The page has it now, so a refresh after this starts over.
+  if (!current[place]) clear(place)
   current[place] = work
   if (released) store()
 }
-// Work comes back once. A refresh after that starts over too.
+// Only reads, since React may start a view over before it shows. The work is
+// cleared once the view remembers or forgets it.
 export function recall<T extends { user: string } = Work>(
   user: string,
   place: Place = 'work',
@@ -63,9 +66,8 @@ export function recall<T extends { user: string } = Work>(
     if (work?.user === user) return work
   } catch {
     // Unreadable work can't be restored.
-  } finally {
-    clear(place)
   }
+  clear(place)
   return null
 }
 

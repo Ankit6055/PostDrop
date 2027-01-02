@@ -44,11 +44,14 @@ const answers = (t, fn) => {
 test('a refresh starts over, while leaving by itself keeps the work once', () => {
   page()
   const work = { user: 'u', id: '1' }
+  sessionStorage.setItem('postdrop-work', JSON.stringify(work))
+  // React may read it more than once before the view shows.
+  assert.deepEqual(recall('u'), work)
+  assert.deepEqual(recall('u'), work)
   remember(work)
   assert.equal(recall('u'), null)
   release()
   assert.deepEqual(recall('u'), work)
-  assert.equal(recall('u'), null)
   // What changes on the way out is kept too.
   remember({ ...work, slot: 5 })
   assert.deepEqual(recall('u'), { ...work, slot: 5 })

@@ -372,6 +372,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     () =>
       loaded
         ? whenIdle(() => {
+            Chat.fetch()
             Calendar.fetch()
             Analytics.fetch()
           })
