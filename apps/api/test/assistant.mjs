@@ -304,11 +304,46 @@ test('an hour that was given never turns into right away', () => {
     assert.throws(plan, /right away/)
     return plan
   }
-  for (const last of ['Post this at 6 pm', 'post it on insta and youtube at 6', 'Post this video in 2h', 'post this in 30 minutes'])
+  for (const last of ['Post this at 6 pm', 'post it on insta and youtube at 6', 'Post this at 6.', 'Post this video in 2h', 'post this in 30 minutes', 'hey, can you do one thing for me? post this video on instagram at 10 p.m.', 'Please post this at 18:30 today', 'Post this at noon'])
     assert.throws(again(last), /right away/)
   assert.throws(again('Post this in 2h', 'in 2h'), /right away/)
-  for (const last of ['Post this 6 pm workout reel', 'Post this, we go live in 2h', 'Post this with a line on meeting at 6 pm'])
+  for (const last of ['Post this 6 pm workout reel', 'Post this, we go live in 2h', 'Post this with a line on meeting at 6 pm',
+    'Post this. It’s about why I post at 6 am every day',
+    'Post this reel about the best time to post on Instagram at 6 pm',
+    'Post this. Mention my last post at 6 pm',
+    'Post this with a caption about why people post at 6 pm',
+    'Post this. Title it how to post in 5 minutes',
+    'Post this with the title Why I post at 6 am'])
     assert.equal(again(last)(), null)
+  // No hour at all for certain, so one question at most.
+  for (const last of ['Upload this to YouTube at 60 fps', 'Upload this at 24 fps', 'Post this on insta at 50% off', 'Post this at 10 % off', 'Upload this at 9:16']) {
+    const asked = new Set()
+    const plan = () => settlePlan(proposed(text), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked }).destinations[0].at
+    try { plan() } catch {}
+    assert.equal(plan(), null, last)
+  }
+  // On the card it goes out right away, which an order changes.
+  const open = new Set()
+  const change = () => {
+    const last = 'Shorter please. Post it at 6 pm'
+    settlePlan(proposed(text), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked: open }, { destinations: [{ account: ig, at: null }] })
+  }
+  for (let i = 0; i < 2; i++) assert.throws(change, /right away/)
+  // The hour may be for the other account only.
+  const two = new Map([...accounts, ['a2', { id: 'yt', provider: 'youtube', label: 'Mine too', usual: true }]])
+  const split = (kept, asked = new Set()) => {
+    const last = 'Post this to Instagram and schedule YouTube at 6 pm'
+    return () =>
+      settlePlan(
+        proposed({ ...text, destinations: [{ account: 'a1', said: null, words: null, at: null }, { account: 'a2', said: null, words: null, at: '2027-01-02T18:00' }] }),
+        two, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked }, kept,
+      ).destinations.map((d) => d.at)
+  }
+  const fresh = split(null)
+  assert.throws(fresh, /right away/)
+  assert.deepEqual(fresh(), [null, '2027-01-02T18:00'])
+  const carded = split({ destinations: [{ account: ig, at: null }, { account: 'yt', at: '2027-01-02T20:00' }] })
+  assert.deepEqual(carded(), [null, '2027-01-02T18:00'])
   // All accounts are asked about at once, as an answer has only a few tries.
   const many = new Map([1, 2, 3, 4].map((n) => [`a${n}`, { id: `id${n}`, provider: 'youtube', label: `C${n}`, usual: true }]))
   const once = new Set()
