@@ -153,6 +153,16 @@ const mentions = (text: string, a: Known) =>
   /\b(both|everywhere)\b/i.test(text) ||
   plain(text).includes(plain(a.label))
 
+// Whether a preference rules the account out, as in "never post to YouTube".
+// A "no" about something else, as in "post to both, no hashtags", doesn't.
+const excludes = (text: string, a: Known) => {
+  const label = plain(a.label).replace(/[^\p{L}\p{N}\s]/gu, '\\$&')
+  const place = [platforms[a.provider as keyof typeof platforms].source, '\\b(both|everywhere)\\b', label].filter(Boolean).join('|')
+  return new RegExp(
+    `\\b(never|not|no|don.?t|except|without|avoid|skip|instead of)(\\s+(post|upload|publish|share|posting|uploading|publishing|sharing|to|on|for|my|any|anything|the|it|them|videos?|reels?|instagram|youtube|and|or))*\\s+(${place})`,
+  ).test(plain(text))
+}
+
 // Whether a preference is about where to post, as far as its words tell. One
 // like "YouTube videos are public" isn't.
 const saysWhere = (text: string, accounts: Map<string, Known>) =>
@@ -179,7 +189,7 @@ export function leftOut(
     // One account of a platform can be all they meant.
     if (there(a.provider)) return false
     const meant = chosen
-      ? reasons.has(a.provider) && mentions(text, a) && !/\b(never|not|no|only|except|without|don.?t)\b/i.test(text)
+      ? reasons.has(a.provider) && mentions(text, a) && !excludes(text, a)
       : named.some((x) => x === a.provider)
     return meant && (a.usual || !all.some((b) => b.usual && b.provider === a.provider))
   }
@@ -298,11 +308,12 @@ export function settlePlan(
       .map(([ref]) => ref)
     // The model sometimes gives a preference about something else, which must not
     // decide where the post goes.
-    if (chosen && (missing.length || given.some((g) => !g.usual)) && !saysWhere(textOf(memory, heard.saved), accounts) && !heard.asked.has('where')) {
-      heard.asked.add('where')
+    const text = chosen ? textOf(memory, heard.saved) : ''
+    if (chosen && (missing.length || given.some((g) => !g.usual)) && !saysWhere(text, accounts) && !heard.asked.has('where ' + text)) {
+      heard.asked.add('where ' + text)
       // Asked here too, since each question costs a try.
-      for (const g of given) heard.asked.add(g.id)
-      refuse(`Does the saved preference "${textOf(memory, heard.saved)}" say to post to ${destinations.map((d) => d.account).join(' and ')}? If so, send the same plan again. If not, memory is null, and the post goes to every default and nowhere else. Only if the creator left one out themselves, put the platforms they asked for in named.`)
+      for (const g of given) heard.asked.add(text + ' ' + g.id)
+      refuse(`Does the saved preference "${text}" say to post to ${destinations.map((d) => d.account).join(' and ')}? If so, send the same plan again. If not, memory is null, and the post goes to every default and nowhere else. Only if the creator left one out themselves, put the platforms they asked for in named.`)
     }
     if (!chosen && !heard.asked.has('missing') && given.length && given.every((g) => g.usual) && missing.length) {
       heard.asked.add('missing')
@@ -360,9 +371,9 @@ export function settlePlan(
     // Chosen for good, so neither what is switched on nor named decides.
     const text = textOf(memory, heard.saved)
     const meant = (x: string) => platforms[x as keyof typeof platforms].test(text)
-    const extra = list.filter((d) => !d.usual && !meant(d.provider) && !heard.asked?.has(d.account))
-    if (extra.length && list.some((d) => meant(d.provider))) {
-      for (const d of extra) heard.asked?.add(d.account)
+    const extra = list.filter((d) => !d.usual && !meant(d.provider) && !heard.asked?.has(text + ' ' + d.account))
+    if (extra.length && !heard.final && list.some((d) => meant(d.provider))) {
+      for (const d of extra) heard.asked?.add(text + ' ' + d.account)
       refuse(`Does the saved preference "${text}" say to post to ${extra.map((d) => d.ref).join(' and ')} too? If so, send the same plan again. If not, take it out of destinations.`)
     }
   } else if (!named.length) {

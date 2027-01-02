@@ -486,7 +486,8 @@ test('a preference about something else doesn’t decide where a post goes', asy
   const plan = (memory, ...refs) => () => answer(['plan_post', proposed({ memory, destinations: refs.map((a) => to(a, null, null)) })])
   const ask = async (text, long, usual, answers) => {
     const w = world(t, answers)
-    w.db.prepare("INSERT INTO memories(id,owner,updated,text) VALUES(?,'owner',1,?)").run(uuid(7), text)
+    for (const [i, x] of [text].flat().entries())
+      w.db.prepare("INSERT INTO memories(id,owner,updated,text) VALUES(?,'owner',?,?)").run(uuid(7 + i), 9 - i, x)
     if (long) w.db.prepare('UPDATE media_assets SET info=?').run(facts.replace('"duration":4', '"duration":240'))
     const { outputs } = await w.chat('Post this', { usual, video: { id: video, name: 'chai.mp4' } })
     return { ...outputs.at(-1), sent: w.sent }
@@ -513,6 +514,15 @@ test('a preference about something else doesn’t decide where a post goes', asy
       assert.equal(only.note, '')
       assert.equal(only.sent.length, 1)
     }
+  // A "no" about something else, or an "only" that has the platform, hides nothing.
+  for (const text of ['Only post to Instagram and YouTube.', 'Always post to both, no hashtags.', 'Always post to Instagram and YouTube, not for kids.'])
+    assert.match((await ask(text, true, [ig, yt], [plan('m1', 'a1')])).note, /^Left out: .+YouTube.+3 minutes/, text)
+  for (const text of ['Post everywhere except YouTube.', 'Post to Instagram instead of YouTube.', 'Don’t post my videos to YouTube, only share on Instagram.'])
+    assert.equal((await ask(text, true, [ig, yt], [plan('m1', 'a1')])).note, '', text)
+  // Standing by an account for one preference doesn't count for another.
+  const other = await ask([label, 'Always post to Instagram.'], false, [ig], [plan('m1', 'a1', 'a2'), plan('m2', 'a1', 'a2'), plan('m2', 'a1')])
+  assert.match(JSON.stringify(other.sent[2].input), /say to post to a2 too/)
+  assert.deepEqual(other.plan.destinations, [{ account: ig, at: null }])
   // What Remember saves names a platform too.
   for (const text of ['YouTube videos are public.', 'YouTube videos are not made for kids.']) {
     const kept = await ask(text, false, [ig], [plan('m1', 'a1', 'a2'), plan(null, 'a1')])
