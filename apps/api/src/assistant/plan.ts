@@ -115,13 +115,14 @@ type Known = {
 const hourRe = new RegExp(
   [
     String.raw`\b\d{1,4}([:.]\d{2})?\s*([ap]\.?\s?m\b\.?|baje\b|बजे|uhr\b|o.?clock\b)`,
-    String.raw`(?<![\d.])\d{1,2}([:.]\d{2}|\s?h(\d{2})?)\b(?!\.?\d)`,
+    String.raw`(?<![\d.])\d{1,2}[:.]\d{2}\b(?!\.?\d)`,
+    String.raw`(?<![\d.]|\bin\s+)([01]?\d|2[0-4])\s?h(\d{2})?\b`,
     String.raw`\b(at|um)\s+\d{1,4}\b(?![-./:]?\d|\.$|\s*([ap]\.?\s?m\b|uhr|baje|बजे|o.?clock|h\b))`,
     String.raw`\b(noon|midnight)\b`,
   ].join('|'),
   'i',
 )
-// Mentions of a platform in a saved preference.
+// Only good for a second look, since a preference can be in any language.
 const platforms = { instagram: /insta|\big\b|reels?\b/i, youtube: /youtube|\byt\b|shorts?\b/i }
 
 // Turns what the model filled in into a plan, or says what's wrong with it.
@@ -130,7 +131,16 @@ export function settlePlan(
   accounts: Map<string, Known>,
   now: string,
   // What the creator said in this conversation, and has saved, by its name.
-  heard: { said: string; last: string; saved: Map<string, { text: string }> },
+  heard: {
+    said: string
+    last: string
+    // Since the last plan, if there was one, so about this post.
+    lately?: string
+    saved: Map<string, { text: string }>
+    // What the model was asked to look at again in this answer. What it stands
+    // by then counts, since words can't be told apart for certain.
+    asked?: Set<string>
+  },
   // The card as it is now, if there is one.
   current: Pick<Plan, 'destinations'> | null = null,
 ): Plan {
@@ -153,10 +163,17 @@ export function settlePlan(
   const sources = plain(
     [heard.said, ...[...heard.saved.values()].map((m) => m.text)].join(' | '),
   )
-  const quoted = (words: string | null) =>
+  // 10.12 can be a day or an hour. It's the day if the plan is for that one.
+  const isDate = (words: string, at: string | null) => {
+    const found = words.match(/^\D*(\d{1,2})\.(\d{1,2})\.?\D*$/)
+    const date = at?.slice(5, 10)
+    const two = (x: string) => x.padStart(2, '0')
+    return !!found && !!date && [1, 2].some((i) => `${two(found[i])}-${two(found[3 - i])}` === date)
+  }
+  const quoted = (words: string | null, at: string | null = null) =>
     !!words &&
-    !hourRe.test(words) &&
-    /\p{L}|\d[-/]\d|\d\.\d+\./u.test(words) &&
+    (isDate(words, at) ||
+      (!hourRe.test(words) && /\p{L}|\d[-/]\d|\d\.\d+\./u.test(words))) &&
     sources.includes(plain(words))
   // An hour in the text the creator wrote for the post says nothing about when
   // it goes out. What the model made up itself is no excuse.
@@ -169,7 +186,7 @@ export function settlePlan(
     if (text) request = request.replace(text, () => '')
   const timed = request.includes('<')
   let list = destinations.map(({ account, said: claimed, words, at }) => {
-    const said = quoted(words) ? claimed : null
+    const said = quoted(words, at) ? claimed : null
     const { id, provider, usual } = find(account)
     if (seen.has(id)) refuse(`${account} is listed twice. Each account gets a post once.`)
     seen.add(id)
@@ -181,8 +198,10 @@ export function settlePlan(
     if (at === null && kept.get(id) !== null && timed) {
       const asked =
         quoted(words) && plain(heard.last).includes(plain(words!))
-      if (!asked)
-        refuse(`The creator gave an hour, and ${account} has none, so it would go out right away. Put the hour in at. If they do want ${account} out right away, copy their words for that into words.`)
+      if (!asked && !heard.asked?.has('now ' + id)) {
+        heard.asked?.add('now ' + id)
+        refuse(`The creator seems to give an hour, and ${account} has none, so it would go out right away. If that hour is when to post, put it in at. Only if it is about something else, as in a price or a caption, or they do want ${account} out right away, send the same plan again.`)
+      }
     }
     if (at === null && said && !current)
       refuse('The creator named the day. Give their time if it’s still ahead. If it has passed, or they gave none, ask for one in text and don’t plan. If they named no day and want it out right away, said is null.')
@@ -220,12 +239,13 @@ export function settlePlan(
       [...heard.saved.values()].some((m) => plain(memory).endsWith(plain(m.text))))
   ) {
     // Chosen for good, so neither what is switched on nor named decides.
-    const texts = [...heard.saved.values()].map((m) => m.text)
-    const meant = (x: string) =>
-      texts.some((text) => platforms[x as keyof typeof platforms].test(text))
-    const extra = list.filter((d) => !d.usual && !meant(d.provider))
-    if (extra.length && list.some((d) => meant(d.provider)))
-      refuse(`The plan has ${extra.map((d) => d.provider).join(' and ')}, which no saved preference gives and isn’t a default. Take it out of destinations.`)
+    const text = heard.saved.get(memory)?.text ?? memory
+    const meant = (x: string) => platforms[x as keyof typeof platforms].test(text)
+    const extra = list.filter((d) => !d.usual && !meant(d.provider) && !heard.asked?.has(d.account))
+    if (extra.length && list.some((d) => meant(d.provider))) {
+      for (const d of extra) heard.asked?.add(d.account)
+      refuse(`Does the saved preference "${text}" say to post to ${extra.map((d) => d.ref).join(' and ')} too? If so, send the same plan again. If not, take it out of destinations.`)
+    }
   } else if (!named.length) {
     // What the creator switched off has to be named.
     const off = list.filter((d) => !d.usual).map((d) => d.ref)
@@ -237,6 +257,12 @@ export function settlePlan(
     // wrong only the conversation tells, so nothing is left out in silence.
     const asked = new Set<string>(named)
     const extra = [...new Set(list.map((d) => d.provider))].filter((x) => !asked.has(x))
+    const off = list.filter((d) => !d.usual && !heard.asked?.has('off ' + d.account))
+    const { lately } = heard
+    if (lately !== undefined && !extra.length && off.length && !Object.values(platforms).some((x) => x.test(lately))) {
+      for (const d of off) heard.asked?.add('off ' + d.account)
+      refuse(`The creator switched off ${off.map((d) => d.ref).join(' and ')}. Did they ask for it since the last plan, as in "both"? If so, send the same plan again. If they only named it for an earlier post, or named nothing, leave named empty and plan only the defaults.`)
+    }
     if (extra.length)
       refuse(`The plan has ${extra.join(' and ')}, and named doesn’t. If the creator asked for it, in this message or an earlier one that no plan came of, put it in named too. Otherwise take it out of destinations. If nothing is left, don’t plan, and say why in text.`)
   }

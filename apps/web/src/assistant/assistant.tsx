@@ -589,7 +589,11 @@ export function Assistant({
                   return (
                     !m.parts
                       .slice(i + 1)
-                      .some((later) => later.type === 'tool-save_memory') && (
+                      .some(
+                        (later) =>
+                          later.type === 'tool-save_memory' &&
+                          later.input?.text === p.input?.text,
+                      ) && (
                       <p key={p.toolCallId} role="alert">
                         Not saved to memory. {p.errorText}
                       </p>

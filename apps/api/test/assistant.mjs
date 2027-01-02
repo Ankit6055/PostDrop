@@ -254,7 +254,9 @@ test('a date counts in digits, and an hour is no day', () => {
     ).destinations[0].at
   for (const date of ['2027-01-10', '10/1', '10.1.', '10.1.2027'])
     assert.equal(settle(`post ${date} at 6 pm`, date), '2027-01-10T18:00')
-  for (const hour of ['6 pm', '6.30 pm', '18:00', '18h', '6'])
+  for (const date of ['10.01.', 'am 10.01', 'in 192h'])
+    assert.equal(settle(`post ${date} um 18 Uhr`, date), '2027-01-10T18:00')
+  for (const hour of ['6 pm', '6.30 pm', '18:00', '18.00', '18h', '6'])
     for (const words of [`at ${hour}`, `post at ${hour}`])
       assert.throws(() => settle(words, words), /gave no day/)
 })
@@ -282,6 +284,12 @@ test('an hour that was given never turns into right away', () => {
     assert.equal(post(`Post this. Caption: Meet at ${hour}`).destinations[0].at, null)
   for (const hour of ['7 pm', '6 pm'])
     assert.throws(() => post(`Post this at ${hour}. Caption: Meet at 6 pm`), /right away/)
+  // Anything else that looks like an hour gets a second look, and no more.
+  const asked = new Set()
+  const last = 'Post this now-ish, it is about a $12.50 lunch'
+  const look = () => settlePlan(proposed(text), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked }).destinations[0].at
+  assert.throws(look, /right away/)
+  assert.equal(look(), null)
   // The model's own words are no excuse.
   assert.throws(() => post('Post this at 6 pm'), /right away/)
   const card = (at) => ({ destinations: [{ account: ig, at }] })
@@ -313,11 +321,28 @@ test('a new plan goes where the creator said, and a changed one keeps the rest',
   assert.deepEqual(pick({ destinations: [to('a2', second.at)] }), [second])
   for (const rest of [{ named: ['instagram', 'youtube'] }, { memory: 'm1' }, { memory: 'post to both' }])
     assert.deepEqual(pick(rest), [first, second])
-  // A preference for one platform is none for the other.
-  const only = (text) =>
-    settlePlan(proposed({ memory: 'm1' }), new Map([...off].map(([ref, a]) => [ref, { ...a, usual: false }])), '2027-01-02T14:10', { ...heard, saved: new Map([['m1', { text }]]) })
-  assert.throws(() => only('Always post to @mine on Instagram'), /has youtube, which no saved/)
-  assert.equal(only('Post everywhere').destinations.length, 2)
+  // Platforms named for an earlier post don't count for this one.
+  const again = new Set()
+  const next = (lately) =>
+    settlePlan(proposed({ named: ['instagram', 'youtube'] }), off, '2027-01-02T14:10', { ...heard, lately, asked: again }).destinations.length
+  assert.equal(next('on insta and youtube'), 2)
+  assert.throws(() => next('post this at 6 pm'), /switched off a1/)
+  assert.equal(next('post this on both'), 2)
+  // One that only says the other platform gets a second look, and no more.
+  const none = new Map([...off].map(([ref, a]) => [ref, { ...a, usual: false }]))
+  const by = (text, asked = new Set()) =>
+    settlePlan(proposed({ memory: 'm1' }), none, '2027-01-02T14:10', {
+      ...heard,
+      saved: new Map([['m1', { text }], ['m2', { text: 'YouTube videos are public.' }]]),
+      asked,
+    }).destinations.length
+  for (const text of ['Always post to @mine on Instagram', 'हमेशा इंस्टाग्राम और YouTube पर']) {
+    const asked = new Set()
+    assert.throws(() => by(text, asked), /say to post to a\d too/)
+    assert.equal(by(text, asked), 2)
+  }
+  for (const text of ['Always post to both', 'Always post to @mine and My channel'])
+    assert.equal(by(text), 2)
   // What is named now wins over what was saved.
   assert.throws(() => pick({ named: ['youtube'], memory: 'm1' }), /The plan has instagram/)
   // Only the destinations tell which account was named.

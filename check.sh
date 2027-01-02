@@ -69,14 +69,14 @@ for group in test:publishing test:accounts; do
   pids="$pids $!"
 done
 # All the browsers at once would starve each other.
-for group in test:worst test:planning test:switcher test:chat; do
+for group in test:planning test:switcher test:chat; do
   pnpm run "$group" &
   pids="$pids $!"
 done
 pnpm run test:web || failed=1
 for pid in $pids; do wait "$pid" || failed=1; done
 pids=
-for group in test:update test:reschedule test:phone; do
+for group in test:worst test:update test:reschedule test:phone; do
   pnpm run "$group" &
   pids="$pids $!"
 done

@@ -105,11 +105,13 @@ function toolsFor(
   accounts: Parameters<typeof settlePlan>[1],
   saved: Map<string, { id: string; text: string; updated: number }>,
   said: string[],
+  lately: string | undefined,
   current: Plan | null,
 ) {
   // Saved by this message, and already true for its plan.
   const fresh = new Map<string, { text: string }>()
   const saves: Promise<unknown>[] = []
+  const doubted = new Set<string>()
   return {
     plan_post: tool({
       description: 'Shows the creator a plan to review. Publishes nothing.',
@@ -117,7 +119,7 @@ function toolsFor(
       execute: async (asked) => {
         // One answer can ask for both at once.
         await Promise.allSettled(saves)
-        const plan = settlePlan(asked, accounts, now, { said: said.join(' | '), last: said.at(-1) ?? '', saved: new Map([...saved, ...fresh]) }, current)
+        const plan = settlePlan(asked, accounts, now, { said: said.join(' | '), last: said.at(-1) ?? '', lately, saved: new Map([...saved, ...fresh]), asked: doubted }, current)
         check(
           !current || asked.note.trim() || !samePlan(plan, current),
           'This plan changes nothing. Make the change the creator asked for. If there is nothing to change, say so in text.',
@@ -223,6 +225,8 @@ export function chatRoutes(app: Hono<AppEnv>) {
       scheduled: asked.scheduled,
     })
     const last = asked.messages.at(-1)!
+    // How the page writes an answer that was a plan.
+    const planned = asked.messages.findLastIndex((m) => m.text.includes('(Showed a plan.)'))
     const openai = createOpenAI({ apiKey: e.OPENAI_API_KEY })
     const result = streamText({
       model: openai(e.OPENAI_MODEL || usual),
@@ -238,6 +242,7 @@ export function chatRoutes(app: Hono<AppEnv>) {
         new Map(accounts.map((a) => [a.ref, a])),
         new Map(memories.map((m) => [m.ref, m])),
         asked.messages.flatMap((m) => (m.role === 'user' ? m.text : [])),
+        planned < 0 ? undefined : asked.messages.slice(planned + 1).map((m) => m.text).join(' | '),
         asked.plan,
       ),
       // A plan that was accepted says everything, so no more is paid for.
