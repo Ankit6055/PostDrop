@@ -28,6 +28,8 @@ const usual = 'gpt-6-luna'
 export const daily = 100
 export const total = 5000
 const day = 86400000
+// How often the model is asked for one answer, at most.
+const steps = 4
 
 const body = z.object({
   messages: z
@@ -118,10 +120,13 @@ function toolsFor(
     plan_post: tool({
       description: 'Shows the creator a plan to review. Publishes nothing.',
       inputSchema: proposal,
-      execute: async (asked) => {
+      execute: async (asked, { messages }) => {
         // One answer can ask for both at once.
         await Promise.allSettled(saves)
-        const plan = settlePlan(asked, accounts, now, { said: said.join(' | '), last: said.at(-1) ?? '', lately, saved: new Map([...saved, ...fresh]), asked: doubted, barred }, current)
+        // Without the answer that is being given now.
+        const given = messages.slice(messages.findLastIndex((m) => m.role === 'user'))
+        const final = given.filter((m) => m.role === 'assistant').length >= steps - 1
+        const plan = settlePlan(asked, accounts, now, { said: said.join(' | '), last: said.at(-1) ?? '', lately, saved: new Map([...saved, ...fresh]), asked: doubted, barred, final }, current)
         check(
           !current || asked.note.trim() || !samePlan(plan, current),
           'This plan changes nothing. Make the change the creator asked for. If there is nothing to change, say so in text.',
@@ -251,9 +256,9 @@ export function chatRoutes(app: Hono<AppEnv>) {
       ),
       // A plan that was accepted says everything, so no more is paid for.
       stopWhen: [
-        isStepCount(4),
-        ({ steps }) =>
-          !!steps.at(-1)?.toolResults.some((r) => r.toolName === 'plan_post'),
+        isStepCount(steps),
+        ({ steps: done }) =>
+          !!done.at(-1)?.toolResults.some((r) => r.toolName === 'plan_post'),
       ],
       maxOutputTokens: 4000,
       maxRetries: 1,

@@ -469,6 +469,28 @@ test('a default is never left out without a reason', async (t) => {
   assert.equal(outputs[0].note, 'It is too long for YouTube.')
   assert.match(JSON.stringify(w.sent[1].input), /rightly left out/)
 })
+test('the last try isn’t lost to a question about what the card shows', async (t) => {
+  const save = (text) => answer(['save_memory', { text, replaces: null }])
+  const plan = (at, ...refs) => answer(['plan_post', proposed({ destinations: refs.map((a) => to(a, at, null)) })])
+  const attach = { usual: [ig, yt], video: { id: video, name: 'chai.mp4' } }
+  const late = world(t, [save('One.'), save('Two.'), save('Three.'), plan(null, 'a1')])
+  late.db.prepare('UPDATE media_assets SET info=?').run(facts.replace('"duration":4', '"duration":240'))
+  const { outputs } = await late.chat('Post this', attach)
+  assert.deepEqual(outputs.at(-1).plan.destinations, [{ account: ig, at: null }])
+  // A post that would go out early is still refused.
+  const early = world(t, [save('One.'), save('Two.'), save('Three.'), plan(null, 'a1', 'a2')])
+  const last = await early.chat('', { ...attach, messages: [{ role: 'user', text: 'Post this at 6 pm' }] })
+  assert.equal(last.outputs.filter((x) => x.plan).length, 0)
+})
+test('only what was named is kept when the rest can’t take the video', async (t) => {
+  const w = world(t, [
+    answer(['plan_post', proposed({ named: ['youtube'], destinations: [to('a1', null, null), to('a2', null, null)] })]),
+    answer('It is too long for YouTube.'),
+  ])
+  w.db.prepare('UPDATE media_assets SET info=?').run(facts.replace('"duration":4', '"duration":240'))
+  await w.chat('Post this on YouTube', { usual: [ig, yt], video: { id: video, name: 'chai.mp4' } })
+  assert.match(JSON.stringify(w.sent[1].input), /Don’t plan, and say why in text/)
+})
 test('an account that can’t take the video is taken out again', async (t) => {
   const plan = (...refs) => answer(['plan_post', proposed({ destinations: refs.map((a) => to(a, null, null)) })])
   const w = world(t, [plan('a1', 'a2'), plan('a1')])

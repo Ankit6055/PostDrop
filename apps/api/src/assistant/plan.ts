@@ -156,6 +156,8 @@ export function settlePlan(
     asked?: Set<string>
     // Platforms that can't take this video, or aren't open yet.
     barred?: string[]
+    // No try is left. A plan with a flaw that the card shows then beats none.
+    final?: boolean
   },
   // The card as it is now, if there is one.
   current: Pick<Plan, 'destinations'> | null = null,
@@ -225,15 +227,22 @@ export function settlePlan(
     const { id, provider } = find(d.account)
     return heard.barred?.includes(provider) && !kept.has(id) && !heard.asked?.has('unfit ' + id)
   })
-  if (unfit.length && heard.asked) {
-    const fit = destinations.filter((d) => !heard.barred?.includes(find(d.account).provider)).map((d) => d.account)
+  if (unfit.length && heard.asked && !heard.final) {
+    const fit = destinations
+      .filter((d) => {
+        const { provider } = find(d.account)
+        // A name for a single account doesn't tell its platform.
+        const meant = !named.length || named.includes('account') || named.some((x) => x === provider)
+        return meant && !heard.barred?.includes(provider)
+      })
+      .map((d) => d.account)
     heard.asked.add('silent')
     for (const d of unfit) heard.asked.add('unfit ' + find(d.account).id)
     refuse(`${unfit.map((d) => d.account).join(' and ')} can’t be posted to now, for the reason given with the video or the account. ${fit.length ? `Plan only ${fit.join(' and ')}, which can be posted to, and say in note why the rest is left out` : 'Don’t plan, and say why in text'}.`)
   }
   // No default is left out without a word. This comes before the hours, so that
   // those are asked about for all accounts at once.
-  if (!current && !named.length && !chosen && heard.asked && !heard.asked.has('missing')) {
+  if (!current && !named.length && !chosen && !heard.final && heard.asked && !heard.asked.has('missing')) {
     const given = destinations.map((d) => find(d.account))
     const left = [...accounts].filter(([, a]) => a.usual && !given.some((g) => g.id === a.id))
     const missing = left.filter(([, a]) => !heard.barred?.includes(a.provider)).map(([ref]) => ref)
