@@ -470,9 +470,11 @@ export function Assistant({
       open={goOn}
       remember={async (texts) => {
         try {
+          // Another tab may have changed them since.
+          const { memories: saved } = await api('/memories')
           for (const text of texts) {
             // Saving one again makes it the newest, which wins over its opposite.
-            const old = memories.find((m) => m.text === text)
+            const old = (saved as Memory[]).find((m) => m.text === text)
             if (old) await api('/memories/' + old.id, { text }, 'PUT')
             else await api('/memories', { text })
           }

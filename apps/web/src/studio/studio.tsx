@@ -627,7 +627,7 @@ function Studio({ user, signOut }: { user: User; signOut: SignOut }) {
     document.addEventListener('visibilitychange', away)
     return () => document.removeEventListener('visibilitychange', away)
   }, [onPhone])
-  useAwake(uploading)
+  useAwake(sharing)
   useEffect(() => {
     if (!unsaved && !chatUnsaved && !sharing && !sending) return
     addEventListener('beforeunload', askToClose)

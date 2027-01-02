@@ -144,8 +144,13 @@ export function settlePlan(
   )
   const quoted = (words: string | null) =>
     !!words &&
-    /\p{L}|\d[-/]\d|\d\.\d+\.\d/u.test(words.replace(hourRe, '')) &&
+    /\p{L}|\d[-/]\d|\d\.\d+\./u.test(words.replace(hourRe, '')) &&
     sources.includes(plain(words))
+  // An hour in the text of the post says nothing about when it goes out.
+  const written = plain([rest.title, rest.caption, rest.description].join(' | '))
+  const timed = [...heard.last.matchAll(new RegExp(hourRe, 'gi'))].some(
+    ([hour]) => !written.includes(plain(hour)),
+  )
   let list = destinations.map(({ account, said: claimed, words, at }) => {
     const said = quoted(words) ? claimed : null
     const { id, provider, usual } = find(account)
@@ -156,14 +161,14 @@ export function settlePlan(
       refuse(`${at} isn’t a time. Write YYYY-MM-DDTHH:MM.`)
     const day = said === 'today' || said === 'tonight'
     // Nothing is as hard to take back as a post that went out hours early.
-    if (at === null && kept.get(id) !== null && hourRe.test(heard.last)) {
+    if (at === null && kept.get(id) !== null && timed) {
       const asked =
         quoted(words) && !hourRe.test(words!) && plain(heard.last).includes(plain(words!))
       if (!asked)
         refuse(`The creator gave an hour, and ${account} has none, so it would go out right away. Put the hour in at. If they do want ${account} out right away, copy their words for that into words.`)
     }
-    if (at === null && day && !current)
-      refuse('The creator named the day. Give their time if it’s still ahead. If it has passed, or they gave none, ask for one in text and don’t plan.')
+    if (at === null && said && !current)
+      refuse('The creator named the day. Give their time if it’s still ahead. If it has passed, or they gave none, ask for one in text and don’t plan. If they named no day and want it out right away, said is null.')
     // A post that is out keeps its time, which must not hold back a change to
     // the others.
     if (at === null || kept.get(id) === at) return { ...place, at }
@@ -172,7 +177,8 @@ export function settlePlan(
     // An hour alone means the next time it's that hour.
     const hour = at.slice(10)
     const next = (hour > now.slice(10) ? now.slice(0, 10) : nextDay(now)) + hour
-    if (!claimed && !current) return { ...place, at: next }
+    if (!claimed && !current && at < now)
+      refuse(`${at} has passed, and the creator gave no day for ${account}, so that hour means ${next}. Plan that without asking. Only if they did name a day, ask for another time.`)
     if (at < now)
       refuse(`${at} has passed. It is ${now}. If you worked it out wrong, correct it. If the creator named that day, ask for another time and don’t plan.`)
     // A night goes on into the next day, and today ends with midnight.
@@ -202,7 +208,7 @@ export function settlePlan(
     list = list.filter((d) => d.usual)
     if (!list.length)
       refuse('The creator named nothing, and none of these accounts is a default. Use the defaults, or ask in text where to post if there are none.')
-  } else if (!named.includes('account') ) {
+  } else if (!named.includes('account')) {
     // The defaults are only for posts that name nothing. Which of the two is
     // wrong only the conversation tells, so nothing is left out in silence.
     const asked = new Set<string>(named)
@@ -234,4 +240,16 @@ export function settlePlan(
     tags,
     collaborators,
   }
+}
+
+// Whether both would post the same. The order of accounts doesn't matter.
+export function samePlan(a: Plan, b: Plan) {
+  const flat = (p: Plan) =>
+    JSON.stringify(
+      Object.entries({
+        ...p,
+        destinations: p.destinations.map((d) => `${d.account} ${d.at}`).toSorted(),
+      }).toSorted(([x], [y]) => x.localeCompare(y)),
+    )
+  return flat(a) === flat(b)
 }

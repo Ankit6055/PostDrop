@@ -200,11 +200,12 @@ test('every limit of the platforms holds for a plan', () => {
   for (const [rest, why] of [
     [{ destinations: [] }, /none of these accounts is a default/],
     [only(null, 'a9'), /no account a9/],
-    [{ destinations: [to('a1', null), to('a1', null)] }, /twice/],
+    [{ destinations: [to('a1', null, null), to('a1', null, null)] }, /twice/],
     [{ destinations: [to('a1', '2027-01-03T09:00', 'today')] }, /said today/],
     [{ destinations: [to('a1', '2027-01-03T02:00', 'today')] }, /said today/],
     [{ destinations: [to('a1', '2027-01-03T06:00', 'tonight')] }, /said tonight/],
     [{ destinations: [to('a1', null, 'today')] }, /named the day/],
+    [only(null), /named the day/],
     [only('tomorrow'), /isn’t a time/],
     [only('2027-02-30T10:00'), /isn’t a time/],
     [only('2027-01-02T25:00'), /isn’t a time/],
@@ -226,8 +227,10 @@ test('every limit of the platforms holds for a plan', () => {
     ['2027-01-03T22:00', '2027-01-02T22:00'],
     ['2027-01-02T09:00', '2027-01-03T09:00'],
     ['2027-01-04T05:00', '2027-01-03T05:00'],
-  ])
-    assert.equal(settle({ destinations: [to('a1', at, null)] }).destinations[0].at, next)
+  ]) {
+    assert.equal(settle({ destinations: [to('a1', next, null)] }).destinations[0].at, next)
+    assert.throws(() => settle({ destinations: [to('a1', at, null)] }), /has passed|means/)
+  }
   // A day that nobody said can't be quoted.
   for (const words of ['tomorrow', '10', '', null])
     assert.throws(
@@ -249,7 +252,7 @@ test('a date counts in digits, and an hour is no day', () => {
       '2027-01-02T14:10',
       { said, last: said, saved: new Map() },
     ).destinations[0].at
-  for (const date of ['2027-01-10', '10/1', '10.1.2027'])
+  for (const date of ['2027-01-10', '10/1', '10.1.', '10.1.2027'])
     assert.equal(settle(`post ${date} at 6 pm`, date), '2027-01-10T18:00')
   for (const hour of ['6 pm', '6.30 pm', '18:00'])
     assert.throws(() => settle(`post at ${hour}`, hour), /gave no day/)
@@ -269,6 +272,12 @@ test('an hour that was given never turns into right away', () => {
       assert.throws(() => settle(last, words), /would go out right away/)
   assert.equal(settle('Instagram now, YouTube at 6 pm', 'now'), null)
   assert.equal(settle('Post the 5 best ones', null), null)
+  // Written on the post, and not when it goes out.
+  const text = { caption: 'Meet at 6 pm', destinations: [{ account: 'a1', said: null, words: null, at: null }] }
+  const post = (last) =>
+    settlePlan(proposed(text), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map() })
+  assert.equal(post('Post this. Caption: Meet at 6 pm').destinations[0].at, null)
+  assert.throws(() => post('Post this at 7 pm. Caption: Meet at 6 pm'), /right away/)
   const card = (at) => ({ destinations: [{ account: ig, at }] })
   assert.throws(() => settle('make it 6 pm', null, card('2027-01-02T22:00')), /right away/)
   assert.equal(settle('YouTube at 6 pm', null, card(null)), null)
@@ -334,7 +343,7 @@ test('times go by the creator’s clock', () => {
 test('a preference is saved first, and then used for the plan', async (t) => {
   const w = world(t, [
     answer(['save_memory', { text: ' Always label as AI. ', replaces: null }]),
-    answer(['plan_post', proposed({ ai: true, destinations: [to('a2', null)] })]),
+    answer(['plan_post', proposed({ ai: true, destinations: [to('a2', null, null)] })]),
   ])
   const { outputs } = await w.chat('remember my videos are AI. post this at 6')
   assert.equal(outputs[0].text, 'Always label as AI.')
@@ -352,6 +361,18 @@ test('accounts chosen for good count for the plan in the same answer', async (t)
   ])
   const { outputs } = await w.chat(text + '. Post this some day', { usual: [ig] })
   assert.equal(outputs.find((x) => x.plan).plan.destinations.length, 2)
+})
+test('a preference that could not be saved is said with the plan', async (t) => {
+  const text = 'Always post to Instagram'
+  const w = world(t, [
+    answer(
+      ['save_memory', { text, replaces: null }],
+      ['plan_post', proposed({ named: ['instagram'], destinations: [to('a1', '2999-01-02T22:00')] })],
+    ),
+  ])
+  for (let i = 0; i < 50; i++) await w.call('owner', 'POST /api/memories', { text: 'Preference ' + i })
+  const { outputs } = await w.chat(text + ', as in this one')
+  assert.match(outputs.find((x) => x.plan).note, /up to 50 things/)
 })
 test('the assistant replaces and forgets only what it was shown', async (t) => {
   const w = world(t, [
@@ -410,6 +431,20 @@ test('the plan on the card goes along, with the edits made by hand', async (t) =
   assert.match(w.told(), /still uploading/)
   assert.doesNotMatch(w.told(), new RegExp(uuid(9)))
   assert.equal(w.sent[0].input.filter((m) => m.role === 'assistant').length, 1)
+})
+test('a change that changes nothing is asked for again', async (t) => {
+  const at = '2999-01-02T23:00',
+    later = '2999-01-03T00:00'
+  const w = world(t, [
+    answer(['plan_post', proposed({ destinations: [to('a2', at, null)] })]),
+    answer(['plan_post', proposed({ destinations: [to('a2', later, null)] })]),
+  ])
+  const { note: _, named: __, removed: ___, memory: ____, ...plan } = proposed()
+  const { outputs } = await w.chat('an hour later', {
+    plan: { ...plan, destinations: [{ account: yt, at }] },
+  })
+  assert.equal(w.sent.length, 2)
+  assert.deepEqual(outputs.at(-1).plan.destinations, [{ account: yt, at: later }])
 })
 test('accounts and videos of others stay out of it', async (t) => {
   const w = world(t, [answer('Where?')])

@@ -18,7 +18,7 @@ import { asset, verdict } from '../media/media'
 import type { Facts } from '../media/video'
 import { check, input, report } from '../shared'
 import { forget, longest, memoriesOf, remember, rewrite } from './memories'
-import { plan, proposal, settlePlan, type Plan } from './plan'
+import { plan, proposal, samePlan, settlePlan, type Plan } from './plan'
 import { clock, describe, instructions } from './prompt'
 
 type Env = CloudflareBindings
@@ -109,14 +109,26 @@ function toolsFor(
 ) {
   // Saved by this message, and already true for its plan.
   const fresh = new Map<string, { text: string }>()
+  const saves: Promise<unknown>[] = []
+  let lost = ''
   return {
     plan_post: tool({
       description: 'Shows the creator a plan to review. Publishes nothing.',
       inputSchema: proposal,
-      execute: (asked) => ({
-        plan: settlePlan(asked, accounts, now, { said: said.join(' | '), last: said.at(-1) ?? '', saved: new Map([...saved, ...fresh]) }, current),
-        note: asked.note.trim(),
-      }),
+      execute: async (asked) => {
+        // One answer can ask for both at once.
+        await Promise.allSettled(saves)
+        const plan = settlePlan(asked, accounts, now, { said: said.join(' | '), last: said.at(-1) ?? '', saved: new Map([...saved, ...fresh]) }, current)
+        check(
+          !current || asked.note.trim() || !samePlan(plan, current),
+          'This plan changes nothing. Make the change the creator asked for. If there is nothing to change, say so in text.',
+        )
+        return {
+          plan,
+          // The plan ends the answer, so this is the last chance to say it.
+          note: [asked.note.trim(), lost].filter(Boolean).join(' '),
+        }
+      },
     }),
     save_memory: tool({
       description: 'Saves one lasting preference, or replaces one. Call it once for each.',
@@ -129,10 +141,18 @@ function toolsFor(
         check(short && short.length <= longest, 'Write something shorter.')
         const old = replaces ? saved.get(replaces) : undefined
         check(!replaces || old, `There is no memory ${replaces}.`)
-        // Before the wait, since a plan in the same answer doesn't wait for it.
-        fresh.set(replaces ?? short, { text: short })
-        if (old) await rewrite(e, owner, old.id, short)
-        return { id: old?.id ?? (await remember(e, owner, short)), text: short }
+        const saving = old
+          ? rewrite(e, owner, old.id, short).then(() => old.id)
+          : remember(e, owner, short)
+        saves.push(saving)
+        try {
+          const id = await saving
+          fresh.set(replaces ?? short, { text: short })
+          return { id, text: short }
+        } catch (error) {
+          lost = (error as Error).message
+          throw error
+        }
       },
     }),
     forget_memory: tool({
