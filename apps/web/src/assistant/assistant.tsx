@@ -584,6 +584,17 @@ export function Assistant({
                       </p>
                     )
                   )
+                // The answer may end without a word about it.
+                if (p.type === 'tool-save_memory' && p.state === 'output-error')
+                  return (
+                    !m.parts
+                      .slice(i + 1)
+                      .some((later) => later.type === 'tool-save_memory') && (
+                      <p key={p.toolCallId} role="alert">
+                        Not saved to memory. {p.errorText}
+                      </p>
+                    )
+                  )
                 if (!('toolCallId' in p) || p.state !== 'output-available') return null
                 if (p.type === 'tool-plan_post')
                   return (

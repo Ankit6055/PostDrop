@@ -110,10 +110,21 @@ type Known = {
   // Whether it's switched on for posts that name nothing.
   usual: boolean
 }
-// Turns what the model filled in into a plan, or says what's wrong with it.
-// 6 pm, 339 p.m., 18:30, 6 baje.
-const hourRe = /\b\d{1,2}:\d{2}\b|\b\d{1,4}([:.]\d{2})?\s*([ap]\.?\s?m\b|baje\b|बजे|uhr\b)/i
+// An hour as people write it: 6 pm, 339 p.m., 6 baje, 18 Uhr, 18h, 18:30, 18.30,
+// at 6, noon. A date such as 10.1.2027 or 2027-01-10 isn't one.
+const hourRe = new RegExp(
+  [
+    String.raw`\b\d{1,4}([:.]\d{2})?\s*([ap]\.?\s?m\b\.?|baje\b|बजे|uhr\b|o.?clock\b)`,
+    String.raw`(?<![\d.])\d{1,2}([:.]\d{2}|\s?h(\d{2})?)\b(?!\.?\d)`,
+    String.raw`\b(at|um)\s+\d{1,4}\b(?![-./:]?\d|\.$|\s*([ap]\.?\s?m\b|uhr|baje|बजे|o.?clock|h\b))`,
+    String.raw`\b(noon|midnight)\b`,
+  ].join('|'),
+  'i',
+)
+// Mentions of a platform in a saved preference.
+const platforms = { instagram: /insta|\big\b|reels?\b/i, youtube: /youtube|\byt\b|shorts?\b/i }
 
+// Turns what the model filled in into a plan, or says what's wrong with it.
 export function settlePlan(
   { note: _, named, memory, removed, destinations, ...rest }: z.infer<typeof proposal>,
   accounts: Map<string, Known>,
@@ -144,26 +155,32 @@ export function settlePlan(
   )
   const quoted = (words: string | null) =>
     !!words &&
-    /\p{L}|\d[-/]\d|\d\.\d+\./u.test(words.replace(hourRe, '')) &&
+    !hourRe.test(words) &&
+    /\p{L}|\d[-/]\d|\d\.\d+\./u.test(words) &&
     sources.includes(plain(words))
-  // An hour in the text of the post says nothing about when it goes out.
-  const written = plain([rest.title, rest.caption, rest.description].join(' | '))
-  const timed = [...heard.last.matchAll(new RegExp(hourRe, 'gi'))].some(
-    ([hour]) => !written.includes(plain(hour)),
-  )
+  // An hour in the text the creator wrote for the post says nothing about when
+  // it goes out. What the model made up itself is no excuse.
+  const alike = (text: string) =>
+    plain(text.replace(/[<>]/g, '')).replace(new RegExp(hourRe, 'gi'), (hour) =>
+      `<${hour.replace(/[\s.]|:00/g, '')}> `,
+    ).replace(/\s+/g, ' ').replace(/[\s.!]+$/, '')
+  let request = alike(heard.last)
+  for (const text of new Set([rest.description, rest.caption, rest.title].map(alike)))
+    if (text) request = request.replace(text, () => '')
+  const timed = request.includes('<')
   let list = destinations.map(({ account, said: claimed, words, at }) => {
     const said = quoted(words) ? claimed : null
     const { id, provider, usual } = find(account)
     if (seen.has(id)) refuse(`${account} is listed twice. Each account gets a post once.`)
     seen.add(id)
-    const place = { provider, usual, account: id }
+    const place = { ref: account, provider, usual, account: id }
     if (at !== null && !(momentRe.test(at) && exists(at)))
       refuse(`${at} isn’t a time. Write YYYY-MM-DDTHH:MM.`)
     const day = said === 'today' || said === 'tonight'
     // Nothing is as hard to take back as a post that went out hours early.
     if (at === null && kept.get(id) !== null && timed) {
       const asked =
-        quoted(words) && !hourRe.test(words!) && plain(heard.last).includes(plain(words!))
+        quoted(words) && plain(heard.last).includes(plain(words!))
       if (!asked)
         refuse(`The creator gave an hour, and ${account} has none, so it would go out right away. Put the hour in at. If they do want ${account} out right away, copy their words for that into words.`)
     }
@@ -186,7 +203,7 @@ export function settlePlan(
     if (day && !current && at > end)
       refuse(`The creator said ${said}, and ${at} isn’t. If that time has passed today, ask for another time in text and don’t plan.`)
     if (!said && !current && at !== next)
-      refuse(`The creator gave no day for ${account}, so that hour means ${next}, and not ${at}. If they did give a day, now or earlier, put it in said, and copy its words.`)
+      refuse(`The creator gave no day for ${account}, so that hour means ${next}, and not ${at}. If they did give a day, now or earlier, put it in said, and copy only its words, without the hour.`)
     return { ...place, at }
   })
   if (current) {
@@ -194,7 +211,7 @@ export function settlePlan(
     const out = new Set(removed.map((ref) => find(ref).id))
     for (const { id, provider, usual } of accounts.values())
       if (kept.has(id) && !seen.has(id) && !out.has(id))
-        list.push({ provider, usual, account: id, at: kept.get(id)! })
+        list.push({ ref: id, provider, usual, account: id, at: kept.get(id)! })
     list = list.filter((d) => !out.has(d.account))
   } else if (
     !named.length &&
@@ -203,11 +220,18 @@ export function settlePlan(
       [...heard.saved.values()].some((m) => plain(memory).endsWith(plain(m.text))))
   ) {
     // Chosen for good, so neither what is switched on nor named decides.
+    const texts = [...heard.saved.values()].map((m) => m.text)
+    const meant = (x: string) =>
+      texts.some((text) => platforms[x as keyof typeof platforms].test(text))
+    const extra = list.filter((d) => !d.usual && !meant(d.provider))
+    if (extra.length && list.some((d) => meant(d.provider)))
+      refuse(`The plan has ${extra.map((d) => d.provider).join(' and ')}, which no saved preference gives and isn’t a default. Take it out of destinations.`)
   } else if (!named.length) {
     // What the creator switched off has to be named.
-    list = list.filter((d) => d.usual)
-    if (!list.length)
-      refuse('The creator named nothing, and none of these accounts is a default. Use the defaults, or ask in text where to post if there are none.')
+    const off = list.filter((d) => !d.usual).map((d) => d.ref)
+    if (!list.length) refuse('Choose at least one account, or ask in text where to post.')
+    if (off.length)
+      refuse(`${off.join(' and ')} isn’t a default, and the creator switched it off. This message doesn’t say where to post, so plan it again with only the defaults. If a saved preference says to post there, put that in memory instead. If no default is left, ask in text where to post.`)
   } else if (!named.includes('account')) {
     // The defaults are only for posts that name nothing. Which of the two is
     // wrong only the conversation tells, so nothing is left out in silence.

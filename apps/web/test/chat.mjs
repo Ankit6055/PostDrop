@@ -60,7 +60,9 @@ await p.route('**/api/chat', async (route) => {
         ? [{ type: 'text-start', id }, { type: 'text-delta', id, delta: x }, { type: 'text-end', id }]
         : [
             { type: 'tool-input-available', toolCallId: id, toolName: x[0], input: {} },
-            { type: 'tool-output-available', toolCallId: id, output: x[1] },
+            x[1] instanceof Error
+              ? { type: 'tool-output-error', toolCallId: id, errorText: x[1].message }
+              : { type: 'tool-output-available', toolCallId: id, output: x[1] },
           ]
     }),
     { type: 'finish' },
@@ -339,6 +341,12 @@ try {
   next = () => ['All done.']
   await click('Try again')
   await p.getByText('All done.').waitFor()
+  const full = ['save_memory', new Error('Delete one first.')]
+  await say('Remember this', () => [full, ['save_memory', { id: 'm', text: 'Saved after all.' }]])
+  await p.getByText('Saved to memory: Saved after all.').waitFor()
+  assert.equal(await p.getByText('Not saved to memory.').count(), 0)
+  await say('Remember that', () => [full])
+  await p.getByText('Not saved to memory. Delete one first.').waitFor()
   await say('Nonsense', () => [])
   await p.getByText('No plan came out of that.', { exact: false }).waitFor()
 

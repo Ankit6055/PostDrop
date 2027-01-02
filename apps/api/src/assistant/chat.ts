@@ -110,7 +110,6 @@ function toolsFor(
   // Saved by this message, and already true for its plan.
   const fresh = new Map<string, { text: string }>()
   const saves: Promise<unknown>[] = []
-  let lost = ''
   return {
     plan_post: tool({
       description: 'Shows the creator a plan to review. Publishes nothing.',
@@ -123,11 +122,7 @@ function toolsFor(
           !current || asked.note.trim() || !samePlan(plan, current),
           'This plan changes nothing. Make the change the creator asked for. If there is nothing to change, say so in text.',
         )
-        return {
-          plan,
-          // The plan ends the answer, so this is the last chance to say it.
-          note: [asked.note.trim(), lost].filter(Boolean).join(' '),
-        }
+        return { plan, note: asked.note.trim() }
       },
     }),
     save_memory: tool({
@@ -145,14 +140,9 @@ function toolsFor(
           ? rewrite(e, owner, old.id, short).then(() => old.id)
           : remember(e, owner, short)
         saves.push(saving)
-        try {
-          const id = await saving
-          fresh.set(replaces ?? short, { text: short })
-          return { id, text: short }
-        } catch (error) {
-          lost = (error as Error).message
-          throw error
-        }
+        const id = await saving
+        fresh.set(replaces ?? short, { text: short })
+        return { id, text: short }
       },
     }),
     forget_memory: tool({
@@ -273,7 +263,8 @@ export function chatRoutes(app: Hono<AppEnv>) {
       stream: toUIMessageStream({
         stream: result.stream,
         sendReasoning: false,
-        // Also what the page gets for a tool that refused, which it doesn't show.
+        // Also what the page gets for a tool that refused. It shows that only for a
+        // preference that wasn't saved.
         onError: (error) =>
           error instanceof HTTPException
             ? error.message

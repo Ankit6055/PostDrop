@@ -198,7 +198,7 @@ test('every limit of the platforms holds for a plan', () => {
   const settle = (rest) => settlePlan(proposed(rest), accounts, now, heard)
   const only = (at, account = 'a1') => ({ destinations: [to(account, at)] })
   for (const [rest, why] of [
-    [{ destinations: [] }, /none of these accounts is a default/],
+    [{ destinations: [] }, /at least one account/],
     [only(null, 'a9'), /no account a9/],
     [{ destinations: [to('a1', null, null), to('a1', null, null)] }, /twice/],
     [{ destinations: [to('a1', '2027-01-03T09:00', 'today')] }, /said today/],
@@ -254,8 +254,9 @@ test('a date counts in digits, and an hour is no day', () => {
     ).destinations[0].at
   for (const date of ['2027-01-10', '10/1', '10.1.', '10.1.2027'])
     assert.equal(settle(`post ${date} at 6 pm`, date), '2027-01-10T18:00')
-  for (const hour of ['6 pm', '6.30 pm', '18:00'])
-    assert.throws(() => settle(`post at ${hour}`, hour), /gave no day/)
+  for (const hour of ['6 pm', '6.30 pm', '18:00', '18h', '6'])
+    for (const words of [`at ${hour}`, `post at ${hour}`])
+      assert.throws(() => settle(words, words), /gave no day/)
 })
 test('an hour that was given never turns into right away', () => {
   const accounts = new Map([['a1', { id: ig, provider: 'instagram', label: '@Mine', usual: true }], ['a2', { id: yt, provider: 'youtube', label: 'My channel', usual: true }]])
@@ -267,7 +268,7 @@ test('an hour that was given never turns into right away', () => {
       { said: last, last, saved: new Map() },
       current,
     ).destinations[0].at
-  for (const last of ['Post this at 6 p.m.', 'on insta at 339pm', 'um 18:30', '6 baje'])
+  for (const last of ['Post this at 6 p.m.', 'on insta at 339pm', 'um 18:30', '6 baje', 'Post this at 6', 'at noon', 'at 18h', 'at 18.30', 'Instagram at 10, YouTube at 11'])
     for (const words of [null, last, 'now'])
       assert.throws(() => settle(last, words), /would go out right away/)
   assert.equal(settle('Instagram now, YouTube at 6 pm', 'now'), null)
@@ -277,7 +278,12 @@ test('an hour that was given never turns into right away', () => {
   const post = (last) =>
     settlePlan(proposed(text), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map() })
   assert.equal(post('Post this. Caption: Meet at 6 pm').destinations[0].at, null)
-  assert.throws(() => post('Post this at 7 pm. Caption: Meet at 6 pm'), /right away/)
+  for (const hour of ['6 PM', '6 p.m.', '6pm', '6:00 pm'])
+    assert.equal(post(`Post this. Caption: Meet at ${hour}`).destinations[0].at, null)
+  for (const hour of ['7 pm', '6 pm'])
+    assert.throws(() => post(`Post this at ${hour}. Caption: Meet at 6 pm`), /right away/)
+  // The model's own words are no excuse.
+  assert.throws(() => post('Post this at 6 pm'), /right away/)
   const card = (at) => ({ destinations: [{ account: ig, at }] })
   assert.throws(() => settle('make it 6 pm', null, card('2027-01-02T22:00')), /right away/)
   assert.equal(settle('YouTube at 6 pm', null, card(null)), null)
@@ -302,12 +308,16 @@ test('a new plan goes where the creator said, and a changed one keeps the rest',
   // What is switched off needs to be named.
   const off = new Map([...accounts, ['a1', { id: ig, provider: 'instagram', label: '@Mine', usual: false }]])
   const pick = (rest) => settlePlan(proposed(rest), off, '2027-01-02T14:10', heard).destinations
-  assert.deepEqual(pick({}), [second])
-  assert.throws(() => pick({ destinations: [to('a1', first.at)] }), /none of these accounts is a default/)
+  for (const rest of [{}, { memory: 'm9' }, { destinations: [to('a1', first.at)] }])
+    assert.throws(() => pick(rest), /a1 isn’t a default/)
   assert.deepEqual(pick({ destinations: [to('a2', second.at)] }), [second])
   for (const rest of [{ named: ['instagram', 'youtube'] }, { memory: 'm1' }, { memory: 'post to both' }])
     assert.deepEqual(pick(rest), [first, second])
-  assert.deepEqual(pick({ memory: 'm9' }), [second])
+  // A preference for one platform is none for the other.
+  const only = (text) =>
+    settlePlan(proposed({ memory: 'm1' }), new Map([...off].map(([ref, a]) => [ref, { ...a, usual: false }])), '2027-01-02T14:10', { ...heard, saved: new Map([['m1', { text }]]) })
+  assert.throws(() => only('Always post to @mine on Instagram'), /has youtube, which no saved/)
+  assert.equal(only('Post everywhere').destinations.length, 2)
   // What is named now wins over what was saved.
   assert.throws(() => pick({ named: ['youtube'], memory: 'm1' }), /The plan has instagram/)
   // Only the destinations tell which account was named.
@@ -345,7 +355,7 @@ test('a preference is saved first, and then used for the plan', async (t) => {
     answer(['save_memory', { text: ' Always label as AI. ', replaces: null }]),
     answer(['plan_post', proposed({ ai: true, destinations: [to('a2', null, null)] })]),
   ])
-  const { outputs } = await w.chat('remember my videos are AI. post this at 6')
+  const { outputs } = await w.chat('remember my videos are AI. post this')
   assert.equal(outputs[0].text, 'Always label as AI.')
   assert.equal(outputs[1].plan.ai, true)
   assert.deepEqual(await memories(w), ['Always label as AI.'])
@@ -362,7 +372,7 @@ test('accounts chosen for good count for the plan in the same answer', async (t)
   const { outputs } = await w.chat(text + '. Post this some day', { usual: [ig] })
   assert.equal(outputs.find((x) => x.plan).plan.destinations.length, 2)
 })
-test('a preference that could not be saved is said with the plan', async (t) => {
+test('a preference that could not be saved is told to the page', async (t) => {
   const text = 'Always post to Instagram'
   const w = world(t, [
     answer(
@@ -371,8 +381,8 @@ test('a preference that could not be saved is said with the plan', async (t) => 
     ),
   ])
   for (let i = 0; i < 50; i++) await w.call('owner', 'POST /api/memories', { text: 'Preference ' + i })
-  const { outputs } = await w.chat(text + ', as in this one')
-  assert.match(outputs.find((x) => x.plan).note, /up to 50 things/)
+  const { text: stream } = await w.chat(text + ', as in this one')
+  assert.match(stream, /up to 50 things/)
 })
 test('the assistant replaces and forgets only what it was shown', async (t) => {
   const w = world(t, [
