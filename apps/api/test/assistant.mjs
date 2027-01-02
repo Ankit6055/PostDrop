@@ -423,7 +423,7 @@ test('a new plan goes where the creator said, and a changed one keeps the rest',
     }).destinations.length
   for (const text of ['Always post to @mine on Instagram', 'हमेशा इंस्टाग्राम और YouTube पर']) {
     const asked = new Set()
-    assert.throws(() => by(text, asked), /say to post to a\d too/)
+    assert.throws(() => by(text, asked), /say to post to a\d/)
     assert.equal(by(text, asked), 2)
   }
   for (const text of ['Always post to both', 'Always post to @mine and My channel'])
@@ -496,7 +496,7 @@ test('a preference about something else doesn’t decide where a post goes', asy
   const long = await ask(label, true, [ig, yt], [plan('m1', 'a1')])
   assert.match(long.note, /^Left out: .+YouTube/)
   const missing = await ask(label, false, [ig, yt], [plan('m1', 'a1'), plan(null, 'a1', 'a2')])
-  assert.match(JSON.stringify(missing.sent[1].input), /say where to post/)
+  assert.match(JSON.stringify(missing.sent[1].input), /say to post to a1/)
   assert.equal(missing.plan.destinations.length, 2)
   const off = await ask(label, false, [ig], [plan('m1', 'a1', 'a2'), plan(null, 'a1')])
   assert.deepEqual(off.plan.destinations, [{ account: ig, at: null }])
@@ -506,8 +506,19 @@ test('a preference about something else doesn’t decide where a post goes', asy
   // One that does say where is not asked about.
   const both = await ask('Always post to Instagram and YouTube.', true, [ig], [plan('m1', 'a1')])
   assert.match(both.note, /^Left out: .+YouTube.+3 minutes/)
-  const only = await ask('Always post to Instagram only.', false, [ig, yt], [plan('m1', 'a1')])
-  assert.equal(only.note, '')
+  assert.match((await ask('Always post to both.', true, [ig, yt], [plan('m1', 'a1')])).note, /^Left out: .+YouTube/)
+  for (const text of ['Always post to Instagram only.', 'Never post to YouTube.'])
+    for (const long of [false, true]) {
+      const only = await ask(text, long, [ig, yt], [plan('m1', 'a1')])
+      assert.equal(only.note, '')
+      assert.equal(only.sent.length, 1)
+    }
+  // What Remember saves names a platform too.
+  for (const text of ['YouTube videos are public.', 'YouTube videos are not made for kids.']) {
+    const kept = await ask(text, false, [ig], [plan('m1', 'a1', 'a2'), plan(null, 'a1')])
+    assert.match(JSON.stringify(kept.sent[1].input), /say to post to a1/)
+    assert.equal(kept.plan.destinations.length, 1)
+  }
 })
 test('a change to the card survives a platform that can’t take the video', async (t) => {
   const card = Object.fromEntries(Object.entries(proposed()).filter(([k]) => !['named', 'memory', 'removed', 'note'].includes(k)))

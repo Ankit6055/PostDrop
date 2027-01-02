@@ -148,11 +148,16 @@ const isSaved = (memory: string | null, saved: Map<string, { text: string }>): m
 const textOf = (memory: string, saved: Map<string, { text: string }>) =>
   saved.get(memory)?.text ?? memory
 
-// Whether a preference is about where to post, as far as its words tell.
+const mentions = (text: string, a: Known) =>
+  platforms[a.provider as keyof typeof platforms].test(text) ||
+  /\b(both|everywhere)\b/i.test(text) ||
+  plain(text).includes(plain(a.label))
+
+// Whether a preference is about where to post, as far as its words tell. One
+// like "YouTube videos are public" isn't.
 const saysWhere = (text: string, accounts: Map<string, Known>) =>
-  Object.values(platforms).some((x) => x.test(text)) ||
-  /\b(both|everywhere|accounts?|channels?)\b/i.test(text) ||
-  [...accounts.values()].some((a) => plain(text).includes(plain(a.label)))
+  /\b(post|upload|publish|share|only)\b/i.test(text) &&
+  [...accounts.values()].some((a) => mentions(text, a))
 
 // The card only shows where a new post goes, so this says which accounts the
 // creator would expect there and won't find.
@@ -174,7 +179,7 @@ export function leftOut(
     // One account of a platform can be all they meant.
     if (there(a.provider)) return false
     const meant = chosen
-      ? reasons.has(a.provider) && platforms[a.provider as keyof typeof platforms].test(text)
+      ? reasons.has(a.provider) && mentions(text, a) && !/\b(never|not|no|only|except|without|don.?t)\b/i.test(text)
       : named.some((x) => x === a.provider)
     return meant && (a.usual || !all.some((b) => b.usual && b.provider === a.provider))
   }
@@ -295,7 +300,9 @@ export function settlePlan(
     // decide where the post goes.
     if (chosen && (missing.length || given.some((g) => !g.usual)) && !saysWhere(textOf(memory, heard.saved), accounts) && !heard.asked.has('where')) {
       heard.asked.add('where')
-      refuse(`Does the saved preference "${textOf(memory, heard.saved)}" say where to post? If so, send the same plan again. If not, memory is null, and the post goes to every default and nowhere else.`)
+      // Asked here too, since each question costs a try.
+      for (const g of given) heard.asked.add(g.id)
+      refuse(`Does the saved preference "${textOf(memory, heard.saved)}" say to post to ${destinations.map((d) => d.account).join(' and ')}? If so, send the same plan again. If not, memory is null, and the post goes to every default and nowhere else. Only if the creator left one out themselves, put the platforms they asked for in named.`)
     }
     if (!chosen && !heard.asked.has('missing') && given.length && given.every((g) => g.usual) && missing.length) {
       heard.asked.add('missing')
