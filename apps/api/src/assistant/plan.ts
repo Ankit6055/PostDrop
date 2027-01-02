@@ -122,6 +122,13 @@ const hourRe = new RegExp(
   ].join('|'),
   'i',
 )
+// As in 2h or in 30 minutes. It can be a day too, as in 48h, so it's no hourRe.
+const delayRe = /\bin\s+(\d+|an?|half an|one|two|three)\s*(h|hours?|hrs?|m|mins?|minutes?|stunden?|minuten?)\b/i
+// Nothing but an order to post then. Anything else near an hour may be its topic.
+const orderRe = new RegExp(
+  String.raw`\b(post|publish|upload|schedule|share)(\s+(this|it|that|video|reel|clip|short|shorts|on|in|to|instagram|insta|ig|youtube|yt|both|and|everywhere|please|today|tonight|tomorrow))*\s+((at\s+|um\s+|@\s*)<|<(at|um)|${delayRe.source})`,
+  'i',
+)
 // Only good for a second look, since a preference can be in any language.
 const platforms = { instagram: /insta|\big\b|reels?\b/i, youtube: /youtube|\byt\b|shorts?\b/i }
 
@@ -163,9 +170,12 @@ export function settlePlan(
   const sources = plain(
     [heard.said, ...[...heard.saved.values()].map((m) => m.text)].join(' | '),
   )
-  // 10.12 can be a day or an hour. It's the day if the plan is for that one.
+  // 10.12 can be a day or an hour. It's the day if the plan is for that one. With
+  // no time in the plan, the last dot of 10.12. tells.
   const isDate = (words: string, at: string | null) => {
-    const found = words.match(/^\D*(\d{1,2})\.(\d{1,2})\.?\D*$/)
+    const found = words.match(/^\D*(\d{1,2})\.(\d{1,2})(\.?)\D*$/)
+    if (found && at === null)
+      return !!found[3] && Math.min(+found[1], +found[2]) <= 12 && Math.max(+found[1], +found[2]) <= 31
     const date = at?.slice(5, 10)
     const two = (x: string) => x.padStart(2, '0')
     return !!found && !!date && [1, 2].some((i) => `${two(found[i])}-${two(found[3 - i])}` === date)
@@ -184,7 +194,16 @@ export function settlePlan(
   let request = alike(heard.last)
   for (const text of new Set([rest.description, rest.caption, rest.title].map(alike)))
     if (text) request = request.replace(text, () => '')
-  const timed = request.includes('<')
+  const timed = request.includes('<') || delayRe.test(request)
+  const ordered = orderRe.test(request)
+  const untimed = destinations
+    .filter(
+      ({ words, at }) =>
+        at === null &&
+        !(quoted(words) && !isDate(words!, null) && !delayRe.test(words!) && plain(heard.last).includes(plain(words!))),
+    )
+    .map(({ account }) => ({ account, id: find(account).id }))
+    .filter((d) => kept.get(d.id) !== null)
   let list = destinations.map(({ account, said: claimed, words, at }) => {
     const said = quoted(words, at) ? claimed : null
     const { id, provider, usual } = find(account)
@@ -194,17 +213,17 @@ export function settlePlan(
     if (at !== null && !(momentRe.test(at) && exists(at)))
       refuse(`${at} isn’t a time. Write YYYY-MM-DDTHH:MM.`)
     const day = said === 'today' || said === 'tonight'
-    // Nothing is as hard to take back as a post that went out hours early.
-    if (at === null && kept.get(id) !== null && timed) {
-      const asked =
-        quoted(words) && plain(heard.last).includes(plain(words!))
-      if (!asked && !heard.asked?.has('now ' + id)) {
-        heard.asked?.add('now ' + id)
-        refuse(`The creator seems to give an hour, and ${account} has none, so it would go out right away. If that hour is when to post, put it in at. Only if it is about something else, as in a price or a caption, or they do want ${account} out right away, send the same plan again.`)
-      }
-    }
     if (at === null && said && !current)
       refuse('The creator named the day. Give their time if it’s still ahead. If it has passed, or they gave none, ask for one in text and don’t plan. If they named no day and want it out right away, said is null.')
+    // Nothing is as hard to take back as a post that went out hours early. All
+    // accounts are asked about at once, since each question costs a try.
+    if (timed && (ordered || !heard.asked?.has('now ' + id)) && untimed.some((d) => d.id === id)) {
+      for (const d of untimed) heard.asked?.add('now ' + d.id)
+      const which = untimed.map((d) => d.account).join(' and ')
+      if (ordered)
+        refuse(`The creator gave an hour to post, and the plan has none for ${which}, so that would go out right away. Put the hour in at. If they do want ${which} out right away, copy their words for that into words.`)
+      refuse(`The creator seems to give an hour, and the plan has none for ${which}, so that would go out right away. If that hour is when to post, put it in at. Only if it is about something else, as in a price or a caption, or they do want ${which} out right away, send the same plan again.`)
+    }
     // A post that is out keeps its time, which must not hold back a change to
     // the others.
     if (at === null || kept.get(id) === at) return { ...place, at }

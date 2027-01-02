@@ -256,6 +256,9 @@ test('a date counts in digits, and an hour is no day', () => {
     assert.equal(settle(`post ${date} at 6 pm`, date), '2027-01-10T18:00')
   for (const date of ['10.01.', 'am 10.01', 'in 192h'])
     assert.equal(settle(`post ${date} um 18 Uhr`, date), '2027-01-10T18:00')
+  // A day without a time is no reason to post right away, however it's written.
+  for (const date of ['10.01.', '10.1.'])
+    assert.throws(() => settlePlan(proposed({ destinations: [{ account: 'a1', said: 'other', words: date, at: null }] }), accounts, '2027-01-02T14:10', { said: `Post this on ${date}`, last: `Post this on ${date}`, saved: new Map(), asked: new Set() }), /named the day/)
   for (const hour of ['6 pm', '6.30 pm', '18:00', '18.00', '18h', '6'])
     for (const words of [`at ${hour}`, `post at ${hour}`])
       assert.throws(() => settle(words, words), /gave no day/)
@@ -290,6 +293,32 @@ test('an hour that was given never turns into right away', () => {
   const look = () => settlePlan(proposed(text), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked }).destinations[0].at
   assert.throws(look, /right away/)
   assert.equal(look(), null)
+  // An order to post at an hour is never given up, however often it's left out.
+  const again = (last, words = null) => {
+    const asked = new Set()
+    const plan = () =>
+      settlePlan(
+        proposed({ ...text, destinations: [{ account: 'a1', said: null, words, at: null }] }),
+        accounts, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked },
+      ).destinations[0].at
+    assert.throws(plan, /right away/)
+    return plan
+  }
+  for (const last of ['Post this at 6 pm', 'post it on insta and youtube at 6', 'Post this video in 2h', 'post this in 30 minutes'])
+    assert.throws(again(last), /right away/)
+  assert.throws(again('Post this in 2h', 'in 2h'), /right away/)
+  for (const last of ['Post this 6 pm workout reel', 'Post this, we go live in 2h', 'Post this with a line on meeting at 6 pm'])
+    assert.equal(again(last)(), null)
+  // All accounts are asked about at once, as an answer has only a few tries.
+  const many = new Map([1, 2, 3, 4].map((n) => [`a${n}`, { id: `id${n}`, provider: 'youtube', label: `C${n}`, usual: true }]))
+  const once = new Set()
+  const everywhere = () =>
+    settlePlan(
+      proposed({ destinations: [...many.keys()].map((account) => ({ account, said: null, words: null, at: null })) }),
+      many, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked: once },
+    ).destinations.length
+  assert.throws(everywhere, /a1 and a2 and a3 and a4/)
+  assert.equal(everywhere(), 4)
   // The model's own words are no excuse.
   assert.throws(() => post('Post this at 6 pm'), /right away/)
   const card = (at) => ({ destinations: [{ account: ig, at }] })
