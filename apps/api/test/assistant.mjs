@@ -132,7 +132,7 @@ const to = (account, at, said = 'other') => ({
   words: said === 'other' ? 'some day' : said,
   at,
 })
-const heard = { said: 'Some  day, today or tonight', saved: new Map([['m1', { text: 'Post to both' }]]) }
+const heard = { said: 'Some  day, today or tonight', last: '', saved: new Map([['m1', { text: 'Post to both' }]]) }
 const proposed = (rest = {}) => ({
   named: [],
   memory: null,
@@ -240,6 +240,39 @@ test('every limit of the platforms holds for a plan', () => {
   const tidy = settle({ tags: ['#chai', ' chai ', ''], collaborators: ['@Second.Creator'] })
   assert.deepEqual([tidy.tags, tidy.collaborators], [['chai'], ['second.creator']])
 })
+test('a date counts in digits, and an hour is no day', () => {
+  const accounts = new Map([['a1', { id: ig, provider: 'instagram', label: '@Mine', usual: true }]])
+  const settle = (said, words) =>
+    settlePlan(
+      proposed({ destinations: [{ account: 'a1', said: 'other', words, at: '2027-01-10T18:00' }] }),
+      accounts,
+      '2027-01-02T14:10',
+      { said, last: said, saved: new Map() },
+    ).destinations[0].at
+  for (const date of ['2027-01-10', '10/1', '10.1.2027'])
+    assert.equal(settle(`post ${date} at 6 pm`, date), '2027-01-10T18:00')
+  for (const hour of ['6 pm', '6.30 pm', '18:00'])
+    assert.throws(() => settle(`post at ${hour}`, hour), /gave no day/)
+})
+test('an hour that was given never turns into right away', () => {
+  const accounts = new Map([['a1', { id: ig, provider: 'instagram', label: '@Mine', usual: true }], ['a2', { id: yt, provider: 'youtube', label: 'My channel', usual: true }]])
+  const settle = (last, words, current) =>
+    settlePlan(
+      proposed({ destinations: [{ account: 'a1', said: null, words, at: null }] }),
+      accounts,
+      '2027-01-02T14:10',
+      { said: last, last, saved: new Map() },
+      current,
+    ).destinations[0].at
+  for (const last of ['Post this at 6 p.m.', 'on insta at 339pm', 'um 18:30', '6 baje'])
+    for (const words of [null, last, 'now'])
+      assert.throws(() => settle(last, words), /would go out right away/)
+  assert.equal(settle('Instagram now, YouTube at 6 pm', 'now'), null)
+  assert.equal(settle('Post the 5 best ones', null), null)
+  const card = (at) => ({ destinations: [{ account: ig, at }] })
+  assert.throws(() => settle('make it 6 pm', null, card('2027-01-02T22:00')), /right away/)
+  assert.equal(settle('YouTube at 6 pm', null, card(null)), null)
+})
 test('a new plan goes where the creator said, and a changed one keeps the rest', () => {
   const accounts = new Map([['a1', { id: ig, provider: 'instagram', label: '@Mine', usual: true }], ['a2', { id: yt, provider: 'youtube', label: 'My channel', usual: true }]])
   const settle = (rest, current) =>
@@ -266,6 +299,8 @@ test('a new plan goes where the creator said, and a changed one keeps the rest',
   for (const rest of [{ named: ['instagram', 'youtube'] }, { memory: 'm1' }, { memory: 'post to both' }])
     assert.deepEqual(pick(rest), [first, second])
   assert.deepEqual(pick({ memory: 'm9' }), [second])
+  // What is named now wins over what was saved.
+  assert.throws(() => pick({ named: ['youtube'], memory: 'm1' }), /The plan has instagram/)
   // Only the destinations tell which account was named.
   assert.deepEqual(settle({ named: ['account', 'youtube'] }), [first, second])
   const later = to('a2', '2999-01-03T00:00')
@@ -306,6 +341,17 @@ test('a preference is saved first, and then used for the plan', async (t) => {
   assert.equal(outputs[1].plan.ai, true)
   assert.deepEqual(await memories(w), ['Always label as AI.'])
   assert.deepEqual(await memories(w, 'other'), [])
+})
+test('accounts chosen for good count for the plan in the same answer', async (t) => {
+  const text = 'Always post to Instagram and YouTube'
+  const w = world(t, [
+    answer(
+      ['save_memory', { text, replaces: null }],
+      ['plan_post', proposed({ memory: text })],
+    ),
+  ])
+  const { outputs } = await w.chat(text + '. Post this some day', { usual: [ig] })
+  assert.equal(outputs.find((x) => x.plan).plan.destinations.length, 2)
 })
 test('the assistant replaces and forgets only what it was shown', async (t) => {
   const w = world(t, [

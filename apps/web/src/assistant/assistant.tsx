@@ -470,9 +470,12 @@ export function Assistant({
       open={goOn}
       remember={async (texts) => {
         try {
-          const known = new Set(memories.map((m) => m.text))
-          for (const text of texts)
-            if (!known.has(text)) await api('/memories', { text })
+          for (const text of texts) {
+            // Saving one again makes it the newest, which wins over its opposite.
+            const old = memories.find((m) => m.text === text)
+            if (old) await api('/memories/' + old.id, { text }, 'PUT')
+            else await api('/memories', { text })
+          }
           return true
         } catch (e) {
           say((e as Error).message)

@@ -104,15 +104,17 @@ function toolsFor(
   now: string,
   accounts: Parameters<typeof settlePlan>[1],
   saved: Map<string, { id: string; text: string; updated: number }>,
-  said: string,
+  said: string[],
   current: Plan | null,
 ) {
+  // Saved by this message, and already true for its plan.
+  const fresh = new Map<string, { text: string }>()
   return {
     plan_post: tool({
       description: 'Shows the creator a plan to review. Publishes nothing.',
       inputSchema: proposal,
       execute: (asked) => ({
-        plan: settlePlan(asked, accounts, now, { said, saved }, current),
+        plan: settlePlan(asked, accounts, now, { said: said.join(' | '), last: said.at(-1) ?? '', saved: new Map([...saved, ...fresh]) }, current),
         note: asked.note.trim(),
       }),
     }),
@@ -127,6 +129,8 @@ function toolsFor(
         check(short && short.length <= longest, 'Write something shorter.')
         const old = replaces ? saved.get(replaces) : undefined
         check(!replaces || old, `There is no memory ${replaces}.`)
+        // Before the wait, since a plan in the same answer doesn't wait for it.
+        fresh.set(replaces ?? short, { text: short })
         if (old) await rewrite(e, owner, old.id, short)
         return { id: old?.id ?? (await remember(e, owner, short)), text: short }
       },
@@ -223,7 +227,7 @@ export function chatRoutes(app: Hono<AppEnv>) {
         now,
         new Map(accounts.map((a) => [a.ref, a])),
         new Map(memories.map((m) => [m.ref, m])),
-        asked.messages.flatMap((m) => (m.role === 'user' ? m.text : [])).join(' | '),
+        asked.messages.flatMap((m) => (m.role === 'user' ? m.text : [])),
         asked.plan,
       ),
       // A plan that was accepted says everything, so no more is paid for.

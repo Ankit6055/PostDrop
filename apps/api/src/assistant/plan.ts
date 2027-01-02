@@ -61,7 +61,7 @@ export const proposal = z.object({
       words: z
         .string()
         .nullable()
-        .describe('The words that say so, copied exactly from the creator or a saved preference, as in "tomorrow". Never an hour. Null if said is.'),
+        .describe('The words that say so, copied exactly from the creator or a saved preference, as in "tomorrow". Never an hour. If it goes out right away, the words that ask for that, as in "now". Otherwise null if said is.'),
       at: z.string().nullable().describe('Local time, YYYY-MM-DDTHH:MM. Null only if no hour is given.'),
     }),
   ),
@@ -111,12 +111,15 @@ type Known = {
   usual: boolean
 }
 // Turns what the model filled in into a plan, or says what's wrong with it.
+// 6 pm, 339 p.m., 18:30, 6 baje.
+const hourRe = /\b\d{1,2}:\d{2}\b|\b\d{1,4}([:.]\d{2})?\s*([ap]\.?\s?m\b|baje\b|बजे|uhr\b)/i
+
 export function settlePlan(
   { note: _, named, memory, removed, destinations, ...rest }: z.infer<typeof proposal>,
   accounts: Map<string, Known>,
   now: string,
   // What the creator said in this conversation, and has saved, by its name.
-  heard: { said: string; saved: Map<string, { text: string }> },
+  heard: { said: string; last: string; saved: Map<string, { text: string }> },
   // The card as it is now, if there is one.
   current: Pick<Plan, 'destinations'> | null = null,
 ): Plan {
@@ -140,7 +143,9 @@ export function settlePlan(
     [heard.said, ...[...heard.saved.values()].map((m) => m.text)].join(' | '),
   )
   const quoted = (words: string | null) =>
-    !!words && /\p{L}/u.test(words) && sources.includes(plain(words))
+    !!words &&
+    /\p{L}|\d[-/]\d|\d\.\d+\.\d/u.test(words.replace(hourRe, '')) &&
+    sources.includes(plain(words))
   let list = destinations.map(({ account, said: claimed, words, at }) => {
     const said = quoted(words) ? claimed : null
     const { id, provider, usual } = find(account)
@@ -150,6 +155,13 @@ export function settlePlan(
     if (at !== null && !(momentRe.test(at) && exists(at)))
       refuse(`${at} isn’t a time. Write YYYY-MM-DDTHH:MM.`)
     const day = said === 'today' || said === 'tonight'
+    // Nothing is as hard to take back as a post that went out hours early.
+    if (at === null && kept.get(id) !== null && hourRe.test(heard.last)) {
+      const asked =
+        quoted(words) && !hourRe.test(words!) && plain(heard.last).includes(plain(words!))
+      if (!asked)
+        refuse(`The creator gave an hour, and ${account} has none, so it would go out right away. Put the hour in at. If they do want ${account} out right away, copy their words for that into words.`)
+    }
     if (at === null && day && !current)
       refuse('The creator named the day. Give their time if it’s still ahead. If it has passed, or they gave none, ask for one in text and don’t plan.')
     // A post that is out keeps its time, which must not hold back a change to
@@ -179,6 +191,7 @@ export function settlePlan(
         list.push({ provider, usual, account: id, at: kept.get(id)! })
     list = list.filter((d) => !out.has(d.account))
   } else if (
+    !named.length &&
     memory !== null &&
     (heard.saved.has(memory) ||
       [...heard.saved.values()].some((m) => plain(memory).endsWith(plain(m.text))))
