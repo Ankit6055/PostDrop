@@ -281,7 +281,7 @@ test('an hour that was given never turns into right away', () => {
   // Written on the post, and not when it goes out.
   const text = { caption: 'Meet at 6 pm', destinations: [{ account: 'a1', said: null, words: null, at: null }] }
   const post = (last) =>
-    settlePlan(proposed(text), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map() })
+    settlePlan(proposed({ ...text, named: ['instagram'] }), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map() })
   assert.equal(post('Post this. Caption: Meet at 6 pm').destinations[0].at, null)
   for (const hour of ['6 PM', '6 p.m.', '6pm', '6:00 pm'])
     assert.equal(post(`Post this. Caption: Meet at ${hour}`).destinations[0].at, null)
@@ -290,7 +290,7 @@ test('an hour that was given never turns into right away', () => {
   // Anything else that looks like an hour gets a second look, and no more.
   const asked = new Set()
   const last = 'Post this now-ish, it is about a $12.50 lunch'
-  const look = () => settlePlan(proposed(text), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked }).destinations[0].at
+  const look = () => settlePlan(proposed({ ...text, named: ['instagram'] }), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked }).destinations[0].at
   assert.throws(look, /right away/)
   assert.equal(look(), null)
   // An order to post at an hour is never given up, however often it's left out.
@@ -298,13 +298,13 @@ test('an hour that was given never turns into right away', () => {
     const asked = new Set()
     const plan = () =>
       settlePlan(
-        proposed({ ...text, destinations: [{ account: 'a1', said: null, words, at: null }] }),
+        proposed({ ...text, named: ['instagram'], destinations: [{ account: 'a1', said: null, words, at: null }] }),
         accounts, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked },
       ).destinations[0].at
     assert.throws(plan, /right away/)
     return plan
   }
-  for (const last of ['Post this at 6 pm', 'post it on insta and youtube at 6', 'Post this at 6.', 'Post this video in 2h', 'post this in 30 minutes', 'hey, can you do one thing for me? post this video on instagram at 10 p.m.', 'Please post this at 18:30 today', 'Post this at noon'])
+  for (const last of ['Post this at 6 pm', 'post it on insta and youtube at 6', 'Post this at 6.', 'Post this video in 2h', 'post this in 30 minutes', 'hey, can you do one thing for me? post this video on instagram at 10 p.m.', 'Please post this at 18:30 today', 'Post this at noon', 'Can we post this at 6 pm?', 'Hi there, I need you to post this at 6 pm', 'Post this at 1800'])
     assert.throws(again(last), /right away/)
   assert.throws(again('Post this in 2h', 'in 2h'), /right away/)
   for (const last of ['Post this 6 pm workout reel', 'Post this, we go live in 2h', 'Post this with a line on meeting at 6 pm',
@@ -316,9 +316,9 @@ test('an hour that was given never turns into right away', () => {
     'Post this with the title Why I post at 6 am'])
     assert.equal(again(last)(), null)
   // No hour at all for certain, so one question at most.
-  for (const last of ['Upload this to YouTube at 60 fps', 'Upload this at 24 fps', 'Post this on insta at 50% off', 'Post this at 10 % off', 'Upload this at 9:16']) {
+  for (const last of ['Upload this to YouTube at 60 fps', 'Upload this at 24 fps', 'Post this on insta at 50% off', 'Post this at 10 % off', 'Upload this at 9:16', 'Upload this to YouTube at 1080', 'Upload this at 720']) {
     const asked = new Set()
-    const plan = () => settlePlan(proposed(text), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked }).destinations[0].at
+    const plan = () => settlePlan(proposed({ ...text, named: ['instagram'] }), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked }).destinations[0].at
     try { plan() } catch {}
     assert.equal(plan(), null, last)
   }
@@ -326,7 +326,7 @@ test('an hour that was given never turns into right away', () => {
   const open = new Set()
   const change = () => {
     const last = 'Shorter please. Post it at 6 pm'
-    settlePlan(proposed(text), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked: open }, { destinations: [{ account: ig, at: null }] })
+    settlePlan(proposed({ ...text, named: ['instagram'] }), accounts, '2027-01-02T14:10', { said: last, last, saved: new Map(), asked: open }, { destinations: [{ account: ig, at: null }] })
   }
   for (let i = 0; i < 2; i++) assert.throws(change, /right away/)
   // The hour may be for the other account only.
@@ -343,7 +343,18 @@ test('an hour that was given never turns into right away', () => {
   assert.throws(fresh, /right away/)
   assert.deepEqual(fresh(), [null, '2027-01-02T18:00'])
   const carded = split({ destinations: [{ account: ig, at: null }, { account: 'yt', at: '2027-01-02T20:00' }] })
+  assert.throws(carded, /right away/)
   assert.deepEqual(carded(), [null, '2027-01-02T18:00'])
+  // A plan that names nothing has all defaults, unless the model insists.
+  const some = new Set()
+  const part = () =>
+    settlePlan(proposed(text), two, '2027-01-02T14:10', { said: 'my usual ones', last: 'my usual ones', saved: new Map(), asked: some }).destinations.length
+  assert.throws(part, /a2 isn’t in destinations/)
+  assert.equal(part(), 1)
+  // Nor does it matter if the other one had that hour before.
+  const same = split({ destinations: [{ account: ig, at: null }, { account: 'yt', at: '2027-01-02T18:00' }] })
+  assert.throws(same, /right away/)
+  assert.deepEqual(same(), [null, '2027-01-02T18:00'])
   // All accounts are asked about at once, as an answer has only a few tries.
   const many = new Map([1, 2, 3, 4].map((n) => [`a${n}`, { id: `id${n}`, provider: 'youtube', label: `C${n}`, usual: true }]))
   const once = new Set()

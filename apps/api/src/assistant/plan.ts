@@ -129,9 +129,9 @@ const delayRe = /\bin\s+(\d+|an?|half an|one|two|three)\s*(h|hours?|hrs?|m|mins?
 const verbs = 'post|publish|upload|schedule|share'
 const orderRe = new RegExp(
   [
-    String.raw`(^|[.!?]\s*)((hey|hi|ok|okay|please|pls|just|can you|could you|i want( you)? to|i.d like( you)? to|let.?s)[\s,]+)*`,
+    String.raw`(^|[.!?]\s*)((hey|hi|hello|there|ok|okay|so|now|please|pls|just|kindly|(can|could|would|will|shall|should|may) (you|we|i)|(i|we) (want|need)( you)? to|(i|we).?(d| would) like( you)? to|i wanna|let.?s|let us)[\s,]+)*`,
     String.raw`(${verbs})(\s+(${verbs}|this|it|that|video|reel|clip|short|shorts|on|in|to|instagram|insta|ig|youtube|yt|both|and|everywhere|please|today|tonight|tomorrow))*\s+`,
-    String.raw`((at\s+|um\s+|@\s*)<([^>]*(m|baje|बजे|uhr|clock|h|noon|midnight)>|(?!9:16)[\d:.]+>(?=E))|<(at|um)([01]?\d|2[0-4]|\d{3,4})>(?=E)|${delayRe.source})`
+    String.raw`((at\s+|um\s+|@\s*)<([^>]*(m|baje|बजे|uhr|clock|h|noon|midnight)>|(?!9:16)[\d:.]+>(?=E))|<(at|um)([01]?\d|2[0-4]|(?!720|1440)([01]?\d|2[0-3])[0-5]\d)>(?=E)|${delayRe.source})`
       .replaceAll('E', String.raw`\s*($|[.,;!?]|(and|but|on|today|tonight|tomorrow|please|with)\b)`),
   ].join(''),
   'i',
@@ -202,10 +202,9 @@ export function settlePlan(
   for (const text of new Set([rest.description, rest.caption, rest.title].map(alike)))
     if (text) request = request.replace(text, () => '')
   const timed = request.includes('<') || delayRe.test(request)
+  const ordered = orderRe.test(request)
   // Once one account has the hour, the others may be meant to go out right away.
-  const firm =
-    orderRe.test(request) &&
-    !destinations.some((d) => d.at !== null && d.at !== kept.get(find(d.account).id))
+  const firm = ordered && destinations.every((d) => d.at === null)
   const untimed = destinations
     .filter(
       ({ words, at }) =>
@@ -214,7 +213,7 @@ export function settlePlan(
     )
     .map(({ account }) => ({ account, id: find(account).id }))
     // On the card it may go out right away already, which only an order changes.
-    .filter((d) => firm || kept.get(d.id) !== null)
+    .filter((d) => ordered || kept.get(d.id) !== null)
   let list = destinations.map(({ account, said: claimed, words, at }) => {
     const said = quoted(words, at) ? claimed : null
     const { id, provider, usual } = find(account)
@@ -282,6 +281,12 @@ export function settlePlan(
     if (!list.length) refuse('Choose at least one account, or ask in text where to post.')
     if (off.length)
       refuse(`${off.join(' and ')} isn’t a default, and the creator switched it off. This message doesn’t say where to post, so plan it again with only the defaults. If a saved preference says to post there, put that in memory instead. If no default is left, ask in text where to post.`)
+    // Nor is a default left out without a word.
+    const missing = [...accounts].filter(([, a]) => a.usual && !seen.has(a.id)).map(([ref]) => ref)
+    if (missing.length && heard.asked && !heard.asked.has('missing')) {
+      heard.asked.add('missing')
+      refuse(`named is empty, so this goes to every default, but ${missing.join(' and ')} isn’t in destinations. Add it. Only if the creator left it out themselves, send the same plan again, or put the platforms they asked for in named.`)
+    }
   } else if (!named.includes('account')) {
     // The defaults are only for posts that name nothing. Which of the two is
     // wrong only the conversation tells, so nothing is left out in silence.
